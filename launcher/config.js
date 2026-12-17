@@ -5,7 +5,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const root = path.resolve(__dirname, '..');                       // the repository folder
+// VICEVERSA_ROOT: the repository folder, when the launcher runs from a copy elsewhere (some systems will not start Electron from
+// inside a user's source folder): '..' is then not the repository.
+const root = process.env.VICEVERSA_ROOT ? path.resolve(process.env.VICEVERSA_ROOT) : path.resolve(__dirname, '..');  // the repository folder
 const localAppData = process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || '', 'AppData', 'Local');
 
 // The optional user config. VICEVERSA_CONFIG points at another file (a test, a second setup).

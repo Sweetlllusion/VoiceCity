@@ -22,3 +22,6 @@ vice-versa.config.json
 
 # The launcher test fixture is invented data, not game data
 !launcher/test/fixtures/mods/ViceVersa.log
+
+# Developer notes, test kits and this PC's own scripts: local only (dev/README.md says what is in it)
+/dev/

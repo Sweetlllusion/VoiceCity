@@ -15,7 +15,8 @@ Node.js 20+ (22 recommended) is required. Electron is pinned to 36 in `package.j
 ## Your setup file: `vice-versa.config.json`
 
 Nothing in the launcher is specific to one PC. What is specific to yours goes in `vice-versa.config.json` in the repository
-root (ignored by git; override the location with the `VICEVERSA_CONFIG` environment variable). Copy
+root (ignored by git; override the location with the `VICEVERSA_CONFIG` environment variable; if you run the launcher from a
+copy elsewhere, `VICEVERSA_ROOT` names the repository folder). Copy
 [`vice-versa.config.example.json`](../vice-versa.config.example.json), and keep only the parts you use:
 
 | Key | Meaning | Default |
