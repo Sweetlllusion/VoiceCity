@@ -37,7 +37,8 @@ Hosted providers read their key from `.env` (see `.env.example`).
 - **Play**: pick who answers the NPCs, voice in and out (STT, TTS) and the game, then **Play**. For the local card it asks,
   stops whatever is on the model port, starts the model server, warms it up with one request, and starts the game once the
   port is up. For a hosted or remote card it writes `ViceVersa.llm.ini` through `scripts\vice-versa.ps1` and starts the game
-  directly. **Stop server** and **Stop game** do what they say. The header shows three lights: model port, voice port, game.
+  directly. With voice in or out **on**, Play starts the voice server if none is listening; with both **off**, it stops the
+  voice server of this PC (so it does not take the graphics card from the game). **Stop server** and **Stop game** do what they say. The header shows three lights: model port, voice port, game.
 - **Live**: the conversation log as a chat. Each scene shows its context, what the NPC remembered, what you said, what it said,
   mood, acts, latency and failures. It follows new lines as they are written.
 - **Memory**, in two views kept apart on purpose:

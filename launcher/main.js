@@ -157,7 +157,9 @@ async function lookupOwner(port) {
     pid = Number.isInteger(o.Pid) ? o.Pid : null;
     cmd = o.Cmd || '';
   } catch { /* not listening, or no answer */ }
-  const kind = /llama-server/i.test(cmd) ? 'llama-server' : 'unknown';
+  const voiceExe = path.basename(cfg.voiceServer.exe || '').replace(/\.exe$/i, '');
+  const isVoice = /audiocpp/i.test(cmd) || (voiceExe !== '' && cmd.toLowerCase().includes(voiceExe.toLowerCase()));
+  const kind = /llama-server/i.test(cmd) ? 'llama-server' : (port === cfg.ports.voice && isVoice) ? 'voice-server' : 'unknown';
   return { pid, kind };
 }
 
@@ -197,8 +199,14 @@ function applyArgs(provider) {
     '-NoLaunch'];
 }
 
+// Voice "on" (either part) starts the voice server unless one already listens. Both parts "off" stops the voice server
+// this PC runs on the voice port, so it does not keep the graphics card busy; anything else on that port is left alone.
 async function startVoice() {
-  if (state.stt === 'off' && state.tts === 'off') return;
+  if (state.stt === 'off' && state.tts === 'off') {
+    const v = await owner(cfg.ports.voice);
+    if (v && v.kind === 'voice-server') await killPid(v.pid);
+    return;
+  }
   if (await portOpen(cfg.ports.voice)) return;
   if (!cfg.voiceServer.configured) return;
   openScript(cfg.scripts.voice);
