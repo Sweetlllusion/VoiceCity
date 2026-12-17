@@ -1,0 +1,61 @@
+# What runs without the game and without ViceHook's SDK: the offline plugin test, the generated files, the launcher's data
+# layer, the scripts' syntax and the "nothing from a game" guard. The plugin itself (ViceVersa.asi) needs ViceHook's SDK and
+# is built by hand: docs/building.md.
+name: checks
+on:
+  push:
+  pull_request:
+
+jobs:
+  offline:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the offline test (no ViceHook needed)
+        run: |
+          cmake -S plugin -B plugin/build -G "Visual Studio 17 2022" -A x64
+          cmake --build plugin/build --config Release --target llmtest
+
+      - name: Offline plugin test
+        run: plugin\build\Release\llmtest.exe
+
+      - name: Prompt defaults are current
+        run: plugin\build\Release\llmtest.exe --check-prompt-defaults config\prompts.defaults.txt
+
+      - name: Settings schema matches the plugin and settings.md
+        shell: bash
+        run: |
+          python -I tools/check-settings.py --markdown
+          git diff --exit-code --ignore-space-at-eol docs/settings.md
+
+      - name: Launcher data layer
+        run: node --test launcher/test/lib.test.js
+
+      - name: PowerShell scripts parse, and are ASCII
+        shell: powershell
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem -Recurse -Filter *.ps1 -Path scripts, tools) {
+            $errors = $null
+            [void] [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref] $null, [ref] $errors)
+            if ($errors) { $errors | ForEach-Object { Write-Host "$($f.Name): $($_.Message)" }; $bad++ }
+            if ([IO.File]::ReadAllBytes($f.FullName) | Where-Object { $_ -gt 127 }) { Write-Host "$($f.Name): not ASCII"; $bad++ }
+          }
+          exit $bad
+
+  nothing-from-a-game:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No recordings, game data or keys in the tree
+        run: |
+          set -u
+          fail=0
+          if git ls-files | grep -v '^launcher/test/fixtures/' | grep -Ei '\.(wav|mp3|ogg|flac|bank|rpf)$|(^|/)ViceVersa\.(voices|lines|names|pednames|refs|roster|memory|conversations)|(^|/)\.env$|(^|/)vice-versa\.config\.json$'; then
+            echo "A file that looks made from a game or from your setup is tracked."; fail=1
+          fi
+          if git grep -nEI '(sk|sk-ant|gsk)-[A-Za-z0-9_-]{24,}|AKIA[0-9A-Z]{16}|api_key=[0-9a-f]{32,}' -- . ':!docs' ':!.github'; then
+            echo "Something that looks like an API key is tracked."; fail=1
+          fi
+          exit $fail

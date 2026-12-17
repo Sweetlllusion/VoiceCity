@@ -1,0 +1,24 @@
+# Build output
+plugin/build/
+plugin/build-*/
+*.obj
+*.pdb
+*.ilk
+*.log
+
+# Node
+node_modules/
+launcher/.smoke/
+
+# Your own setup and secrets: never commit these
+.env
+vice-versa.config.json
+
+# Everything the mod writes or reads beside the plugin comes from your game, not from this repository.
+# They live in the mods folder, not here; this is only a safety net in case one is copied into the checkout.
+/ViceVersa.*
+/*.refs/
+*.wav
+
+# The launcher test fixture is invented data, not game data
+!launcher/test/fixtures/mods/ViceVersa.log

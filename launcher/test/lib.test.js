@@ -1,0 +1,400 @@
+'use strict';
+// node --test launcher/test: the parts of the launcher that are plain data work (no Electron).
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+
+const ini = require('../lib/ini');
+const schemaLib = require('../lib/schema');
+const conv = require('../lib/conv');
+const memory = require('../lib/memory');
+const prompts = require('../lib/prompts');
+const personas = require('../lib/personas');
+
+const root = path.resolve(__dirname, '..', '..');
+const schema = schemaLib.load(path.join(root, 'config', 'settings.schema.json'));
+
+test('ini.parse: a later key wins, comments are skipped', () => {
+  const m = ini.parse('# c\nacts=1\r\n; x=1\nacts = 0\nprovider=llama\n');
+  assert.deepStrictEqual(m, { acts: '0', provider: 'llama' });
+});
+
+test('ini.update: changes every live line of a key, keeps comments and the line ending, appends the rest once', () => {
+  const text = '# header\r\nacts=1\r\nmemory_minutes=10\r\nacts=1\r\n';
+  const out = ini.update(text, { acts: '0', speak_first: '1', gossip: '1' });
+  assert.strictEqual(out, '# header\r\nacts=0\r\nmemory_minutes=10\r\nacts=0\r\n' + ini.MARK + '\r\nspeak_first=1\r\ngossip=1\r\n');
+  const again = ini.update(out, { reflection: '1' });
+  assert.strictEqual(again.split(ini.MARK).length, 2);  // one mark only
+  assert.deepStrictEqual(ini.parse(again), { acts: '0', memory_minutes: '10', speak_first: '1', gossip: '1', reflection: '1' });
+});
+
+test('ini.update: null removes a key, newlines in a value cannot add a line', () => {
+  const out = ini.update('a=1\nb=2\n', { a: null, b: '3\nevil=1' });
+  assert.deepStrictEqual(ini.parse(out), { b: '3 evil=1' });
+});
+
+test('schema: every group is well formed, defaults are in range, requires point at keys', () => {
+  const keys = new Set(schemaLib.all(schema).map((s) => s.key));
+  assert.ok(keys.size >= 45);
+  for (const s of schemaLib.all(schema)) {
+    assert.ok(['bool', 'int', 'float', 'text', 'select'].includes(s.type), s.key);
+    assert.ok(s.title && s.since && typeof s.tested === 'boolean', s.key);
+    for (const r of s.requires || []) assert.ok(keys.has(r), `${s.key} requires ${r}`);
+    if (s.type === 'int' || s.type === 'float') assert.ok(s.default >= s.min && s.default <= s.max, s.key);
+  }
+});
+
+test('schema.toText: clamps numbers, refuses managed keys and bad selects', () => {
+  const f = (k) => schemaLib.find(schema, k);
+  assert.strictEqual(schemaLib.toText(f('speak_first_chance_percent'), 250), '100');
+  assert.strictEqual(schemaLib.toText(f('speak_first_chance_percent'), -5), '0');
+  assert.strictEqual(schemaLib.toText(f('temperature'), '0.55'), '0.55');
+  assert.strictEqual(schemaLib.toText(f('gossip'), true), '1');
+  assert.strictEqual(schemaLib.toText(f('gossip'), 0), '0');
+  assert.strictEqual(schemaLib.toText(f('gossip'), '0'), '0');
+  assert.throws(() => schemaLib.toText(f('provider'), 'x'), /Play tab/);
+  assert.throws(() => schemaLib.toText(f('reasoning'), 'maybe'));
+  assert.throws(() => schemaLib.toText(f('memory_minutes'), 'abc'));
+});
+
+test('schema.view: values come from the ini, defaults otherwise; blocked says what is off; the key is never shown', () => {
+  const v = schemaLib.view(schema, { long_term_memory: '0', speak_first: '1', api_key: 'abcdef', acts: '0', memory_minutes: '30' });
+  const get = (k) => v.groups.flatMap((g) => g.settings).find((s) => s.key === k);
+  assert.strictEqual(get('memory_minutes').value, 30);
+  assert.strictEqual(get('memory_minutes').changed, true);
+  assert.strictEqual(get('acts').value, 0);
+  assert.strictEqual(get('lipsync').value, 1);  // the default
+  assert.deepStrictEqual(get('speak_first').blocked, ['long_term_memory']);
+  assert.strictEqual(get('api_key').value, '');
+  assert.deepStrictEqual(get('respawn_chance_percent').blocked, ['respawn_npcs']);
+});
+
+const SAMPLE = [
+  '{"t":"2026-12-15T19:20:11.123","session":"S1","event":"session","note":"Vice Versa v12"}',
+  '{"t":"2026-12-15T19:21:02.001","session":"S1","event":"scene_start","scene":1,"npc":4,"persona":"Maria, a bartender","npc_sex":"female","street":"Ocean Drive","clock":"23:14","mood":"neutral","remembers":["x"]}',
+  '{"t":"2026-12-15T19:21:09.500","session":"S1","event":"turn","scene":1,"npc":4,"turn":1,"mode":"spoken","you_said":"Got a light?","npc_said":"Sorry, I quit.","how":"voice server","source":"model","mood":"amused","act":"smoke","model_ms":800}',
+  '{"t":"2026-12-15T19:21:12.000","session":"S1","event":"act","scene":1,"npc":4,"asked":"smoke","done":"stay","why_not":"it is not at ease"}',
+  '{"t":"2026-12-15T19:22:02.000","session":"S1","event":"scene_end","scene":1,"npc":4,"why":"you moved on","turns":1,"seconds":60,"mood":"amused","gist":"g"}',
+  '{"t":"2026-12-15T19:25:00.000","session":"S1","event":"scene_start","scene":2,"npc":5,"persona":"Ray","street":"Collins Ave"}',
+  '{"t":"2026-12-15T19:25:01.000","session":"S1","event":"turn","scene":2,"npc":5,"turn":1,"mode":"opening","npc_said":"Hey, you again.","source":"model","model_ms":900}',
+  '{"t":"2026-12-15T19:26:00.000","session":"S1","event":"initiative","how":"speak_first","npc":5,"record":3}',
+  '{"broken": ',
+].join('\n');
+
+test('conv: scenes are grouped, an unfinished one is open, a cut line is ignored', () => {
+  const ev = conv.parseEvents(SAMPLE);
+  assert.strictEqual(ev.length, 8);
+  const g = conv.group(ev);
+  assert.strictEqual(g.scenes.length, 2);
+  assert.strictEqual(g.scenes[0].open, false);
+  assert.strictEqual(g.scenes[1].open, true);
+  assert.strictEqual(g.sessions.length, 1);
+  assert.deepStrictEqual(g.loose.map((e) => e.event), ['session', 'initiative']);
+  const s = conv.summarize(g.scenes[0]);
+  assert.strictEqual(s.who, 'Maria, a bartender');
+  assert.strictEqual(s.turns[0].you, 'Got a light?');
+  assert.strictEqual(s.acts[0].why, 'it is not at ease');
+  assert.strictEqual(s.end.seconds, 60);
+  assert.strictEqual(conv.summarize(g.scenes[1]).turns[0].mode, 'opening');
+  const st = conv.stats(g.scenes);
+  assert.deepStrictEqual([st.scenes, st.turns, st.model, st.spoken, st.meanMs], [2, 2, 2, 1, 850]);
+});
+
+test('conv.tail: starts at a line boundary', () => {
+  const t = conv.tail('aaaa\nbbbb\ncccc\n', 8);
+  assert.strictEqual(t, 'cccc\n');
+  assert.strictEqual(conv.tail('short', 100), 'short');
+});
+
+const ROSTER = [
+  '{"k":"npc","id":1,"created":1,"seen":1000,"respawned":0,"respawns":0,"model":"00000000ABCDEF01","speaker":"84a40358","voice":"84a40358","male":false,"persona":"María, a bartender","mood":"amused","scenes":2,"turns":9,"talk":200,"tags":["friendly"],"ax":1.5,"ay":2.5,"az":3,"ah":23,"ain":false,"street":"Ocean Drive","place":"","notes":[{"at":10,"w":1,"text":"a"},{"at":20,"w":3,"text":"b"}]}',
+  '{"k":"npc","id":2,"created":2,"seen":2000,"model":"0000000000000002","speaker":"00000001","voice":"00000001","male":true,"persona":"Ray","mood":"neutral","scenes":1,"turns":1,"talk":5,"tags":[],"notes":[]}',
+  '{"k":"spot","x":1,"y":2,"z":3,"h":21,"in":false,"at":5,"street":"Collins Ave","place":""}',
+].join('\n') + '\n';
+
+test('memory: the roster round-trips, 64-bit model keys survive, edits do what they say', () => {
+  const d = memory.parseRoster(ROSTER);
+  assert.strictEqual(d.records.length, 2);
+  assert.strictEqual(d.spots.length, 1);
+  assert.strictEqual(memory.serializeRoster(d), ROSTER.replace('María', 'María'));  // same content (JSON order kept)
+  assert.ok(memory.deleteNote(d, 1, 0));
+  assert.strictEqual(d.records[0].notes.length, 1);
+  assert.ok(!memory.deleteNote(d, 1, 5));
+  assert.ok(memory.deleteRecord(d, 2));
+  assert.ok(!memory.deleteRecord(d, 2));
+  assert.ok(memory.deleteSpot(d, 0));
+  const out = memory.serializeRoster(d);
+  assert.strictEqual(out.trim().split('\n').length, 1);
+  assert.ok(out.includes('"model":"00000000ABCDEF01"'));
+  const view = memory.describeRecord(memory.parseRoster(ROSTER).records[0], 1100);
+  assert.strictEqual(view.ageSeconds, 100);
+  assert.strictEqual(view.street, 'Ocean Drive');
+  assert.strictEqual(view.notes[1].weight, 3);
+});
+
+test('memory: the chronicle round-trips with and without a position', () => {
+  const text = 'street\t100\tOcean Drive\ta man pulled a pistol\t10.0 20.0\nchar:Lucia\t200\t\tJason told her\n';
+  const l = memory.parseChronicle(text);
+  assert.strictEqual(l.length, 2);
+  assert.strictEqual(l[0].pos, '10.0 20.0');
+  assert.strictEqual(memory.serializeChronicle(l), text);
+});
+
+test('prompts: defaults parse, an edit is written only where it differs, a default file is current', () => {
+  const defaults = prompts.parse(fs.readFileSync(path.join(root, 'config', 'prompts.defaults.txt'), 'utf8'));
+  assert.deepStrictEqual(defaults.order, ['talk_styles', 'on_mind', 'traits', 'names_male', 'names_female', 'trades', 'house_rules', 'opening_rules', 'fallback_lines']);
+  assert.strictEqual(defaults.sections.talk_styles.length, 16);
+  assert.strictEqual(defaults.sections.house_rules.length, 0);
+  assert.ok(defaults.comments.talk_styles.includes('How a passer-by talks'));
+  const same = prompts.serialize(defaults, defaults.sections);
+  assert.ok(!same.includes('['));  // nothing differs: no section is written
+  const edited = { ...defaults.sections, talk_styles: ['only one'], house_rules: ['Never mention food.', '', '# no'] };
+  const text = prompts.serialize(defaults, edited);
+  const back = prompts.parse(text);
+  assert.deepStrictEqual(back.order, ['talk_styles', 'house_rules']);
+  assert.deepStrictEqual(back.sections.talk_styles, ['only one']);
+  assert.deepStrictEqual(back.sections.house_rules, ['Never mention food.']);
+});
+
+// ---- data.js against a temporary mods folder ----------------------------------------------------------------------------------------
+const os = require('os');
+const data = require('../data');
+
+function fixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sw-launcher-'));
+  const cfg = {
+    llmIni: path.join(dir, 'ViceVersa.llm.ini'), conversations: path.join(dir, 'c.jsonl'), roster: path.join(dir, 'r.jsonl'),
+    chronicle: path.join(dir, 'm.txt'), promptsFile: path.join(dir, 'p.txt'),
+    personas: path.join(dir, 'personas.txt'), voiceProfiles: path.join(dir, 'profiles.jsonl'),
+    schemaFile: path.join(root, 'config', 'settings.schema.json'), promptDefaults: path.join(root, 'config', 'prompts.defaults.txt'),
+  };
+  return { dir, cfg };
+}
+
+test('data.settings / saveSettings: edits reach the file and nothing else changes', () => {
+  const { dir, cfg } = fixture();
+  fs.writeFileSync(cfg.llmIni, '# mine\r\nenabled=1\r\nprovider=llama\r\napi_key=secretsecretsecret\r\nacts=1\r\n');
+  let game = false;
+  const d = data.create(cfg, () => game);
+  const s = d.settings();
+  const all = s.groups.flatMap((g) => g.settings);
+  assert.strictEqual(all.find((x) => x.key === 'api_key').value, '');
+  assert.strictEqual(all.find((x) => x.key === 'acts').value, 1);
+  const r = d.saveSettings({ acts: false, speak_first: true, speak_first_chance_percent: 500 });
+  assert.deepStrictEqual(r.written, { acts: '0', speak_first: '1', speak_first_chance_percent: '100' });
+  const text = fs.readFileSync(cfg.llmIni, 'utf8');
+  assert.ok(text.startsWith('# mine\r\nenabled=1\r\nprovider=llama\r\napi_key=secretsecretsecret\r\nacts=0\r\n'));
+  assert.deepStrictEqual(ini.parse(text).speak_first, '1');
+  assert.ok(fs.existsSync(cfg.llmIni + '.settings.bak'));
+  assert.throws(() => d.saveSettings({ provider: 'deepseek' }), /Play tab/);
+  assert.throws(() => d.saveSettings({ nonsense: 1 }), /not a Vice Versa setting/);
+  assert.ok(!fs.existsSync(cfg.llmIni + '.launcher.tmp'));
+  game = true;
+  d.saveSettings({ gossip: 1 });  // the ini may be edited with the game running
+  assert.strictEqual(ini.parse(fs.readFileSync(cfg.llmIni, 'utf8')).gossip, '1');
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('data.live: reads the log, keeps the newest scenes, says when there is no file', () => {
+  const { dir, cfg } = fixture();
+  const d = data.create(cfg, () => false);
+  assert.strictEqual(d.live().exists, false);
+  fs.writeFileSync(cfg.conversations, SAMPLE + '\n');
+  const l = d.live();
+  assert.strictEqual(l.exists, true);
+  assert.strictEqual(l.scenes.length, 2);
+  assert.strictEqual(l.scenes[0].turns[0].npc, 'Sorry, I quit.');
+  assert.strictEqual(l.recent.length, 1);  // the initiative event (not the session line)
+  assert.strictEqual(d.live(1).scenes.length, 1);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('data.memory / memoryOp: edits are refused while the game runs, and done when it does not', () => {
+  const { dir, cfg } = fixture();
+  fs.writeFileSync(cfg.roster, ROSTER);
+  fs.writeFileSync(cfg.chronicle, 'street\t100\tOcean Drive\ta man pulled a pistol\nstreet\t200\tCollins\tsomeone ran\n');
+  let game = true;
+  const d = data.create(cfg, () => game);
+  assert.strictEqual(d.memory().locked, true);
+  assert.strictEqual(d.memory().records.length, 2);
+  assert.strictEqual(d.memory().records[0].id, 2);  // newest seen first
+  assert.throws(() => d.memoryOp({ type: 'deleteRecord', id: 1 }), /game is running/);
+  game = false;
+  assert.deepStrictEqual(d.memoryOp({ type: 'deleteNote', id: 1, index: 0 }), { ok: true });
+  assert.strictEqual(d.memory().records.find((r) => r.id === 1).notes.length, 1);
+  assert.deepStrictEqual(d.memoryOp({ type: 'deleteRecord', id: 2 }), { ok: true });
+  assert.deepStrictEqual(d.memoryOp({ type: 'deleteRecord', id: 2 }), { ok: false });
+  assert.deepStrictEqual(d.memoryOp({ type: 'setPersona', id: 1, persona: '  María,\ta   night-shift nurse\n' }), { ok: true });
+  assert.strictEqual(d.memory().records.find((r) => r.id === 1).persona, 'María, a night-shift nurse');
+  assert.deepStrictEqual(d.memoryOp({ type: 'setPersona', id: 1, persona: 'María, a night-shift nurse' }), { ok: false });  // unchanged
+  assert.throws(() => d.memoryOp({ type: 'setPersona', id: 1, persona: '   ' }), /empty/);
+  assert.throws(() => d.memoryOp({ type: 'setPersona', id: 99, persona: 'x' }), /empty|persona/);
+  assert.strictEqual(d.memory().records.find((r) => r.id === 1).notes.length, 1);  // the rest of the record is untouched
+  d.memoryOp({ type: 'clearSpots' });
+  assert.strictEqual(d.memory().spots.length, 0);
+  d.memoryOp({ type: 'chronicleDelete', index: 0 });
+  assert.strictEqual(d.memory().chronicle.length, 1);
+  assert.deepStrictEqual(d.memory().spots.length, 0);  // cleared above; indexes are checked in the places test
+  d.memoryOp({ type: 'clearRoster' });
+  assert.strictEqual(d.memory().records.length, 0);
+  assert.throws(() => d.memoryOp({ type: 'nope' }), /unknown/);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('data.prompts / savePrompts: only what differs is written; back to the defaults removes the file', () => {
+  const { dir, cfg } = fixture();
+  const d = data.create(cfg, () => false);
+  let p = d.prompts();
+  assert.strictEqual(p.exists, false);
+  assert.strictEqual(p.sections.length, 9);
+  for (const n of ['names_male', 'names_female', 'trades']) assert.ok(p.sections.some((s) => s.name === n), n);
+  assert.strictEqual(p.sections[0].lines.length, 16);
+  const edited = {};
+  for (const s of p.sections) edited[s.name] = s.lines;
+  edited.house_rules = ['No swearing.'];
+  edited.traits = ['kind'];
+  assert.strictEqual(d.savePrompts(edited).changed, 2);
+  p = d.prompts();
+  assert.strictEqual(p.exists, true);
+  assert.deepStrictEqual(p.sections.find((s) => s.name === 'house_rules').lines, ['No swearing.']);
+  assert.strictEqual(p.sections.find((s) => s.name === 'talk_styles').changed, false);
+  edited.house_rules = [];
+  edited.traits = p.sections.find((s) => s.name === 'traits').defaults;
+  assert.strictEqual(d.savePrompts(edited).changed, 0);
+  assert.strictEqual(fs.existsSync(cfg.promptsFile), false);
+  fs.rmSync(dir, { recursive: true });
+});
+
+const PERSONAS = '# header\n# two\n0019cadb\tHarlan Rainey, a dealer in his fifties.\nnot a voice line\n001f178e Rex, a cop in his forties.\n\nBADHEX99\tignored line kept\n';
+
+test('personas: parse keeps comments and odd lines, set replaces or appends, clean makes one line, empty removes', () => {
+  const doc = personas.parse(PERSONAS);
+  assert.strictEqual(personas.get(doc, '0019CADB'), 'Harlan Rainey, a dealer in his fifties.');
+  assert.strictEqual(personas.get(doc, '001f178e'), 'Rex, a cop in his forties.');  // a space also separates
+  assert.strictEqual(personas.serialize(personas.parse(PERSONAS)).replace('001f178e\tRex', '001f178e Rex'), PERSONAS);  // nothing else moves
+  assert.strictEqual(personas.set(doc, '0019cadb', 'Harlan Rainey, a dealer in his fifties.'), false);  // same text: no change
+  assert.strictEqual(personas.set(doc, '0019cadb', ' Harlan,\ta   changed\r\nman '), true);
+  assert.strictEqual(personas.get(doc, '0019cadb'), 'Harlan, a changed man');
+  assert.strictEqual(personas.set(doc, 'abc', 'New voice, a baker'), true);
+  assert.strictEqual(personas.get(doc, '00000abc'), 'New voice, a baker');  // padded to 8
+  assert.strictEqual(personas.set(doc, '001f178e', ''), true);
+  assert.strictEqual(personas.get(doc, '001f178e'), '');
+  assert.strictEqual(personas.set(doc, '001f178e', ''), false);
+  assert.throws(() => personas.set(doc, 'zzzz', 'x'), /not a voice id/);
+  const out = personas.serialize(doc);
+  assert.ok(out.startsWith('# header\n# two\n0019cadb\tHarlan, a changed man\nnot a voice line\n'));
+  assert.ok(out.includes('BADHEX99\tignored line kept\n') && out.endsWith('00000abc\tNew voice, a baker\n'));
+  assert.strictEqual(personas.parse('a\r\n0019cadb\tx\r\n').eol, '\r\n');
+  assert.strictEqual(personas.clean('x'.repeat(2000)).length, personas.MAX_PERSONA);
+});
+
+test('personas.profiles: reads what was measured, skips bad lines', () => {
+  const m = personas.profiles('{"voice":"0019cadb","sex":"male","age":54.4,"roles":["gang member"],"signature":["Roll over and die!"],"has_ref":true}\nnot json\n{"voice":"nothex"}\n{"voice":"12","sex":"?"}\n');
+  assert.strictEqual(m.size, 2);
+  assert.deepStrictEqual([m.get('0019cadb').sex, m.get('0019cadb').age, m.get('0019cadb').hasRef], ['male', 54, true]);
+  assert.strictEqual(m.get('00000012').sex, '');
+});
+
+test('data.personas / savePersonas: measured voices without a persona are listed, saves change only what changed and keep the original', () => {
+  const { dir, cfg } = fixture();
+  fs.writeFileSync(cfg.personas, PERSONAS);
+  fs.writeFileSync(cfg.voiceProfiles, '{"voice":"0019cadb","sex":"male","age":54,"roles":["drug dealer"]}\n{"voice":"00000777","sex":"female","age":30,"roles":["waitress"],"signature":["What can I get you?"]}\n');
+  const d = data.create(cfg, () => true);  // the game may run: the file is read once at its start
+  let v = d.personas();
+  assert.strictEqual(v.withPersona, 2);
+  assert.strictEqual(v.without, 1);
+  assert.deepStrictEqual(v.voices.map((r) => r.voice), ['0019cadb', '001f178e', '00000777']);  // with a persona first
+  assert.strictEqual(v.voices[0].roles[0], 'drug dealer');
+  assert.strictEqual(v.voices[2].measured, true);
+  assert.strictEqual(d.savePersonas({}).changed, 0);
+  assert.strictEqual(d.savePersonas({ '00000777': 'Tina, a waitress in her thirties: quick, kind.', '001f178e': 'Rex, a cop in his forties.' }).changed, 1);  // the second is unchanged
+  v = d.personas();
+  assert.strictEqual(v.without, 0);
+  assert.strictEqual(fs.readFileSync(cfg.personas + '.before-launcher', 'utf8'), PERSONAS);
+  d.savePersonas({ '00000777': '' });
+  assert.strictEqual(fs.readFileSync(cfg.personas + '.before-launcher', 'utf8'), PERSONAS);  // the first copy is never overwritten
+  assert.strictEqual(d.personas().without, 1);
+  assert.ok(!fs.existsSync(cfg.personas + '.launcher.tmp'));
+  fs.rmSync(dir, { recursive: true });
+  assert.strictEqual(data.create(cfg, () => false).personas().exists, false);  // no file: an empty list, not an error
+});
+
+test('data.memory: places and people stay apart: rumours vs story characters, the window and gossip come from the ini, spots carry an index', () => {
+  const { dir, cfg } = fixture();
+  fs.writeFileSync(cfg.roster, ROSTER);
+  fs.writeFileSync(cfg.chronicle, 'street\t100\tOcean Drive\ta man pulled a pistol\t1 2\nchar:Lucia\t110\tOcean Drive\tJason told her about the job\nchar:Cal\t120\t\tCal laughed\nstreet\t130\tCollins\tsomeone ran\nchar:Lucia\t140\t\tLucia smiled\n');
+  fs.writeFileSync(cfg.llmIni, 'memory_minutes=5\ngossip=1\ngossip_radius=250\n');
+  const d = data.create(cfg, () => false);
+  let m = d.memory();
+  assert.strictEqual(m.windowMinutes, 5);
+  assert.deepStrictEqual(m.gossip, { on: true, radius: 250 });
+  assert.deepStrictEqual(m.spots.map((s) => s.index), [0]);
+  assert.strictEqual(m.chronicle.length, 5);
+  assert.strictEqual(m.chronicle[0].pos, '1 2');
+  assert.deepStrictEqual(d.memoryOp({ type: 'chronicleClearCharacter', name: 'Lucia' }), { ok: true });
+  assert.deepStrictEqual(d.memory().chronicle.map((l) => l.kind), ['street', 'char:Cal', 'street']);  // only Lucia's notes went
+  assert.deepStrictEqual(d.memoryOp({ type: 'chronicleClearStreet' }), { ok: true });
+  assert.deepStrictEqual(d.memory().chronicle.map((l) => l.kind), ['char:Cal']);  // the rumours went, the story character stayed
+  assert.deepStrictEqual(d.memoryOp({ type: 'deleteSpot', index: 0 }), { ok: true });
+  fs.writeFileSync(cfg.llmIni, '');
+  m = d.memory();
+  assert.strictEqual(m.windowMinutes, 10);  // the plugin's own defaults when the ini is silent
+  assert.deepStrictEqual(m.gossip, { on: false, radius: 400 });
+  fs.rmSync(dir, { recursive: true });
+});
+
+// config.js reads vice-versa.config.json (or the file VICEVERSA_CONFIG names); it is loaded fresh each time because it reads at require.
+function loadConfig(env) {
+  const saved = { ...process.env };
+  for (const k of ['VICEVERSA_CONFIG', 'VICEVERSA_MODS']) delete process.env[k];
+  Object.assign(process.env, env);
+  const file = require.resolve('../config');
+  delete require.cache[file];
+  try { return require('../config'); } finally {
+    process.env = saved;
+    delete require.cache[file];
+  }
+}
+
+test('config: no config file means local + DeepSeek, no game, the stock process name', () => {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'vv-cfg-'));
+  const cfg = loadConfig({ VICEVERSA_CONFIG: path.join(dir, 'missing.json'), VICEVERSA_MODS: dir });
+  assert.deepStrictEqual(cfg.cards.map((c) => c.id), ['local', 'deepseek']);
+  assert.deepStrictEqual(cfg.games, {});
+  assert.strictEqual(cfg.defaultGame, '');
+  assert.deepStrictEqual(cfg.gameProcesses, ['game_scarlett_master.exe']);
+  assert.strictEqual(cfg.llmServer.configured, false);
+  assert.strictEqual(cfg.configProblem, '');
+  assert.strictEqual(cfg.mods, dir);
+  assert.ok(cfg.llmIni.endsWith('ViceVersa.llm.ini'));
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('config: games, remote card, ports and process names come from the file; a broken file is reported, not fatal', () => {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'vv-cfg-'));
+  const good = path.join(dir, 'c.json');
+  fs.writeFileSync(good, JSON.stringify({
+    modsDir: path.join(dir, 'mods'),
+    games: { One: 'a.ps1', Two: 'b.exe' }, defaultGame: 'Two', gameProcesses: ['Game.EXE'],
+    remote: { label: 'Back room', baseUrl: 'http://10.0.0.2:8080/v1' },
+    cards: ['remote', 'local', 'nonsense'],
+    llm: { exe: 'x.exe', model: 'm.gguf', port: 9000 }, voice: { exe: 'v.exe', port: 9001 },
+  }));
+  const cfg = loadConfig({ VICEVERSA_CONFIG: good });
+  assert.strictEqual(cfg.mods, path.join(dir, 'mods'));
+  assert.deepStrictEqual(cfg.cards.map((c) => c.id), ['remote', 'local']);
+  assert.strictEqual(cfg.cards[0].title, 'Back room');
+  assert.strictEqual(cfg.defaultGame, 'Two');
+  assert.deepStrictEqual(cfg.gameProcesses, ['game.exe']);
+  assert.deepStrictEqual(cfg.ports, { llm: 9000, voice: 9001 });
+  assert.strictEqual(cfg.llmServer.configured, true);
+  assert.strictEqual(cfg.voiceServer.configured, true);
+
+  const bad = path.join(dir, 'bad.json');
+  fs.writeFileSync(bad, '{ not json');
+  const cfg2 = loadConfig({ VICEVERSA_CONFIG: bad, VICEVERSA_MODS: dir });
+  assert.match(cfg2.configProblem, /could not be read/);
+  assert.deepStrictEqual(cfg2.cards.map((c) => c.id), ['local', 'deepseek']);
+  fs.rmSync(dir, { recursive: true });
+});

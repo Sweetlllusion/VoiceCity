@@ -1,0 +1,17 @@
+# What a ped model looks like, for the language model.
+#
+# The game cannot name a model or describe a body: it gives only the model key (ViceVersa.log, the "NPC #3 watched
+# ... model 0123456789abcdef" line). Write one line per model, and every ped of that model is described with it, in
+# the scene message the model reads:
+#
+#   <model key: the 16 hex digits from the log> <what that model looks like>
+#
+# Everything below is commented out: as shipped, nothing is described. Uncomment a line and fix it. The keys and the
+# descriptions below are placeholders.
+#
+# 0123456789abcdef a man in his forties in a stained checked shirt, unshaven
+# 1123456789abcdef a young woman in a grey hoodie and jeans, hair tied back
+# 2123456789abcdef a middle-aged man in a dark polo shirt, sunglasses pushed up on his head
+# 3123456789abcdef a woman in a light summer dress, sandals
+# 4123456789abcdef a man in a hi-vis vest over a t-shirt, work boots
+# 5123456789abcdef an older woman with a shopping bag, cardigan

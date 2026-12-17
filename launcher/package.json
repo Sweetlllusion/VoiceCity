@@ -1,0 +1,13 @@
+{
+  "name": "vice-versa-launcher",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vice Versa model switch: pick the NPC model, the voice stack and the game, then Play",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^36.9.5"
+  }
+}

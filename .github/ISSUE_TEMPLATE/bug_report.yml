@@ -1,0 +1,54 @@
+name: Bug report
+description: Something does not work, or works wrongly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run `powershell -ExecutionPolicy Bypass -File scripts\doctor.ps1 -Probe` first, and look at `docs/troubleshooting.md`.
+
+        **Never paste an API key, and never attach anything made from the game**: voice clips, `ViceVersa.refs`, `ViceVersa.voices.txt`,
+        screenshots of the game, `ViceVersa.conversations.jsonl`. Hide keys in any ini or log you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did in the game, and which settings were on.
+  - type: input
+    id: version
+    attributes:
+      label: Vice Versa version or commit
+      description: The "Vice Versa started (version ...)" line of ViceVersa.log.
+  - type: input
+    id: vicehook
+    attributes:
+      label: ViceHook version and loader
+      description: The first line of ViceHook.log, for example "ViceHook 0.3.4".
+  - type: dropdown
+    id: level
+    attributes:
+      label: Which level of setup?
+      options:
+        - 1 - language model only (subtitles)
+        - 2 - plus a voice server (generic voices)
+        - 3 - plus data from my own game (cloned voices)
+  - type: input
+    id: model
+    attributes:
+      label: Language model (provider and model name)
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of scripts\doctor.ps1 -Probe
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Relevant lines of ViceVersa.log (keys removed)
+      render: text

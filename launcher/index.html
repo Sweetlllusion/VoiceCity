@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <title>Vice Versa</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- The sunset behind everything: the sun, the haze, a grid running to the horizon, two palms. Pure decoration. -->
+  <div class="sky" aria-hidden="true">
+    <div class="sun"></div>
+    <div class="grid"></div>
+    <svg class="palm palm-left" viewBox="0 0 200 320" preserveAspectRatio="xMinYMax meet">
+      <path d="M96 320 C98 250 92 190 100 120" stroke="#12051f" stroke-width="9" fill="none" stroke-linecap="round"/>
+      <path d="M100 120 C60 95 28 105 6 140 C40 118 70 118 100 120 Z" fill="#12051f"/>
+      <path d="M100 120 C75 70 40 60 14 74 C48 82 76 98 100 120 Z" fill="#12051f"/>
+      <path d="M100 120 C112 66 142 40 176 46 C146 62 124 86 100 120 Z" fill="#12051f"/>
+      <path d="M100 120 C140 98 176 106 196 138 C162 120 130 118 100 120 Z" fill="#12051f"/>
+      <path d="M100 120 C96 82 98 52 112 28 C112 62 108 92 100 120 Z" fill="#12051f"/>
+    </svg>
+    <svg class="palm palm-right" viewBox="0 0 200 320" preserveAspectRatio="xMaxYMax meet">
+      <path d="M104 320 C100 262 108 200 98 130" stroke="#12051f" stroke-width="8" fill="none" stroke-linecap="round"/>
+      <path d="M98 130 C60 106 30 114 8 148 C42 128 70 126 98 130 Z" fill="#12051f"/>
+      <path d="M98 130 C118 80 150 62 184 70 C150 82 124 104 98 130 Z" fill="#12051f"/>
+      <path d="M98 130 C92 92 96 64 108 44 C110 76 106 102 98 130 Z" fill="#12051f"/>
+      <path d="M98 130 C132 112 168 120 194 150 C158 134 126 130 98 130 Z" fill="#12051f"/>
+    </svg>
+  </div>
+
+  <header class="top">
+    <div class="brand">
+      <div class="mark">VI</div>
+      <div>
+        <h1>VICE VERSA</h1>
+        <p>Talk to the street</p>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button class="tab on" data-tab="play">Play</button>
+      <button class="tab" data-tab="live">Live <span class="pulse" id="livePulse"></span></button>
+      <button class="tab" data-tab="memory">Memory</button>
+      <button class="tab" data-tab="settings">Settings</button>
+      <button class="tab" data-tab="personas">Personas</button>
+      <button class="tab" data-tab="prompts">Prompts</button>
+    </nav>
+    <div class="chips">
+      <span class="chip"><span class="dot" id="dotPort"></span><span id="textPort">8089: free</span></span>
+      <span class="chip"><span class="dot" id="dotVoice"></span><span id="textVoice">8090: free</span></span>
+      <span class="chip"><span class="dot" id="dotGame"></span><span id="textGame">game: not running</span></span>
+    </div>
+  </header>
+
+  <main>
+    <!-- PLAY: who answers, voice, the game, and the buttons. -->
+    <section class="pane on" id="pane-play">
+      <h2 class="lead">Who answers the NPCs?</h2>
+      <div class="cards" id="cards"></div>
+
+      <div class="choices">
+        <div class="row" data-key="stt">
+          <span class="caption">voice in (STT)</span>
+          <button data-value="on">on</button>
+          <button data-value="off">off</button>
+        </div>
+        <div class="row" data-key="tts">
+          <span class="caption">voice out (TTS)</span>
+          <button data-value="on">on</button>
+          <button data-value="off">off</button>
+        </div>
+        <div class="row wide" data-key="game" id="gameRow">
+          <span class="caption">game</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="primary" data-action="play">Play</button>
+        <button data-action="stopServer">Stop server</button>
+        <button data-action="stopGame">Stop game</button>
+      </div>
+
+      <p class="message" id="message"></p>
+      <pre class="log" id="log"></pre>
+    </section>
+
+    <!-- LIVE: the conversations as they happen (ViceVersa.conversations.jsonl). -->
+    <section class="pane" id="pane-live">
+      <div class="bar">
+        <div class="stats" id="liveStats"></div>
+        <label class="switch small"><input type="checkbox" id="liveFollow" checked><span class="slider"></span><span class="txt">follow</span></label>
+      </div>
+      <div class="scroll" id="liveList"></div>
+    </section>
+
+    <!-- MEMORY: what the NPCs remember (the roster, long_term_memory) and what the street has heard. -->
+    <section class="pane" id="pane-memory">
+      <div class="bar">
+        <div class="seg" id="memSeg">
+          <button data-view="people" class="on" title="NPCs and story characters: who remembers you">People</button>
+          <button data-view="places" title="Streets and spots: what happened where, and where people were seen">Places</button>
+        </div>
+        <div class="stats" id="memStats"></div>
+        <div class="bar-buttons" id="memButtons"></div>
+      </div>
+      <div class="banner" id="memBanner"></div>
+      <div class="split" id="memPeople">
+        <div class="scroll list" id="memList"></div>
+        <div class="scroll detail" id="memDetail"></div>
+      </div>
+      <div class="scroll detail" id="memPlaces" hidden></div>
+    </section>
+
+    <!-- SETTINGS: every ini key, with its text. -->
+    <section class="pane" id="pane-settings">
+      <div class="bar">
+        <input type="search" id="setSearch" placeholder="Search a setting...">
+        <div class="bar-buttons">
+          <button id="presetSafe" title="Everything new switched off: the plugin behaves as v10">Safe (v10)</button>
+          <button id="presetMemory" title="Long-term memory, gossip and reflection; nothing that moves NPCs">Memory</button>
+          <button id="presetWorld" title="Everything new on: respawns, arrivals, NPCs that speak first">The whole world</button>
+        </div>
+      </div>
+      <div class="banner" id="setBanner"></div>
+      <div class="scroll" id="setList"></div>
+      <div class="savebar" id="saveBar">
+        <span id="saveText">No changes.</span>
+        <button id="setRevert">Revert</button>
+        <button class="primary" id="setSave">Save to the ini</button>
+      </div>
+    </section>
+
+    <!-- PERSONAS: who each voice is. -->
+    <section class="pane" id="pane-personas">
+      <div class="banner info" id="peBanner"></div>
+      <div class="bar">
+        <input type="search" id="peSearch" placeholder="Search a voice, a trade, a word...">
+        <select id="peFilter"><option value="">All voices</option><option value="with">With a persona</option><option value="without">Without one</option><option value="edited">Changed here</option></select>
+        <select id="peSex"><option value="">Any sex</option><option value="male">Male</option><option value="female">Female</option></select>
+        <span id="peStats" class="stats"></span>
+      </div>
+      <div class="scroll" id="peList"></div>
+      <div class="savebar">
+        <span id="peText">No changes.</span>
+        <button id="peRevert">Revert</button>
+        <button class="primary" id="peSave">Save personas</button>
+      </div>
+    </section>
+
+    <!-- PROMPTS: the words of the prompts that are meant to be tuned. -->
+    <section class="pane" id="pane-prompts">
+      <div class="banner info" id="prBanner"></div>
+      <div class="scroll" id="prList"></div>
+      <div class="savebar">
+        <span id="prText">No changes.</span>
+        <button id="prRevert">Revert</button>
+        <button class="primary" id="prSave">Save prompts file</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="ui.js"></script>
+  <script src="renderer.js"></script>
+  <script src="tabs/live.js"></script>
+  <script src="tabs/memory.js"></script>
+  <script src="tabs/settings.js"></script>
+  <script src="tabs/personas.js"></script>
+  <script src="tabs/prompts.js"></script>
+  <script src="boot.js"></script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+# The launcher
+
+An Electron control panel for the mod, in [`launcher/`](../launcher), styled after a Vice City sunset. It is optional: every
+thing it does can be done by editing the ini files and running the scripts. It reads and writes the same files the plugin
+does, and refuses to change memory while the game runs.
+
+```powershell
+cd launcher
+npm install      # once: downloads Electron
+npm start
+```
+
+Node.js 20+ (22 recommended) is required. Electron is pinned to 36 in `package.json`.
+
+## Your setup file: `vice-versa.config.json`
+
+Nothing in the launcher is specific to one PC. What is specific to yours goes in `vice-versa.config.json` in the repository
+root (ignored by git; override the location with the `VICEVERSA_CONFIG` environment variable). Copy
+[`vice-versa.config.example.json`](../vice-versa.config.example.json), and keep only the parts you use:
+
+| Key | Meaning | Default |
+|---|---|---|
+| `modsDir` | the mods folder | `VICEVERSA_MODS`, else the first existing of `%LOCALAPPDATA%\larp\mods`, `\victory\mods`, `\darner\mods` |
+| `games` | `{ "name": "path" }`: what **Play** starts: a `.ps1` launcher script (run in its own PowerShell window), or any program or shortcut | none: Play only prepares the servers |
+| `defaultGame` | the name pre-selected | the first one |
+| `gameProcesses` | process names that count as "the game is running" | `["game_scarlett_master.exe"]` |
+| `cards` | which model cards show on the Play tab, in order: `local`, `deepseek`, `openai`, `openrouter`, `claude`, `groq`, `mistral`, `remote` | `local`, `deepseek`, and `remote` when defined |
+| `remote` | `{ label, baseUrl, model, reasoning }`: a model server on another machine; adds the `remote` card | none |
+| `llm` | `{ exe, model, port, args }`: the local llama-server ([language-models.md](language-models.md)) | port 8089 |
+| `voice` | `{ exe, port, backend, keyEnv, models }`: the local voice server ([voice.md](voice.md)) | port 8090 |
+
+Hosted providers read their key from `.env` (see `.env.example`).
+
+## The tabs
+
+- **Play**: pick who answers the NPCs, voice in and out (STT, TTS) and the game, then **Play**. For the local card it asks,
+  stops whatever is on the model port, starts the model server, warms it up with one request, and starts the game once the
+  port is up. For a hosted or remote card it writes `ViceVersa.llm.ini` through `scripts\vice-versa.ps1` and starts the game
+  directly. **Stop server** and **Stop game** do what they say. The header shows three lights: model port, voice port, game.
+- **Live**: the conversation log as a chat. Each scene shows its context, what the NPC remembered, what you said, what it said,
+  mood, acts, latency and failures. It follows new lines as they are written.
+- **Memory**, in two views kept apart on purpose:
+  - **People**: who remembers you: one record per NPC (persona, notes, mood, times met) and the notes about story characters.
+    Edit a record's persona, delete a note, forget an NPC.
+  - **Places**: what happened *where*: street rumours (grouped by street; marked still-told or too old; with how far they reach
+    if gossip is on) and the spots where people were seen. Gossip is **place-based**: a rumour is tied to a street and a
+    position and spreads by distance and age to whoever you meet near it; only `char:` notes are tied to a person.
+  - Deleting is refused while the game runs (it would overwrite the plugin's own file).
+- **Settings**: every ini key with a title, help, range, switches for the on/off features, "needs X" badges, and presets (Safe,
+  Memory, The whole world). Saves into `ViceVersa.llm.ini` keeping its comments, with a `.settings.bak` backup. Keys the Play
+  tab owns (provider, model, key...) are read-only here. The same schema generates [settings.md](settings.md).
+- **Personas**: one persona per voice (`ViceVersa.personas.txt`) with what was measured of the voice (sex, age, trades, lines)
+  from `ViceVersa.voiceprofiles.jsonl` when you have it. Voices without a persona get an invented one at runtime; they are
+  listed too so you can write one. The first copy of the file is kept as `ViceVersa.personas.txt.before-launcher`.
+- **Prompts**: edits `ViceVersa.prompts.txt`: talk styles, on-mind lines, traits, **names** (male/female), **trades** with age
+  ranges, house rules (your own standing instructions to the model), opening rules, fallback lines. A section with at least one
+  line replaces the built-in one ([`config/prompts.defaults.txt`](../config/prompts.defaults.txt) shows them all). Applies at the
+  next game start, or after Insert.
+
+## Changing the launcher
+
+| File | What |
+|---|---|
+| `config.js` | every path, port, script name and the config file; **start here** |
+| `main.js` | behaviour: Play, Stop, status text, snapshot, IPC handlers (`tab:*`) |
+| `data.js` | what the tabs read and change (settings, live, memory, prompts, personas); plain Node, tested |
+| `lib/` | `ini.js` (comment-keeping ini editor), `schema.js`, `conv.js`, `memory.js`, `prompts.js`, `personas.js` |
+| `index.html`, `styles.css`, `ui.js`, `renderer.js`, `tabs/*.js`, `boot.js` | the page; it only draws what `main` sends |
+| `preload.js` | the calls the page may make (an allow-list) |
+
+The page's Content-Security-Policy is `default-src 'self'; style-src 'self'`: no inline styles, no `<style>`.
+
+A new ini key appears in **Settings** once it is in [`config/settings.schema.json`](../config/settings.schema.json);
+`python -I tools\check-settings.py --markdown` checks the schema against `plugin/config.cpp` and regenerates
+[settings.md](settings.md).
+
+## Tests
+
+```powershell
+node --test launcher/test/lib.test.js          # data layer, config reading: no Electron
+```
+
+A second check needs no Electron: it loads the page in jsdom, feeds it the real snapshot and data layer, opens every tab against the
+fixture and fails on any script error or empty tab:
+
+```powershell
+cd launcher; npm install --no-save jsdom; node test/dom-smoke.js      # dom smoke ok ...
+```
+
+The **Electron smoke test** loads the real window against a fake mods folder, opens every tab, collects console errors and optionally
+saves a picture per tab. [`launcher/test/fixtures/mods/`](../launcher/test/fixtures/mods) holds invented data for it:
+
+```powershell
+copy-item -Recurse launcher\test\fixtures\mods $env:TEMP\vv-mods
+$env:VICEVERSA_MODS = "$env:TEMP\vv-mods"
+$env:VICEVERSA_LAUNCHER_SMOKE = "$env:TEMP\smoke.txt"
+$env:VICEVERSA_LAUNCHER_SHOTS = "$env:TEMP\shots"        # optional: one PNG per tab, drawn offscreen
+launcher\node_modules\electron\dist\electron.exe launcher
+Get-Content $env:TEMP\smoke.txt                          # should read: smoke ok ... "errors":[]
+```
+
+If another launcher is open, add `--user-data-dir=<a new folder>` (one launcher at a time holds the single-instance lock). Some
+sandboxed shells need `--no-sandbox`.

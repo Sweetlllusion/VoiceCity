@@ -1,0 +1,104 @@
+{
+  "_about": "Every key of ViceVersa.llm.ini: one registry that the launcher's Settings tab, docs/settings.md and tools/check-settings.py all read. Add a key here when config.cpp learns it (check-settings.py fails when the two disagree). type: bool | int | float | text | select. since: the version that added it. tested: false until it has been seen working in the game. requires: keys that must be on for this one to do anything. managed: set by the launcher's model cards, shown read-only.",
+  "file": "ViceVersa.llm.ini",
+  "groups": [
+    {
+      "id": "model",
+      "title": "The model",
+      "blurb": "Who answers the NPCs, and how long the game waits for it. The provider, address and key are set by the cards on the Play tab.",
+      "settings": [
+        { "key": "enabled", "type": "bool", "default": 1, "since": "v1", "tested": true, "title": "Language model on", "help": "Off keeps the scripted dialogue only (recorded lines, no model)." },
+        { "key": "provider", "type": "text", "default": "llama", "since": "v1", "tested": true, "managed": true, "title": "Provider", "help": "llama (this PC), deepseek, openrouter, claude, openai, groq, mistral, ollama, lmstudio, custom. Set by the Play tab's cards." },
+        { "key": "model", "type": "text", "default": "", "since": "v1", "tested": true, "managed": true, "title": "Model name", "help": "Empty uses the provider's own. Set by the Play tab's cards." },
+        { "key": "base_url", "type": "text", "default": "", "since": "v1", "tested": true, "managed": true, "title": "Server address", "help": "Empty uses the provider's own address." },
+        { "key": "api_key", "type": "text", "default": "", "since": "v1", "tested": true, "managed": true, "secret": true, "title": "API key", "help": "Written by the scripts that start the server; never shown here." },
+        { "key": "timeout_ms", "type": "int", "default": 20000, "min": 2000, "max": 120000, "unit": "ms", "since": "v1", "tested": true, "title": "Longest wait for a request", "help": "A request still unanswered after this is given up." },
+        { "key": "wait_ms", "type": "int", "default": 2500, "min": 500, "max": 30000, "unit": "ms", "since": "v1", "tested": true, "title": "NPC waits for the model (menu)", "help": "How long the NPC waits for the model once you stop; then it answers with a recorded line. Raise it for a hosted model." },
+        { "key": "wait_spoken_ms", "type": "int", "default": 9000, "min": 1000, "max": 60000, "unit": "ms", "since": "v7", "tested": true, "title": "NPC waits for the model (spoken)", "help": "The same after you spoke into the microphone: free words take longer to write." },
+        { "key": "stream_say", "type": "bool", "default": 1, "since": "v8", "tested": true, "title": "Speak while the model writes", "help": "The voice server starts speaking the first words while the rest is still being written." },
+        { "key": "generic_voices", "type": "bool", "default": 1, "since": "v13", "tested": true, "title": "Free words without voice data", "help": "When you have no ViceVersa.voices.txt (no data from your own game), NPCs still answer in free words: in the voice server's default male/female voice, or as subtitles if there is no voice server. Has no effect once that data exists." },
+        { "key": "special_models", "type": "text", "default": "", "since": "v7", "tested": true, "title": "Models that keep the game's LT menu", "help": "Model keys in hex, separated by commas, whose NPC keeps its own menu as a scripted one does." },
+        { "key": "reasoning", "type": "select", "options": ["", "off"], "default": "", "optional": true, "since": "v8", "tested": true, "title": "Reasoning", "help": "off asks the server not to think. Needed for a llama-server started without --reasoning off." }
+      ]
+    },
+    {
+      "id": "body",
+      "title": "The NPC as a body",
+      "blurb": "What the NPC does with its body while you talk (actor.cpp).",
+      "settings": [
+        { "key": "acts", "type": "bool", "default": 1, "since": "v9", "tested": true, "title": "Acts", "help": "The NPC stops, faces you and does what the model decides: walks off, flees, fights, follows, puts its hands up, smokes, drinks, dances..." },
+        { "key": "lipsync", "type": "bool", "default": 1, "since": "v9", "tested": true, "title": "Mouth moves", "help": "Its mouth moves while the voice server's words play." },
+        { "key": "hush", "type": "bool", "default": 1, "since": "v9", "tested": true, "title": "Hush its chatter", "help": "Its own ambient lines are silent during the scene." },
+        { "key": "positional", "type": "bool", "default": 1, "since": "v9", "tested": true, "title": "Positional voice", "help": "Its voice is panned and softened by where it stands." },
+        { "key": "live_context", "type": "bool", "default": 1, "since": "v9", "tested": true, "title": "Live context", "help": "The model is told what the NPC is doing and what changes around you." }
+      ]
+    },
+    {
+      "id": "memory",
+      "title": "Memory",
+      "blurb": "What an NPC remembers, for how long, and what is logged.",
+      "settings": [
+        { "key": "memory_minutes", "type": "int", "default": 10, "min": 1, "max": 1440, "unit": "min", "since": "v10", "tested": false, "title": "Forgets you after", "help": "An NPC forgets you this long after you stopped talking to it (an NPC with a long-term record keeps its record)." },
+        { "key": "conversation_log", "type": "bool", "default": 1, "since": "v10", "tested": false, "title": "Conversation log", "help": "Writes ViceVersa.conversations.jsonl: every scene, turn and act (the Conversations tab reads it)." },
+        { "key": "long_term_memory", "type": "bool", "default": 0, "since": "v11", "tested": true, "title": "Long-term memory (about people)", "help": "About people: keeps a record of every NPC you talk to (ViceVersa.roster.jsonl) and tells the model what it remembers, with the age of each memory." },
+        { "key": "reflection", "type": "bool", "default": 0, "requires": ["long_term_memory"], "since": "v12", "tested": true, "title": "Reflection", "help": "When a record has many notes, the model folds the older ones into one summary, in the background while nothing else is going on." },
+        { "key": "reflection_min_notes", "type": "int", "default": 7, "min": 5, "max": 10, "since": "v12", "tested": false, "title": "Notes before folding", "help": "A record with at least this many notes is folded." },
+        { "key": "reflection_idle_seconds", "type": "int", "default": 45, "min": 10, "max": 600, "unit": "s", "since": "v12", "tested": false, "title": "Quiet time before folding", "help": "Nothing may be going on for this long: the server has one slot, so a request in flight delays your next turn." },
+        { "key": "gossip", "type": "bool", "default": 0, "since": "v12", "tested": true, "title": "Gossip (about places)", "help": "About places, not people: a rumour belongs to a street and a spot, made when you fight, shoot, pull a weapon or scare someone during a conversation. It spreads from where it happened (25 m plus 0.6 m a second, up to the radius), less exact the farther it goes, and whoever you talk to may have heard it. Seen in the Memory tab, under Places." },
+        { "key": "gossip_radius", "type": "int", "default": 400, "min": 50, "max": 2000, "unit": "m", "requires": ["gossip"], "since": "v12", "tested": false, "title": "Gossip radius", "help": "The farthest a rumour travels from the place it happened." }
+      ]
+    },
+    {
+      "id": "return",
+      "title": "Coming back",
+      "blurb": "An NPC you talked to for a long time may be brought back later, out of your sight, somewhere that suits it.",
+      "settings": [
+        { "key": "respawn_npcs", "type": "bool", "default": 0, "requires": ["long_term_memory"], "since": "v11", "tested": true, "title": "Respawn NPCs", "help": "Needs places the roster has seen people stand at: play a while with long-term memory on first." },
+        { "key": "respawn_min_talk_seconds", "type": "int", "default": 120, "min": 10, "max": 3600, "unit": "s", "requires": ["respawn_npcs"], "since": "v11", "tested": false, "title": "A long interaction: seconds", "help": "Talked at least this long in all..." },
+        { "key": "respawn_min_turns", "type": "int", "default": 8, "min": 1, "max": 100, "requires": ["respawn_npcs"], "since": "v11", "tested": false, "title": "A long interaction: turns", "help": "...and at least this many turns." },
+        { "key": "respawn_min_absence_minutes", "type": "int", "default": 20, "min": 1, "max": 1440, "unit": "min", "requires": ["respawn_npcs"], "since": "v11", "tested": false, "title": "Not before", "help": "Not brought back before this long after you last saw it." },
+        { "key": "respawn_interval_minutes", "type": "int", "default": 5, "min": 1, "max": 120, "unit": "min", "requires": ["respawn_npcs"], "since": "v11", "tested": false, "title": "Considered every", "help": "How often the mod considers bringing someone back." },
+        { "key": "respawn_chance_percent", "type": "int", "default": 20, "min": 0, "max": 100, "unit": "%", "requires": ["respawn_npcs"], "since": "v11", "tested": false, "title": "Chance", "help": "The chance, at each consideration, that one comes back." },
+        { "key": "respawn_max_per_npc", "type": "int", "default": 3, "min": 1, "max": 50, "requires": ["respawn_npcs"], "since": "v11", "tested": false, "title": "At most per NPC", "help": "How many times the same NPC may return." },
+        { "key": "respawn_min_distance", "type": "int", "default": 50, "min": 20, "max": 500, "unit": "m", "requires": ["respawn_npcs"], "since": "v11", "tested": false, "title": "Appears at least", "help": "Metres away from you (out of your view)." },
+        { "key": "respawn_max_distance", "type": "int", "default": 220, "min": 50, "max": 1000, "unit": "m", "requires": ["respawn_npcs"], "since": "v11", "tested": false, "title": "Appears at most", "help": "Metres away from you." },
+        { "key": "arrival", "type": "bool", "default": 0, "requires": ["respawn_npcs"], "since": "v12", "tested": true, "title": "Walks up to you", "help": "A respawned NPC walks up to you and speaks first, instead of only wandering." },
+        { "key": "arrival_max_seconds", "type": "int", "default": 150, "min": 20, "max": 600, "unit": "s", "requires": ["arrival"], "since": "v12", "tested": false, "title": "Gives up after", "help": "An arriving NPC that has not reached you by then wanders off." }
+      ]
+    },
+    {
+      "id": "initiative",
+      "title": "Speaking first",
+      "blurb": "An NPC that knows you may open the conversation.",
+      "settings": [
+        { "key": "speak_first", "type": "bool", "default": 0, "requires": ["long_term_memory"], "since": "v12", "tested": true, "title": "NPCs speak first", "help": "An NPC with a record, standing where you met it (or a respawned one), may turn to you and open the conversation when you come near. Never a scripted NPC." },
+        { "key": "speak_first_chance_percent", "type": "int", "default": 15, "min": 0, "max": 100, "unit": "%", "requires": ["speak_first"], "since": "v12", "tested": false, "title": "Chance", "help": "Drawn once per NPC per cooldown." },
+        { "key": "speak_first_cooldown_minutes", "type": "int", "default": 10, "min": 1, "max": 240, "unit": "min", "requires": ["speak_first"], "since": "v12", "tested": false, "title": "Per-NPC cooldown", "help": "An NPC is not considered again before this." },
+        { "key": "speak_first_gap_minutes", "type": "int", "default": 3, "min": 0, "max": 60, "unit": "min", "requires": ["speak_first"], "since": "v12", "tested": false, "title": "Gap between any two", "help": "Nobody speaks first within this long of the last one who did." },
+        { "key": "speak_first_max_distance", "type": "int", "default": 14, "min": 3, "max": 40, "unit": "m", "requires": ["speak_first"], "since": "v12", "tested": false, "title": "Reach", "help": "A known NPC farther than this is not considered." }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Context and fallbacks",
+      "blurb": "What the model is told, and what happens when it fails.",
+      "settings": [
+        { "key": "extra_context", "type": "bool", "default": 0, "since": "v12", "tested": false, "title": "Extra context", "help": "Also tells the model the day and month, how hurt you or the NPC look, a fistfight, an explosion nearby." },
+        { "key": "fallback_lines", "type": "bool", "default": 0, "since": "v12", "tested": false, "title": "Fallback lines", "help": "When the model failed and no recorded line is left, the NPC says a short filler in its own voice instead of nothing." },
+        { "key": "prompts_file", "type": "bool", "default": 1, "since": "v12", "tested": false, "title": "Read the prompts file", "help": "Reads ViceVersa.prompts.txt (the Prompts tab). Off ignores it and uses the built-in text." }
+      ]
+    },
+    {
+      "id": "sampling",
+      "title": "Sampling",
+      "blurb": "How the model writes (llama-server and most hosted models).",
+      "settings": [
+        { "key": "temperature", "type": "float", "default": 0.7, "min": 0, "max": 2, "since": "v1", "tested": true, "title": "Temperature", "help": "Higher is more varied." },
+        { "key": "top_p", "type": "float", "default": 0.8, "min": 0.1, "max": 1, "since": "v1", "tested": true, "title": "Top P", "help": "" },
+        { "key": "top_k", "type": "int", "default": 20, "min": 0, "max": 200, "since": "v1", "tested": true, "title": "Top K", "help": "" },
+        { "key": "presence_penalty", "type": "float", "default": 0, "min": -2, "max": 2, "since": "v1", "tested": true, "title": "Presence penalty", "help": "" },
+        { "key": "max_tokens", "type": "int", "default": 160, "min": 40, "max": 1000, "since": "v1", "tested": true, "title": "Longest answer", "help": "In tokens. The answer line is about 25 tokens plus the spoken words." }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+// The ini beside the plugin, ViceVersa.llm.ini: who answers (a provider and its key), and how long the NPC
+// waits for it. Everything in the file is optional: what the mod ships with is written on its first start.
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "director.h"
+#include "provider.h"
+
+struct LlmConfig {
+    bool enabled = true;
+    std::string providerName = "llama";  // who answers: llama, deepseek, openrouter, claude...
+    std::string model, baseUrl;          // empty: the provider's own
+    std::string apiKey;                  // its key, in the place its API wants it
+    int timeoutMs = 20000;               // a request's longest wait
+    int waitMs = 2500;                   // how long the NPC waits for the model once you stop speaking
+    int waitSpokenMs = 9000;             // the same when you spoke into the microphone: free words take longer to write
+    std::vector<uint64_t> specialModels; // models (hex in the ini) whose NPC keeps the game's own LT menu, as the scripted ones do
+    bool streamSay = true;               // free words are spoken piece by piece as the model writes them
+    // What the NPC does as a body while you talk (actor.h); each can be switched off in the ini.
+    bool acts = true, lipSync = true, hush = true, positional = true, liveContext = true;
+    int memoryMinutes = 10;              // how long an NPC remembers you once you stop talking to it (ini: memory_minutes)
+    bool convLog = true;                 // ViceVersa.conversations.jsonl (ini: conversation_log)
+    bool genericVoices = true;           // with no voice data of your game (no ViceVersa.voices.txt), free words in a generic voice, or as subtitles (ini: generic_voices)
+    bool fallbackLines = false;          // a filler line in the NPC's voice when the model failed and no recorded line is left (ini: fallback_lines)
+    bool customPrompts = true;           // ViceVersa.prompts.txt is read (ini: prompts_file)
+    int retryMs = 15000;                 // after "no server", how long before asking again
+    bool noThinking = false;             // the server runs reasoning on: ask it not to think (ini: reasoning=off)
+    ai::Provider provider;               // providerName, model and baseUrl resolved (provider.h)
+    std::string problem;                 // why the ini names no usable provider, when it doesn't
+    dlg::Sampling sampling;
+};
+
+extern LlmConfig g_llmCfg;
+extern bool g_llmOn;  // the ini says the model is used and set up
+
+// Reads ViceVersa.llm.ini (writing the defaults first when there is none) into g_llmCfg, and logs what it
+// found. A misconfiguration leaves g_llmCfg.problem set and g_llmOn false.
+void loadLlmConfig();

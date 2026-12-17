@@ -1,0 +1,15 @@
+name: Feature request
+description: An idea for the mod
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like, and why?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How could it work in the game? (optional)
+      description: Which natives, which settings, what should stay switchable. New behaviour that touches the game ships off by default.

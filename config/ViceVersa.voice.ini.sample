@@ -1,0 +1,60 @@
+# Vice Versa voice: speech-to-text (STT) and text-to-speech (TTS). Copy to ViceVersa.voice.ini in the mods folder (beside ViceHook.dll).
+# Everything is optional; what is written here is the default. The STT and the TTS are two servers as far as the mod
+# knows: each has its own address, key, dialect and model, so either can be swapped for another one on its own.
+enabled=1
+
+# Shared by both servers unless a line below says otherwise (start-voice-server.ps1 writes api_key on its first run).
+base_url=http://127.0.0.1:8090
+api_key=
+timeout_ms=30000
+
+# --- speech-to-text ---------------------------------------------------------------------------------------------
+# stt_provider: audiocpp | openai    (both: POST a multipart "file" to /v1/audio/transcriptions, read {"text": ...})
+stt_provider=audiocpp
+#stt_base_url=http://127.0.0.1:8090
+#stt_api_key=
+stt_model=stt
+#stt_path=/v1/audio/transcriptions
+language=en
+# stt_hint=1 sends the names of the moment (yours, the NPC's) to the speech-to-text as a hint (OpenAI's `prompt`); 0 sends none.
+# audio.cpp's Cohere model ignores it: the mod also repairs near-miss names (Alexx -> Alex) in what it heard.
+stt_hint=1
+
+# --- text-to-speech ---------------------------------------------------------------------------------------------
+# tts_provider:
+#   audiocpp  this PC's audio.cpp server, which clones the NPC's voice: by its name in the server's voice library
+#             (start-voice-server.ps1 builds the library from ViceVersa.refs), else with the reference recording sent
+#             along. tts_library=auto asks the server which voices it has; on / off force it.
+#   openai    any OpenAI-compatible server (OpenAI, Kokoro-FastAPI, speaches...): a named voice, no cloning.
+#             tts_voice_male / tts_voice_female are the names; ViceVersa.voicemap.txt ("<voice hash> <name>" per
+#             line) gives single voices a name of their own.
+#   custom    any other JSON route: tts_path and tts_body, a template with {text} {model} {voice} {ref_b64}
+#             {ref_text} in it (each becomes a JSON string).
+# The server must answer in WAV (or JSON holding base64 WAV): ask it for "wav" in the body where it has a choice.
+tts_provider=audiocpp
+#tts_base_url=http://127.0.0.1:8090
+#tts_api_key=
+tts_model=omni
+#tts_path=/v1/audio/speech
+#tts_library=auto
+#tts_voice_male=onyx
+#tts_voice_female=nova
+#tts_body={"model":{model},"input":{text},"voice":{voice},"response_format":"wav"}
+
+# --- the rest ---------------------------------------------------------------------------------------------------
+volume=1.0
+mic=1
+tts=1
+# Push to talk is not a setting: hold LT and RT (U on a keyboard) with an NPC locked on. Nothing else makes you talk.
+# A first short line is made at start so that the first real one is not slow (audiocpp only: nothing is asked of a
+# hosted server by itself).
+warm_up=1
+# A line not back after this many ms is asked again on a second connection, the first answer wins (0: never). The
+# local server was seen to stall one response in ten for ~20 s (a large body, cause not found); this makes it 3 s.
+# It only happens when that line is the only one in flight: a server with a queue is busy, not stalled, and asking again
+# would double its work.
+tts_hedge_ms=3000
+# A line asked for this long ago, with a later line already waiting behind it, is dropped: the moment has passed, and the
+# lines after it should not wait for it (0: never). The newest line is always waited for. This is what keeps a voice server
+# that is behind (the game and the voice model sharing one graphics card) from replaying stale answers: docs/voice.md.
+tts_stale_ms=15000

@@ -1,0 +1,27 @@
+name: A model or provider I tried
+description: Tell us how a language model or speech server worked (or did not)
+labels: [models]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run `llmtest.exe try-model` (docs/language-models.md) and paste its last lines. No keys, please.
+  - type: input
+    id: model
+    attributes:
+      label: Provider and model
+      description: For example "provider=custom, Gemini 2.0 Flash through the OpenAI compatibility endpoint".
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: try-model result and how it played
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: ini
+    attributes:
+      label: The settings you needed (ViceVersa.llm.ini lines, without the key)
+      render: ini

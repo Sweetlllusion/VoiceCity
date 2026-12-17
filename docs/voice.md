@@ -1,0 +1,276 @@
+# Voice: speech-to-text and text-to-speech
+
+Voice is optional. Without it you pick replies from the LT menu and the NPC answers in subtitles (and the game's recorded
+lines). With it you **speak** to the NPC (speech-to-text, STT) and the NPC **speaks back** in free words, in a voice cloned from
+its own recordings (text-to-speech, TTS).
+
+The mod treats the two as **two independent HTTP servers** with their own address, key, model and dialect, so either can be
+swapped without touching the other. They may even be the same program, as in the default setup.
+
+All settings are in `ViceVersa.voice.ini` in the mods folder. A fully commented sample is
+[`config/ViceVersa.voice.ini.sample`](../config/ViceVersa.voice.ini.sample).
+
+## What the plugin asks of the servers
+
+| | Request | Reply |
+|---|---|---|
+| **STT** | `POST {stt_base_url}{stt_path}` (default `/v1/audio/transcriptions`), `multipart/form-data`: `file` (16 kHz mono WAV), `model`, `language`, optionally `prompt` (names of the moment) | JSON `{"text": "..."}` |
+| **TTS** `audiocpp` | `POST /v1/audio/speech`, JSON: `model`, `input`, `voice` (a name in the server's voice library) or `voice_ref` + `reference_text` (inline base64 reference WAV), `response_format: "wav"` | WAV bytes (or JSON with base64 WAV) |
+| **TTS** `openai` | `POST /v1/audio/speech`, JSON: `model`, `input`, `voice` (a named voice), `response_format: "wav"` | WAV bytes |
+| **TTS** `custom` | `POST {tts_path}` with the body you describe in `tts_body` | WAV bytes, or JSON holding base64 WAV in a field named `audio`, `b64_json`, `audio_content` or `data` |
+
+Every request carries `Authorization: Bearer <api_key>` when a key is set. **The audio must come back as WAV.** The player is
+built with WAV decoding only: MP3, Ogg and FLAC are refused with a log line saying so. Ask the server for WAV (most have a
+`response_format`/`format` option).
+
+## Option A: audio.cpp (voice cloning, one server for both directions)
+
+[audio.cpp](https://github.com/0xShug0/audio.cpp) is a C++/ggml inference runtime with an HTTP server that offers
+OpenAI-style `/v1/audio/transcriptions` and `/v1/audio/speech` **plus voice cloning**. It is what this mod was developed
+against, and the only option that clones the NPC's own voice.
+
+### 1. Build or download the server
+
+Follow audio.cpp's own README for your backend (CUDA, Vulkan, HIP, CPU). You want `audiocpp_server.exe`. Check its README for
+the exact build command; for example on Windows with CUDA:
+
+```powershell
+.\scripts\build_windows.ps1 -Target audiocpp_server -Jobs 16 -DeploymentBuild
+```
+
+The `-DeploymentBuild` flag builds without the model manager and web UI, which is what you want for a server that only the
+game talks to. (The default build includes a web UI and a model manager; the mod works with either.)
+
+### 2. Download models
+
+audio.cpp ships GGUF packages on [Hugging Face](https://huggingface.co/audio-cpp/audio.cpp-gguf). Take one STT and one or
+more cloning TTS models:
+
+| Role | Model (family id in the server config) | Notes |
+|---|---|---|
+| STT | Cohere Transcribe 2.0 **Nano** (`cohere_asr2`), q8 | small (about 1 GB), fast: well under a second for a short sentence on a recent GPU |
+| TTS | **OmniVoice** (`omnivoice`) | the best clone of the three, a little drift in pitch; about 3 GB |
+| TTS | **Pocket TTS** (`pocket_tts`) | the fastest, under 1 GB: pick it when latency matters more than likeness |
+| TTS | Qwen3-TTS 0.6B (`qwen3_tts`) | the slowest of the three |
+
+Other families audio.cpp supports (Whisper-style ASR, other cloners, Chatterbox...) can be listed the same way; the mod only
+requires the OpenAI routes and, for cloning, the `voice_dir` voice library or inline `voice_ref`.
+
+**GPU memory.** Leave room for the game. As a guide, on a 24 GB card the game took about 7 GB, a 35B-A3B local language model
+about 8 GB with part of it in RAM, the STT 1 GB and OmniVoice 3 GB. Do not load all three TTS models while playing.
+
+### 3. Describe your models in `vice-versa.config.json`
+
+```json
+"voice": {
+  "exe": "C:\\audio.cpp\\build\\bin\\audiocpp_server.exe",
+  "port": 8090,
+  "backend": "cuda",
+  "keyEnv": "AUDIOCPP_API_KEY",
+  "models": [
+    { "id": "stt",    "family": "cohere_asr2", "path": "C:\\models\\cohere-transcribe-2.0-nano-q8_0.gguf", "task": "asr",  "mode": "offline" },
+    { "id": "omni",   "family": "omnivoice",   "path": "C:\\models\\omnivoice-q8_0.gguf",                  "task": "clon", "mode": "offline" },
+    { "id": "pocket", "family": "pocket_tts",  "path": "C:\\models\\pocket-tts-english-q8_0.gguf",         "task": "clon", "mode": "offline" }
+  ]
+}
+```
+
+`id` is the name you give a model; `ViceVersa.voice.ini` selects them with `stt_model=stt` and `tts_model=omni`. `task`
+is `asr` (speech to text) or `clon` (a TTS that clones from a reference). Model file names and `family` values come from the
+audio.cpp package you downloaded.
+
+### 4. Start it
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start-voice-server.ps1
+```
+
+(or let the launcher's **Play** button start it). The script writes the server's own config JSON to
+`%LOCALAPPDATA%\ViceVersa\voice-server-<port>.json` and starts `audiocpp_server --config` on `127.0.0.1:<port>`. Models load on
+first use and stay loaded. The first run creates `ViceVersa.voice.ini` with an API key if none exists. Add `-SttOnly` to load
+only the recogniser.
+
+**About authentication.** Stock audio.cpp has no authentication; it listens on `127.0.0.1`, which is acceptable for one user on
+one PC. The mod still sends `Authorization: Bearer <api_key>`, and the script passes the key in the environment variable named by
+`voice.keyEnv`. If you want the server to *enforce* it (anything else on the machine can otherwise use it), patch the server
+or put an authenticating reverse proxy in front. Do not bind it to another interface without that.
+
+### 5. Check it
+
+```powershell
+curl http://127.0.0.1:8090/health
+curl -H "Authorization: Bearer <api_key from ViceVersa.voice.ini>" http://127.0.0.1:8090/v1/audio/voices
+```
+
+and look for `voice:` lines in `ViceVersa.log` when the game starts.
+
+### Voice cloning: the reference library
+
+To speak as *that pedestrian*, the TTS needs a few seconds of that voice. The mod looks in `ViceVersa.refs\` (mods folder):
+
+```
+ViceVersa.refs\
+   <voice id>.wav     9-12 s of the voice speaking, mono
+   <voice id>.txt     exactly what is said in the .wav
+```
+
+`start-voice-server.ps1` turns the folder into the server's **voice library** at every start (`prompt_text`, one
+`<voice id>|<words>` per line, plus `voice_dir` in the server config). A request then names the voice instead of carrying
+the recording. The plugin asks `GET /v1/audio/voices` once and uses the NPC's voice id when it exists in the library, else
+`default_male` / `default_female` (add `default_male.wav|txt` and `default_female.wav|txt` to cover voices without a clip), else
+sends the reference inline (`tts_library=off` forces that).
+
+The clips of the game's own voices are **not** part of this repository and cannot be: they come from your game files, on your
+PC. Read [Whose voices these are](#whose-voices-these-are) before you make or share any. [`tools/build-data/`](../tools/build-data/README.md) holds the scripts the author used to make them. Without any clips
+you still get speech, in two ways:
+
+### Default voices (no game data)
+
+Give the TTS server two voices to clone, one male and one female, and every NPC of that sex will use them:
+
+```powershell
+scripts\install-default-voices.ps1 -Male me.wav  -MaleText "exactly what is said in me.wav" `
+                                   -Female her.wav -FemaleText "exactly what is said in her.wav"
+```
+
+The script checks each clip (a real PCM WAV, 3-20 s, under the plugin's 5 MB limit, a text of a plausible length) and installs
+it as `ViceVersa.refs\default_male.wav` / `.txt` and `default_female`. A good clip is 6-15 s of one person speaking clearly,
+without music or noise. **Use only voices you have the right to clone**: your own, a friend who agreed, or a clip whose licence
+allows it; do not clone a real person without their consent. Restart the voice server afterwards (it rebuilds its library).
+
+Or skip cloning: Option B below names voices instead (`tts_voice_male`, `tts_voice_female`) and needs no clip.
+
+These generic voices are what `generic_voices=1` ([settings.md](settings.md)) speaks with while the mod has no game data. Once
+`ViceVersa.voices.txt` exists, an NPC whose own clip is in `ViceVersa.refs` speaks in it, and the default voices become the
+fallback for the rest.
+
+## Option B: any OpenAI-compatible server
+
+For servers that implement OpenAI's audio routes (a hosted API, or local ones such as Kokoro-FastAPI, speaches or LocalAI;
+check each project's documentation for the exact model and voice names):
+
+```ini
+# ViceVersa.voice.ini
+enabled=1
+
+stt_provider=openai
+stt_base_url=http://127.0.0.1:8000
+stt_model=Systran/faster-whisper-small
+stt_path=/v1/audio/transcriptions
+
+tts_provider=openai
+tts_base_url=http://127.0.0.1:8880
+tts_model=kokoro
+tts_path=/v1/audio/speech
+tts_voice_male=am_adam
+tts_voice_female=af_bella
+```
+
+- `tts_voice_male` / `tts_voice_female` name the voices used for every NPC of that sex.
+- For individual NPCs, add `ViceVersa.voicemap.txt` beside the plugin, one `<voice id> <voice name>` per line.
+- These servers have no cloning, so NPCs sound like the named voices, not like their recordings.
+- `base_url` and `api_key` at the top of the ini are the defaults for both servers; the `stt_*` / `tts_*` keys override each.
+
+With OpenAI itself, `tts_base_url=https://api.openai.com`, a key, and `tts_model=gpt-4o-mini-tts` (and a recent OpenAI voice name)
+is the same shape. Hosted speech is not exercised by this repository's tests beyond the request and reply formats; try it with
+the offline test and your key before relying on it. Everything you say and everything the NPC says goes to that provider.
+
+## Option C: any other text-to-speech route
+
+For a server with its own JSON API, use the `custom` dialect and describe the body. `{text}`, `{model}`, `{voice}`,
+`{ref_b64}` and `{ref_text}` are replaced by JSON **strings** (already quoted, so don't add quotes around them):
+
+```ini
+tts_provider=custom
+tts_base_url=http://127.0.0.1:5002
+tts_path=/api/tts
+tts_model=my-model
+tts_voice_male=narrator_m
+tts_voice_female=narrator_f
+tts_body={"text":{text},"voice":{voice},"format":"wav"}
+```
+
+The reply must be WAV bytes, or JSON with base64 WAV in `audio`, `b64_json`, `audio_content` or `data`. A server that only
+returns MP3 needs a small adapter in front of it (a few lines in any web framework), or a setting that selects WAV.
+
+## Latency
+
+A spoken turn is: record, STT (~0.2 s), the model writes, TTS (0.1-0.7 s per piece). The mod hides most of it:
+
+- `stream_say=1` (default): the model's answer is read as it is written and each clause is sent to the TTS as soon as it is
+  complete; pieces play back to back. First audio is usually heard 2-4 s after you stop speaking.
+- `tts_model=pocket` (a smaller model) trades some likeness for lower latency; running the TTS on the GPU while the language
+  model writes slows both, so a second GPU, a smaller TTS or a hosted TTS also helps.
+- `tts_hedge_ms=3000` asks again on a second connection when a line is not back in time (guards against a stalled loopback
+  transfer; the first answer wins). It does so only when that line is the one line in flight: a server with a queue is busy,
+  not stalled, and asking again would double its work.
+- `tts_stale_ms=15000` drops a line that was asked for that long ago when a later line is already waiting behind it, so a
+  server that is behind does not replay answers to things you said a minute ago. The newest line is always waited for.
+- `warm_up=1` makes a short line at start so the first real one is not slow.
+
+### When the voice is slow: the game and the voice model share one graphics card
+
+This is the usual cause of "the NPC answers, but only after 10-30 seconds, or not by voice at all". The game uses the whole
+GPU, and a text-to-speech model running on the same card (audio.cpp with the CUDA backend) waits for its share of it. Memory
+is rarely the problem; compute is. Measured on one PC (an RTX 4090, the game at 4K with DLSS frame generation, audio.cpp's
+CUDA backend, a four-turn conversation, time to make one piece of speech):
+
+| Game frame cap | Time per piece | Timeouts (30 s) |
+|---|---|---|
+| none | 8-29 s | many |
+| 60 fps | 3.5 s, then stalls | yes |
+| 40 fps | 6 s on average, up to 30 s | 2 |
+| **30 fps** | **1.3-2.9 s** | **none** |
+
+Your numbers will differ with the card, resolution and settings. What helps, in order of how much it costs you:
+
+1. **Cap the game's frame rate** while you use voice. A cap leaves the GPU time the voice model needs. With the larp loader it
+   is the environment variable `LARP_FRAME_RATE=30` (see the loader's own documentation); any frame limiter of the game, the
+   driver or a tool such as RTSS should do the same, but only the loader's was measured. Try 30, then 40.
+2. **Lower the game's load**: a lower resolution or a performance upscaling mode frees GPU time without capping.
+3. **Run the voice server on another PC**, or a second graphics card. The plugin only needs `base_url` in
+   `ViceVersa.voice.ini`. On the other PC run `scripts\start-voice-server.ps1 -BindHost <that PC's address>`, and reach it over a
+   network you trust: **stock audio.cpp checks no key**, so use a VPN (Tailscale, WireGuard) or a proxy that checks it, never
+   an open network. The language model can live there too ([language-models.md](language-models.md#a-model-on-another-machine)).
+4. **A smaller or hosted text-to-speech model** (`tts_model=pocket`, or Option B/C below).
+5. Not a fix: the CPU backend (audio.cpp's `omnivoice` model on the CPU did not finish one sentence in 400 s on the test PC),
+   and an integrated GPU (the audio.cpp build used here has `cpu` and `cuda` backends only; Vulkan or SYCL would need a rebuild
+   and a weak iGPU would not be quick).
+
+The log says what is happening: `voice: "..." (made in 2310 ms, ...)` per line, `not back after 3000 ms` when it is slow, and
+`dropped (asked for 21 s ago ...)` when a stale line was skipped.
+
+## Whose voices these are
+
+Voice cloning makes a speech model imitate a recording. That deserves a few plain rules:
+
+- **This repository ships no voice.** No recording, no reference clip, no model, no data made from a game. Everything of that
+  kind is made on your PC, from your own copy of the game, and stays there.
+- **Clips extracted from the game belong to their owners** (the studio and the actors). Using them privately, to run the mod on
+  the game you own, is one thing. **Do not share them**, nor `ViceVersa.refs`, nor `ViceVersa.voices.txt`, nor recordings of
+  what the cloned voices said, nor a build of the mod that contains any of it.
+- **The generated speech imitates a performer's voice.** Do not post it as clips, videos or streams that present it as the
+  real actor, and do not use it to impersonate anyone. A streamed or recorded playthrough is your own call; label the voices
+  as synthetic.
+- **For the default voices, use only voices you have the right to clone**: your own, a friend who agreed, or a clip whose
+  licence allows it ([above](#default-voices-no-game-data)). Never a real person without their consent. The scripts and
+  models of this project do not check that for you.
+- **Check the licence of every speech model you download**: each one has its own terms, and some forbid cloning or commercial
+  use. [credits.md](credits.md) names the projects; the terms are theirs.
+- **Hosted speech providers** (Option B and C) receive the NPC's *words*, and with a cloning provider the reference clip as
+  well. Do not send them clips you may not share.
+
+This is the author's reading of common sense, not legal advice, and the rules of your country and of the game's publisher
+apply.
+
+## Adding another dialect
+
+Both dialects live in one place, [`plugin/speechapi.cpp`](../plugin/speechapi.cpp) (declared in `speechapi.h`): functions that
+build the request (path, body, content type) and read the reply, with no network code. To support a new server:
+
+1. Add its name to `sttProviders()` / `ttsProviders()` and a branch in the STT or TTS request builder and reply reader.
+2. If it needs new ini keys, add them in `plugin/config.cpp`'s voice reader and `config/ViceVersa.voice.ini.sample`.
+3. Add cases to `plugin/llmtest.cpp` (the speech tests build each request and read canned replies, including a refused MP3).
+4. `llmtest.exe` must end with `all passed`.
+
+If the new server only needs a different JSON body, the `custom` template needs no code at all.

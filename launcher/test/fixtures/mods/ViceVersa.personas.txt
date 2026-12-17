@@ -1,0 +1,3 @@
+# fixture
+84a40358	Maria, a bartender in her twenties, chatty and sarcastic.
+0019cadb	Harlan Rainey, a dealer in his fifties, peppers every sentence with insults he means as terms of endearment.

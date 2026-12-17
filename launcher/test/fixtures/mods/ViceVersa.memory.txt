@@ -1,0 +1,10 @@
+street	1797407570	Ocean Drive	a man pulled a pistol on a passer-by	812.5 -310.2
+street	1797407510	Collins Ave	a taxi hit a lamppost and the driver ran off	240.0 95.5
+char:Dana	1797407450	Washington St	Alex told her about the job
+street	1797407390	Ocean Drive	somebody fell into the fountain, drunk, laughing	815.1 -305.0
+street	1797407270	Vice Point	two cops chased a kid across the beach	-640.0 -820.4
+street	1797407210	Collins Ave	a street musician got his guitar stolen
+char:Cal	1797407150	Little Havana	Alex gave a stranger a hundred dollars for a bag of ice
+street	1797407090	Washington St	a fistfight outside the bar; nobody called anybody	-118.0 400.2
+street	1797406670	Ocean Drive	an explosion near the pier, the sirens went on for an hour	900.4 -299.9
+street	1797405170	Starfish Island	a yacht party that got out of hand	1500.0 1210.0
