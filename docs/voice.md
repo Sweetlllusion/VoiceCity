@@ -193,6 +193,79 @@ tts_body={"text":{text},"voice":{voice},"format":"wav"}
 The reply must be WAV bytes, or JSON with base64 WAV in `audio`, `b64_json`, `audio_content` or `data`. A server that only
 returns MP3 needs a small adapter in front of it (a few lines in any web framework), or a setting that selects WAV.
 
+## LuxTTS: a second voice out, chosen in the launcher
+
+[LuxTTS](https://github.com/ysharma3501/LuxTTS) (Apache-2.0) is a small, fast voice-cloning model built on ZipVoice. Vice Versa
+can use it for the voice out, next to the audio.cpp omni model, and the launcher's **voice engine** row picks which one speaks:
+`omni` (the default) or `LuxTTS`. Speech-to-text stays on audio.cpp either way.
+
+It runs through `scripts/luxtts-server.py`, a small local server that answers the same speech request as audio.cpp, so the mod
+needs no change. It listens on 127.0.0.1 port 8092 (`luxtts.port`).
+
+**What we measured** (one RTX 4090, the game's reference voices, English lines; the scripts are not in the repository): LuxTTS
+and the omni model run at about the same speed once the GPU is free (real-time factor 0.10 for both). The omni model was more
+accurate: a word error rate of 0.8% against 2.5% for LuxTTS, measured by the mod's own speech-to-text. LuxTTS starts faster (cold
+first line 0.8 s against 2.9 s) and dropped no requests, where the audio.cpp server dropped a few and the mod had to retry.
+Speaker similarity and naturalness were not measured. Listen before you choose.
+
+### Install LuxTTS (once)
+
+1. Install Python 3.10 or 3.11 and an NVIDIA driver with CUDA (or use `device` `cpu`: slow).
+2. Clone the source, then make a virtual environment and install its requirements:
+
+   ```
+   git clone https://github.com/ysharma3501/LuxTTS.git
+   git clone https://github.com/ysharma3501/LinaCodec.git
+   python -m venv luxtts-venv
+   luxtts-venv\Scripts\python.exe -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
+   luxtts-venv\Scripts\python.exe -m pip install -r LuxTTS\requirements.txt
+   ```
+
+   The requirements list LinaCodec as a git dependency: if pip cannot clone it, install the folder you cloned instead
+   (`pip install --no-deps .\LinaCodec`, then the other requirements without the `LinaCodec` line). Install torch with the
+   CUDA build that matches your driver (the command above is CUDA 12.4). The optional `k2` package is not needed; without it
+   LuxTTS uses a slower PyTorch fallback.
+3. Test it by hand once. It downloads the model (about 1 GB) from Hugging Face on the first start:
+
+   ```
+   luxtts-venv\Scripts\python.exe -I scripts\luxtts-server.py --src LuxTTS
+   ```
+
+   Stop it with Ctrl+C when it says ready.
+
+### Configure it
+
+In `vice-versa.config.json` add a `luxtts` block (the example file shows it):
+
+| key | what |
+|---|---|
+| `python` | the Python of the virtual environment (`luxtts-venv\Scripts\python.exe`) |
+| `src` | the LuxTTS source folder (the clone; it holds `zipvoice`) |
+| `port` | 8092 |
+| `device` | `cuda` (or `cpu`) |
+| `defaultRef` | optional: a reference wav for the mod's warm-up request. Without it the first NPC line is slower |
+| `caBundle` | optional: a certificate file for the first model download, only when an antivirus or proxy re-signs HTTPS and Python does not trust its certificate |
+
+Then the launcher's Play pane has **voice engine**: `omni` or `LuxTTS`. Choose LuxTTS and keep voice out on: Play starts the
+LuxTTS server (its own window, about 20 seconds to load) beside the audio.cpp server that still does speech-to-text. Choose omni
+again and the mod goes back to audio.cpp; a LuxTTS server that the launcher started is stopped when voice out goes off or the
+omni engine is chosen.
+
+Without the launcher, `scripts\vice-versa.ps1 -TtsEngine lux` (or `omni`) writes the same choice to `ViceVersa.voice.ini`
+(`tts_model` and `tts_base_url`), and `scripts\start-luxtts-server.ps1` starts the server. The ini then reads:
+
+```
+tts_model=lux
+tts_base_url=http://127.0.0.1:8092
+```
+
+Nothing else changes: the reference recordings, the cloning, the warm-up and the fallback to the default voices work as with
+omni. Named voices (`tts_library=auto`) are off for LuxTTS: its server reports no named voices, so the mod sends each game
+voice's recording with the request.
+
+Not checked yet: how it sounds in the game (we measured the words, not the voice), and LuxTTS in a long session with a busy
+card. Decide by ear.
+
 ## Latency
 
 A spoken turn is: record, STT (~0.2 s), the model writes, TTS (0.1-0.7 s per piece). The mod hides most of it:

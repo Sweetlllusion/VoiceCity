@@ -58,6 +58,7 @@ const gameNames = Object.keys(games);
 
 const llm = section('llm');
 const voice = section('voice');
+const luxtts = section('luxtts');   // the LuxTTS speech server (scripts/luxtts-server.py), the second voice out
 
 module.exports = {
   root,
@@ -81,6 +82,7 @@ module.exports = {
     switch: path.join(root, 'scripts', 'vice-versa.ps1'),            // writes the llm and voice inis (-NoLaunch)
     llm: path.join(root, 'scripts', 'start-llm-server.ps1'),         // the local llama-server
     voice: path.join(root, 'scripts', 'start-voice-server.ps1'),     // the local voice server (STT + TTS)
+    lux: path.join(root, 'scripts', 'start-luxtts-server.ps1'),      // the LuxTTS speech server (voice out, engine "lux")
   },
   llmServer: {
     configured: typeof llm.exe === 'string' && llm.exe.trim() !== '' && typeof llm.model === 'string' && llm.model.trim() !== '',
@@ -90,6 +92,9 @@ module.exports = {
   voiceServer: {
     configured: typeof voice.exe === 'string' && voice.exe.trim() !== '',
     exe: voice.exe || '',
+  },
+  luxServer: {
+    configured: typeof luxtts.python === 'string' && luxtts.python.trim() !== '' && typeof luxtts.src === 'string' && luxtts.src.trim() !== '',
   },
 
   // The remote card (a model server on another machine).
@@ -106,6 +111,7 @@ module.exports = {
   ports: {
     llm: Number.isInteger(llm.port) ? llm.port : 8089,
     voice: Number.isInteger(voice.port) ? voice.port : 8090,
+    lux: Number.isInteger(luxtts.port) ? luxtts.port : 8092,
   },
   pollMs: 2000,
   warmupTimeoutMs: 180000,

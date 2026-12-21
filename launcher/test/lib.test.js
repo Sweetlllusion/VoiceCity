@@ -387,9 +387,10 @@ test('config: games, remote card, ports and process names come from the file; a 
   assert.strictEqual(cfg.cards[0].title, 'Back room');
   assert.strictEqual(cfg.defaultGame, 'Two');
   assert.deepStrictEqual(cfg.gameProcesses, ['game.exe']);
-  assert.deepStrictEqual(cfg.ports, { llm: 9000, voice: 9001 });
+  assert.deepStrictEqual(cfg.ports, { llm: 9000, voice: 9001, lux: 8092 });
   assert.strictEqual(cfg.llmServer.configured, true);
   assert.strictEqual(cfg.voiceServer.configured, true);
+  assert.strictEqual(cfg.luxServer.configured, false);  // no "luxtts" block in this file
 
   const bad = path.join(dir, 'bad.json');
   fs.writeFileSync(bad, '{ not json');

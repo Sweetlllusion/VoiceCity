@@ -35,5 +35,12 @@
       { "id": "omni",   "family": "omnivoice",   "path": "C:\\path\\to\\models\\omnivoice-q8_0.gguf",                  "task": "clon", "mode": "offline" },
       { "id": "pocket", "family": "pocket_tts",  "path": "C:\\path\\to\\models\\pocket-tts-english-q8_0.gguf",         "task": "clon", "mode": "offline" }
     ]
+  },
+  "luxtts": {
+    "python": "C:\\path\\to\\luxtts\\venv\\Scripts\\python.exe",
+    "src": "C:\\path\\to\\LuxTTS",
+    "port": 8092,
+    "device": "cuda",
+    "defaultRef": ""
   }
 }

@@ -34,6 +34,9 @@
 .PARAMETER Tts
     local or off: voice out (the NPC's spoken words). Written to ViceVersa.voice.ini.
 
+.PARAMETER TtsEngine
+    omni (the audio.cpp model, the default) or lux (LuxTTS, started by start-luxtts-server.ps1). Written to ViceVersa.voice.ini.
+
 .PARAMETER NoLaunch
     Only switch the model: no game, no server.
 
@@ -69,6 +72,8 @@ param(
     [string] $Stt,
     [ValidateSet('local', 'off')]
     [string] $Tts,
+    [ValidateSet('omni', 'lux')]
+    [string] $TtsEngine,
     [switch] $NoLaunch,
     [switch] $NoServer,
     [switch] $NoVoice,
@@ -110,6 +115,7 @@ $Ini       = Join-Path $Mods 'ViceVersa.llm.ini'
 $Server    = Join-Path $PSScriptRoot 'start-llm-server.ps1'
 $LocalPort = [int] (Get-ConfigValue $Config 'llm' 'port' 8089)
 $VoicePort = [int] (Get-ConfigValue $Config 'voice' 'port' 8090)
+$LuxPort   = [int] (Get-ConfigValue $Config 'luxtts' 'port' 8092)
 $RemoteUrl = [string] (Get-ConfigValue $Config 'remote' 'baseUrl' '')
 
 # What each provider needs. A hosted one with no model of its own asks for one.
@@ -238,8 +244,8 @@ max_tokens=$(& $keep 'max_tokens' '160')
 # The voice ini: which of the two directions are on (mic= speech in, tts= voice out)
 # ---------------------------------------------------------------------------
 function Write-VoiceIni {
-    param([string] $Stt, [string] $Tts)
-    if (-not $Stt -and -not $Tts) { return }  # nothing asked: the file stays as it is
+    param([string] $Stt, [string] $Tts, [string] $TtsEngine)
+    if (-not $Stt -and -not $Tts -and -not $TtsEngine) { return }  # nothing asked: the file stays as it is
     $voiceIni = Join-Path $Mods 'ViceVersa.voice.ini'
     $lines = @()
     if (Test-Path -LiteralPath $voiceIni) { $lines = @(Get-Content -LiteralPath $voiceIni) }
@@ -257,12 +263,16 @@ function Write-VoiceIni {
         if ($l -match '^\s*enabled\s*=') { $out += 'enabled=1' }
         elseif ($l -match '^\s*mic\s*=') { $out += "mic=$micVal"; $sawMic = $true }
         elseif ($l -match '^\s*tts\s*=') { $out += "tts=$ttsVal"; $sawTts = $true }
+        elseif ($TtsEngine -and $l -match '^\s*(tts_base_url|tts_model)\s*=') { continue }  # the engine lines below replace them
         else { $out += $l }
     }
     if (-not $sawMic) { $out += "mic=$micVal" }
     if (-not $sawTts) { $out += "tts=$ttsVal" }
+    # Omni: the shared base_url and tts_model=omni (audio.cpp). Lux: its own address on the LuxTTS port, and tts_model=lux.
+    if ($TtsEngine -eq 'lux') { $out += 'tts_model=lux', "tts_base_url=http://127.0.0.1:$LuxPort" }
+    elseif ($TtsEngine -eq 'omni') { $out += 'tts_model=omni' }
     [IO.File]::WriteAllText($voiceIni, (($out -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($false)))
-    Write-Ok "voice: speech in $Stt, voice out $Tts"
+    Write-Ok "voice: speech in $Stt, voice out $Tts$(if ($TtsEngine) { " ($TtsEngine)" })"
     Write-Pair 'voice ini' $voiceIni
 }
 
@@ -353,6 +363,23 @@ function Start-LocalServer {
 # The voice server (start-voice-server.ps1: speech-to-text for the microphone, text-to-speech for the NPC's own words).
 # It is optional: without it the mod only loses push to talk and free-text answers. It starts when
 # ViceVersa.voice.ini says enabled=1 and "voice.exe" is set in vice-versa.config.json.
+# The LuxTTS speech server, when the voice engine is lux and voice out is on. Omni needs none of it (audio.cpp serves it).
+function Start-LuxServer {
+    if ($NoLaunch -or $NoVoice) { return }
+    if ($TtsEngine -ne 'lux' -or $Tts -eq 'off') { return }
+    if (-not (Get-ConfigValue $Config 'luxtts' 'python')) { Write-Note 'voice: no "luxtts" in vice-versa.config.json, so LuxTTS is not started'; return }
+    if (Test-Port $LuxPort) { Write-Note "LuxTTS already answers on 127.0.0.1:$LuxPort"; return }
+    Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'start-luxtts-server.ps1')) -WorkingDirectory $PSScriptRoot | Out-Null
+    Write-Host '  LuxTTS is starting' -NoNewline
+    for ($i = 0; $i -lt 120; $i++) {
+        if (Test-Port $LuxPort) { Write-Host ' ready.' -ForegroundColor Green; return }
+        Write-Host '.' -NoNewline
+        Start-Sleep -Milliseconds 1000
+    }
+    Write-Host ''
+    Write-Err "no answer on port $LuxPort from LuxTTS; the game can start anyway (the voice may be silent)"
+}
+
 function Start-VoiceServer {
     if ($NoLaunch -or $NoVoice) { return }
     $voiceIni = Join-Path $Mods 'ViceVersa.voice.ini'
@@ -484,9 +511,10 @@ function Select-OtherProvider {
 function Invoke-Choice {
     param([string] $Name)
     Set-Model -Name $Name
-    Write-VoiceIni -Stt $Stt -Tts $Tts
+    Write-VoiceIni -Stt $Stt -Tts $Tts -TtsEngine $TtsEngine
     if ($Name -eq 'local') { Start-LocalServer }
     Start-VoiceServer
+    Start-LuxServer
     Start-Game
 }
 
@@ -499,9 +527,10 @@ try {
     if ($Provider) {  # a shortcut passes -Provider and gets no questions
         Write-Head
         Set-Model -Name $Provider -ModelName $Model
-        Write-VoiceIni -Stt $Stt -Tts $Tts
+        Write-VoiceIni -Stt $Stt -Tts $Tts -TtsEngine $TtsEngine
         if ($Provider -eq 'local') { Start-LocalServer }
         Start-VoiceServer
+        Start-LuxServer
         Start-Game
         exit 0
     }

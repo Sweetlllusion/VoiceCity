@@ -15,10 +15,11 @@ const ALLOWED = {
   model: cfg.cards.map((c) => c.id),
   stt: ['on', 'off'],
   tts: ['on', 'off'],
+  ttsEngine: ['omni', 'lux'],   // omni: audio.cpp's model on the voice port; lux: LuxTTS on its own port (scripts/luxtts-server.py)
   game: Object.keys(cfg.games),
 };
 
-const state = { model: cfg.cards[0].id, stt: 'on', tts: 'on', game: cfg.defaultGame };
+const state = { model: cfg.cards[0].id, stt: 'on', tts: 'on', ttsEngine: 'omni', game: cfg.defaultGame };
 let pending = '';        // '' | 'playtest' | 'warmup': what is starting up right now
 let warmDone = false;    // the warm-up request has finished
 let busy = false;        // an action (a dialog or a kill) is running
@@ -75,6 +76,7 @@ function initialState() {
   const v = voiceIni();
   state.stt = v.mic === '0' ? 'off' : 'on';
   state.tts = v.tts === '0' ? 'off' : 'on';
+  state.ttsEngine = v.tts_model === 'lux' ? 'lux' : 'omni';
 }
 
 // The last lines of ViceVersa.log, for the log box.
@@ -159,7 +161,9 @@ async function lookupOwner(port) {
   } catch { /* not listening, or no answer */ }
   const voiceExe = path.basename(cfg.voiceServer.exe || '').replace(/\.exe$/i, '');
   const isVoice = /audiocpp/i.test(cmd) || (voiceExe !== '' && cmd.toLowerCase().includes(voiceExe.toLowerCase()));
-  const kind = /llama-server/i.test(cmd) ? 'llama-server' : (port === cfg.ports.voice && isVoice) ? 'voice-server' : 'unknown';
+  const kind = /llama-server/i.test(cmd) ? 'llama-server'
+    : /luxtts-server/i.test(cmd) ? 'luxtts'
+    : (port === cfg.ports.voice && isVoice) ? 'voice-server' : 'unknown';
   return { pid, kind };
 }
 
@@ -196,20 +200,28 @@ function applyArgs(provider) {
   return ['-Provider', provider,
     '-Stt', state.stt === 'off' ? 'off' : 'local',
     '-Tts', state.tts === 'off' ? 'off' : 'local',
+    '-TtsEngine', state.ttsEngine === 'lux' ? 'lux' : 'omni',
     '-NoLaunch'];
 }
 
 // Voice "on" (either part) starts the voice server unless one already listens. Both parts "off" stops the voice server
 // this PC runs on the voice port, so it does not keep the graphics card busy; anything else on that port is left alone.
+// The voice servers follow the voice choices. Both directions off: the audio.cpp voice server stops (it keeps the card busy).
+// Voice out on the lux engine: LuxTTS runs. Any other choice: a LuxTTS server this launcher started is stopped.
 async function startVoice() {
-  if (state.stt === 'off' && state.tts === 'off') {
+  const voiceOff = state.stt === 'off' && state.tts === 'off';
+  if (voiceOff) {
     const v = await owner(cfg.ports.voice);
     if (v && v.kind === 'voice-server') await killPid(v.pid);
-    return;
+  } else if (!(await portOpen(cfg.ports.voice)) && cfg.voiceServer.configured) {
+    openScript(cfg.scripts.voice);
   }
-  if (await portOpen(cfg.ports.voice)) return;
-  if (!cfg.voiceServer.configured) return;
-  openScript(cfg.scripts.voice);
+  if (state.tts === 'on' && state.ttsEngine === 'lux') {
+    if (cfg.luxServer.configured && !(await portOpen(cfg.ports.lux))) openScript(cfg.scripts.lux);
+  } else {
+    const l = await owner(cfg.ports.lux);
+    if (l && l.kind === 'luxtts') await killPid(l.pid);
+  }
 }
 
 // One throwaway request with a ~1200-token prompt: pays the server's one-time costs before the first NPC line.
@@ -236,6 +248,11 @@ function say(message, title, type = 'info') {
 
 // Local and hosted models differ in one thing: whether a model server on this PC has to start first.
 async function play() {
+  if (state.tts === 'on' && state.ttsEngine === 'lux' && !cfg.luxServer.configured) {
+    await say('The LuxTTS voice is not set up: fill in the "luxtts" part of vice-versa.config.json (python, src), ' +
+      'or pick the omni voice. See docs/voice.md, "LuxTTS".', 'Play', 'warning');
+    return;
+  }
   if (state.model !== 'local') {
     const code = await runScript(cfg.scripts.switch, applyArgs(state.model));
     if (code !== 0) {
@@ -275,14 +292,17 @@ async function play() {
 async function stopServer() {
   const o = await owner(cfg.ports.llm);
   const v = await owner(cfg.ports.voice);
-  if (!o && !v) return;
+  const x = await owner(cfg.ports.lux);
+  if (!o && !v && !(x && x.kind === 'luxtts')) return;
   const what = [];
   if (o) what.push(`${cfg.ports.llm} (${o.kind}, PID ${o.pid})`);
   if (v) what.push(`${cfg.ports.voice} (voice server, PID ${v.pid})`);
+  if (x && x.kind === 'luxtts') what.push(`${cfg.ports.lux} (LuxTTS, PID ${x.pid})`);
   const ok = await ask(`Stop ${what.join(' and ')}?`, 'Stop server', 'warning');
   if (!ok) return;
   if (o) await killPid(o.pid);
   if (v) await killPid(v.pid);
+  if (x && x.kind === 'luxtts') await killPid(x.pid);
   pending = '';
 }
 
@@ -307,6 +327,7 @@ function message() {
   else msg += `${card.title} needs no local server: Play goes straight to the game.`;
   if (state.stt === 'off' && state.tts === 'off') msg += ' Voice off.';
   else if (cfg.voiceServer.configured) msg += ` Voice server on ${cfg.ports.voice}.`;
+  if (state.tts === 'on' && state.ttsEngine === 'lux') msg += ` Voice out: LuxTTS on ${cfg.ports.lux}.`;
   else msg += ' No voice server set up (the "voice" part of vice-versa.config.json): the mod still works without speech.';
   if (!cfg.defaultGame) msg += ' No game set: start it yourself.';
   return msg;
@@ -315,6 +336,7 @@ function message() {
 async function snapshot() {
   const llm = await owner(cfg.ports.llm);
   const voice = await owner(cfg.ports.voice);
+  const lux = await owner(cfg.ports.lux);
   const game = await gameRun();
   gameState.running = !!game;
   const voiceOff = state.stt === 'off' && state.tts === 'off';
@@ -322,6 +344,7 @@ async function snapshot() {
     model: state.model,
     stt: state.stt,
     tts: state.tts,
+    ttsEngine: state.ttsEngine,
     game: state.game,
     cards: cfg.cards,
     games: Object.keys(cfg.games),
@@ -331,9 +354,13 @@ async function snapshot() {
       port: llm
         ? { on: true, text: `${cfg.ports.llm}: ${llm.kind}` }
         : { on: false, text: `${cfg.ports.llm}: free` },
-      voice: voice
-        ? { on: true, text: `${cfg.ports.voice}: voice server` }
-        : { on: false, text: voiceOff ? `${cfg.ports.voice}: voice off` : `${cfg.ports.voice}: free` },
+      voice: state.tts === 'on' && state.ttsEngine === 'lux'
+        ? (lux && lux.kind === 'luxtts'
+          ? { on: true, text: `${cfg.ports.lux}: LuxTTS` }
+          : { on: false, text: `${cfg.ports.lux}: LuxTTS not running` })
+        : voice
+          ? { on: true, text: `${cfg.ports.voice}: voice server` }
+          : { on: false, text: voiceOff ? `${cfg.ports.voice}: voice off` : `${cfg.ports.voice}: free` },
       game: game
         ? { on: true, text: `game: running (PID ${game.pid})` }
         : { on: false, text: 'game: not running' },

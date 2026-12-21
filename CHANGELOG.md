@@ -5,6 +5,9 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+- Voice engine choice in the launcher: `omni` (audio.cpp, the default) or `LuxTTS` (a second voice out, `scripts/luxtts-server.py`,
+  port 8092). See [docs/voice.md](docs/voice.md#luxtts-a-second-voice-out-chosen-in-the-launcher).
+
 ## [0.1.0] - first public preview
 
 Not yet tagged or released: this entry is what the first preview will say. Tested on one PC, with ViceHook 0.3.4 and, as the
