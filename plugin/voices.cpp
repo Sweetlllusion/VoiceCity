@@ -164,20 +164,20 @@ const VoiceMask* maskOf(uint32_t voice) {
 // 1. A voice of the game's own conversations (a mission's, a street encounter's), when the ped has one with a clip
 // (g_story): no ambient lines, but a clip of its own recordings (ViceVersa.refs\story, tools/build-data/make_story_refs.py),
 // so its free words are its own voice, and ViceVersa.characters.txt may say who it is. Returns the voice and how it is
-// known, or 0. The game's memory says it first, unless it also holds a voice of the index (indexVoiceHeld: the ambient
-// lines win). When the memory holds no name (another game build, read_voice=0, a ped not given a voice yet): the voice
-// name a mission gave the ped in one of its conversations (gamelines.cpp), then the model of a story character
-// (characters.cpp). A voice the memory names is never overruled by the other two.
+// known, or 0. First the voice a mission gave the ped in one of its conversations (gamelines.cpp): the game speaks the
+// mission's lines in it, whatever the ped holds besides (in play, a mission's man held an ambient voice of the index and
+// was given a story voice in twenty conversations: played as the ambient one, he had a stranger's voice and persona). Then
+// the game's memory, unless it holds a voice of the index (indexVoiceHeld: the ambient lines win). When the memory holds
+// no name (another game build, read_voice=0, a ped not given a voice yet): the model of a story character (characters.cpp).
 std::pair<uint32_t, std::string> storyVoice(const Entity& ped, const pedvoice::Held& held, bool indexVoiceHeld) {
+    if (const uint32_t v = gamelines::voiceGiven(ped); v && g_story.count(v))
+        return {v, "was given voice " + hex(v) + " in one of the game's conversations"};
     if (!indexVoiceHeld)
         for (uint32_t v : held.names)
             if (g_story.count(v)) return {v, "holds voice " + hex(v)};
-    if (held.names.empty()) {
-        if (const uint32_t v = gamelines::voiceGiven(ped); v && g_story.count(v))
-            return {v, "was given voice " + hex(v) + " in one of the game's conversations"};
+    if (held.names.empty())
         if (const uint32_t v = characters::voiceOfModel(vh::invoke<uint64_t>(N::GET_ENTITY_MODEL, ped)); v && g_story.count(v))
             return {v, "has a story character's model (voice " + hex(v) + ")"};
-    }
     return {0, std::string()};
 }
 

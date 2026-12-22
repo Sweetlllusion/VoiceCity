@@ -17,8 +17,8 @@ describes each). **Checked** says how far a feature has been proven:
 | Talk to an NPC through the model; the answer is one line | `enabled`, `provider`, `model`, `base_url` | on | game |
 | The NPC's own voice: free words spoken by a cloned TTS (`say:`) | `stream_say`, `ViceVersa.voice.ini` | on | game |
 | **Generic voices**: with no data from your game, free words in a generic voice, or as subtitles | `generic_voices` | on | game (a clean install: free words in two default voices, then subtitles only) |
-| Lip sync, face you, hush the crowd, positional voice, body acts (walk off, flee, follow, hands up...) | `lipsync`, `hush`, `positional`, `acts` | on | game |
-| **Face**: the model picks one of the NPC's recorded lines to play silently under its words, checked against the mood | `lipsync` | on | unit, and offline against DeepSeek; not yet in game |
+| Face you, hush the crowd, positional voice, body acts (walk off, flee, follow, hands up...) | `hush`, `positional`, `acts` | on | game |
+| Lip sync, and its **face**: the model picks one of the NPC's recorded lines to play under its words with the NPC's voice turned down, checked against the mood | `lipsync` | off: in play the game still plays that line aloud | unit, offline against DeepSeek, and in game (heard under the words) |
 | The answer as one JSON object (DeepSeek, OpenAI, Groq, Mistral) or a line of bars | `answer_format` | auto | offline against DeepSeek (99 of 99 read as JSON) |
 | **Pass log**: every request to the model and its response, whole, shown in the launcher's Live tab | `conversation_log` | on | unit (plugin and launcher); not yet in game |
 | The moment in words: time, weather, place, who is near | `live_context` | on | game |

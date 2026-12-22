@@ -21,7 +21,8 @@ struct LlmConfig {
     std::string answerFormat = "auto";   // how the model answers: auto (JSON where the API has a JSON mode, else bars), json, bars
     bool streamSay = false;             // free words are spoken piece by piece as the model writes them (off: the whole answer at once, read as one sentence)
     // What the NPC does as a body while you talk (actor.h); each can be switched off in the ini.
-    bool acts = true, lipSync = true, hush = true, positional = true, liveContext = true;
+    // lipSync is off: its mouth plays one of its own lines with SET_PED_VOICE_VOLUME at 0, which the game still plays aloud.
+    bool acts = true, lipSync = false, hush = true, positional = true, liveContext = true;
     int memoryMinutes = 10;              // how long an NPC remembers you once you stop talking to it (ini: memory_minutes)
     bool convLog = true;                 // ViceVersa.conversations.jsonl (ini: conversation_log)
     bool genericVoices = true;           // with no voice data of your game (no ViceVersa.voices.txt), free words in a generic voice, or as subtitles (ini: generic_voices)

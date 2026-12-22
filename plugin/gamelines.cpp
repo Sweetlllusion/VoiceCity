@@ -59,7 +59,8 @@ struct Raw {
     uint32_t ms;
     Entity ped;         // PedAdded
     ULONGLONG at;
-    std::string voice;  // PedAdded: the voice name the script gave the ped ("CAL"), when it could be read
+    std::string voice;      // PedAdded: the voice name the script gave the ped ("CAL"), when it is a name
+    uint32_t voiceHash = 0;  // PedAdded: else the voice as a hash, the low half of the cell (build 1.0.2.1 passes that)
 };
 std::mutex g_mu;
 std::deque<Raw> g_raw;
@@ -134,11 +135,15 @@ void onCreate(uint64_t, const uint64_t* args, int argc, const uint64_t* ret) {
           0, Entity(), GetTickCount64()});
 }
 
+// Build 1.0.2.1 passes the voice as its hash, not as a name: the cell's low half is the voice's id among the game's
+// conversations (the player's character is added with the protagonists' own two ids), the high half is left over.
 void onAddPed(uint64_t, const uint64_t* args, int argc, const uint64_t*) {
     if (argc < 4) return;
     Entity e;
     e.a = args[1], e.b = args[2];
-    push({Kind::PedAdded, "slot " + cell(args[0]) + ", voice " + cell(args[3]), 0, e, GetTickCount64(), textAt(args[3])});
+    Raw r{Kind::PedAdded, "slot " + cell(args[0]) + ", voice " + cell(args[3]), 0, e, GetTickCount64(), textAt(args[3])};
+    if (r.voice.empty()) r.voiceHash = static_cast<uint32_t>(args[3]);
+    push(std::move(r));
 }
 
 std::atomic<uint64_t> g_lastLine{~0ull};
@@ -221,20 +226,26 @@ std::string heldVoice(const Entity& e) {
     return hex(h.names[0]);
 }
 
-// A ped a script added to one of its conversations: logged with the voice the game holds for it, and the voice name the
-// script gave it kept (g_given) for voices::identify, which is told to look at the ped again. Your character's voice is
-// set once (voices::assume) and kept.
+// A ped a script added to one of its conversations: logged with the voice the game holds for it, and the voice the script
+// gave it kept (g_given) for voices::identify, which looks at the ped again (npc::revoice: a watched NPC takes it at
+// once). Only a voice with a clip is kept: a hash read from a cell that held something else names none. Your character's
+// voice is set once (voices::assume) and kept.
 void pedAdded(const Raw& r, const Entity& me) {
     const bool ok = exists(r.ped);
     std::string given;
-    if (ok && !r.voice.empty() && !(r.ped == me)) {
-        const uint32_t v = text::joaat(r.voice.c_str());
+    const uint32_t v = !r.voice.empty() ? text::joaat(r.voice.c_str()) : r.voiceHash;
+    if (ok && v && !(r.ped == me)) {
         const std::string story = voices::storyLabel(v);
-        given = "; voice name \"" + r.voice + "\" is " + hex(v) +
+        given = "; " + (r.voice.empty() ? std::string("voice ") : "voice name \"" + r.voice + "\" is ") + hex(v) +
                 (story.empty() ? ", no clip of it" : ", a story voice with a clip (" + story + "): it speaks in it");
-        if (g_given.size() > 300) g_given.clear();
-        g_given[{r.ped.a, r.ped.b}] = v;
-        voices::forget(r.ped);  // looked at before the mission named its voice: look again
+        const std::pair<uint64_t, uint64_t> key{r.ped.a, r.ped.b};
+        const auto it = g_given.find(key);
+        if (!story.empty() && (it == g_given.end() || it->second != v)) {
+            if (g_given.size() > 300) g_given.clear();
+            g_given[key] = v;
+            voices::forget(r.ped);  // looked at before the mission named its voice: look again
+            npc::revoice(r.ped);
+        }
     }
     logf("game conversation: ADD_PED_TO_CONVERSATION %s, %s%s%s", ok ? npc::tag(r.ped).c_str() : "(no ped)", r.text.c_str(),
          ok ? (", voice held " + heldVoice(r.ped)).c_str() : "", given.c_str());

@@ -157,12 +157,17 @@ void pushToTalk(const VhPad& pad, bool havePad, const Entity& locked, ULONGLONG 
     Frame& f = g_frame;
     const bool yHeld = havePad && (pad.buttons & kPadY) != 0;
     const bool menuUp = havePad && pad.leftTrigger > kTriggerHeld;
+    // Only a scripted NPC (a story character's, a mission's) keeps the game's own LT menu, so only its menu can have an
+    // option on Y: lt::yOnMenu scans 200,000 interaction ids in one frame (360-570 ms measured in play), and is asked only
+    // then. An ambient NPC's menu is ours, which has nothing on Y.
+    const Watch* lockedWatch = locked.valid() ? find(locked) : nullptr;
+    const bool gameMenu = lockedWatch && lockedWatch->special;
     // The keyboard's talk key is held to the same rule as Y: when the game's menu on screen has an option on Y, the
-    // listener stays off. (lt::yOnMenu scans the game's interactions: asked only while a talk button is down.)
-    const bool keyHeld = g_keyTalk.load() && (f.talking || !lt::yOnMenu(now));
+    // listener stays off.
+    const bool keyHeld = g_keyTalk.load() && (f.talking || !gameMenu || !lt::yOnMenu(now));
     const Entity target = f.talking ? f.talkTarget : locked;
     bool yTalk = yHeld && (f.talking || (locked.valid() && menuUp));
-    if (yTalk && !f.talking && lt::yOnMenu(now)) yTalk = false;  // the game's menu on screen has an option on Y: Y is its
+    if (yTalk && !f.talking && gameMenu && lt::yOnMenu(now)) yTalk = false;  // the game's menu has an option on Y: Y is its
     const bool wantTalk = target.valid() && (yTalk || keyHeld);
     if (yHeld && !f.yWas)  // what a press found, so a press that does nothing says why
         logf("Y pressed: %s%s", !locked.valid() ? "no NPC locked on (nothing done)" : !menuUp ? "LT not held (nothing done)" : (wantTalk ? "talking" : "left to the game's menu (it has an option on Y)"),

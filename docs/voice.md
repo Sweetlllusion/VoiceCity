@@ -198,17 +198,19 @@ too, from `ViceVersa.ambient.txt`: the words of every take of every voice, made 
 ([`make_lines.py --ambient`](../tools/build-data/README.md#subtitles-for-the-game-s-own-ambient-lines-optional)). For
 about 60% of the takes they are the game's own: it keeps a subtitle for them in its text tables and never shows it. The
 rest (ambient chatter, phone calls, which the game has no text for) are made by speech-to-text. The game chooses the take
-of an ambient line itself. The mod tries to read which one from the game's request for the line (it logs `ambient: the
-game's request of a line found at ...` or `not found` for the first lines: not yet seen in a running game); when it can,
-it shows that take's words. When it can't, a line is shown only when its words are certain: the context has one take, or
-all its takes say the same thing (about five lines in six), and the ped's voice must be certain too. Lines within
+of an ambient line itself and the mod does not know which (a search of the ped's memory for it froze the game 2.5 s a
+look and never found it, so it was taken out). A line is shown only when its words are certain: the context has one take,
+or all its takes say the same thing (about five lines in six), and the ped's voice must be certain too. Lines within
 `ambient_range` metres (20) are shown, the mod's own lines always first. `ambient_subtitles=0` turns them off. The same
 words tell the model what an NPC said just before you spoke to it, in quotes, instead of the kind of line it was.
 
 **A conversation of the game's own** (a mission's, a story character's) is subtitled by the game. With ViceHook 0.27 or
 later the mod reads those subtitles as the game shows them, gives each to the ped speaking at that moment, and tells the
-model what was said in that exchange when you talk to one of its people afterwards (`game line:` in the log). This is new
-and not yet checked in the game: the log's `game lines:` line at start says whether the reading is in place.
+model what was said in that exchange when you talk to one of its people afterwards (`game line:` in the log). No such line
+has been taken in play yet (the game's subtitles may have been off): the log's `game lines:` line at start says whether
+the reading is in place. The voice the mission gives each of its people (`ADD_PED_TO_CONVERSATION`, a hash in build
+1.0.2.1) is what the mod speaks them in afterwards, with that voice's brief: the log says `voices: NPC #N now has voice ...`
+when a watched NPC takes it.
 
 ### Default voices (no game data)
 

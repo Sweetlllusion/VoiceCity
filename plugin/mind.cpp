@@ -198,13 +198,36 @@ std::vector<std::string> linesItHas(const Entity& e) {
     return lines;
 }
 
-// This session's scenes with you, with how long ago and how each ended.
-void rememberScenes(const npc::Watch& w, const npc::Memory& mem, dlg::Mind& m, ULONGLONG now) {
-    for (auto& sc : mem.scenes) {
+// Talked to again within kResumeMs of its last scene (it walked off and you followed, you looked away a moment): the talk
+// goes on from that scene's own messages, told what time passed and what is true now, rather than from a summary of it.
+// In play an NPC that walked off while you talked started a new scene at every press, and knew only the last two
+// exchanges of the one before.
+constexpr ULONGLONG kResumeMs = 120000;
+constexpr size_t kResumeMessages = 40;  // a longer talk is summed up instead: the request would grow without end
+
+bool resumeTalk(const npc::Watch& w, npc::Memory& mem, dlg::Mind& m, ULONGLONG now) {
+    const bool fresh = mem.talkEndedAt && now - mem.talkEndedAt <= kResumeMs;
+    if (mem.talk.empty() || !fresh || mem.talk.size() > kResumeMessages) {
+        mem.talk.clear();
+        return false;
+    }
+    m.messages = std::move(mem.talk);
+    mem.talk.clear();
+    const ULONGLONG s = (now - mem.talkEndedAt) / 1000;
+    m.pending = "[" + (s < 5 ? std::string("A few seconds") : std::to_string(s) + " seconds") + " later, " + g_you.name +
+                " speaks to " + him(w.male) + " again. Now: " + m.scene + "] ";
+    return true;
+}
+
+// This session's scenes with you, with how long ago and how each ended; the last left out when the talk goes on from it.
+void rememberScenes(const npc::Watch& w, const npc::Memory& mem, dlg::Mind& m, ULONGLONG now, bool resumed) {
+    for (size_t i = 0; i + (resumed ? 1 : 0) < mem.scenes.size(); i++) {
+        const npc::Encounter& sc = mem.scenes[i];
         ULONGLONG ago = (now - sc.at) / 60000;
         std::string when = ago < 1 ? "A moment ago" : std::to_string(ago) + (ago == 1 ? " minute ago" : " minutes ago");
-        m.notes.push_back(when + ", " + g_you.name + " talked with " + him(w.male) + " (" + sc.choices + "): " +
-                          (sc.gist.empty() ? std::string() : sc.gist + ". ") + He(w.male) + " ended " + sc.mood + ".");
+        // The words when there are some ("(spoke, spoke, spoke)" says nothing they don't), else the choices made.
+        const std::string what = !sc.gist.empty() ? ": " + sc.gist + "." : sc.choices.empty() ? "." : " (" + sc.choices + ").";
+        m.notes.push_back(when + ", " + g_you.name + " talked with " + him(w.male) + what + " " + He(w.male) + " ended " + sc.mood + ".");
     }
 }
 
@@ -247,6 +270,7 @@ void logSceneStart(const npc::Watch& w, const dlg::Mind& m, const characters::Ch
                        .num("npc", w.number)
                        .num("record", w.recordId)
                        .flag("reunion", w.reunion)
+                       .flag("resumed", w.resumed)
                        .str("you", g_you.name)
                        .str("npc_sex", w.male ? "male" : "female")
                        .str("persona", m.persona)
@@ -301,10 +325,16 @@ void ensureMind(npc::Watch& w, ULONGLONG now) {
     actor::observe(w, now);  // what it is doing right now, and what is around, as it was before it is touched
     m.lines = linesItHas(w.e);
 
-    // What it remembers. A story character remembers across sessions (ViceVersa.memory.txt); a passer-by only while it exists.
-    if (character)
-        for (const std::string& n : chronicle::characterNotes(character->name)) m.notes.push_back("Earlier, " + n + (n.back() == '.' ? "" : "."));
-    rememberScenes(w, mem, m, now);
+    // What it remembers. A story character remembers across sessions (ViceVersa.memory.txt); a passer-by only while it
+    // exists. This session's scenes with this ped come from its own memory: the chronicle gives only what is older (both
+    // told it twice, then six times over three scenes).
+    w.resumed = resumeTalk(w, mem, m, now);
+    if (character) {
+        const long long before = mem.scenes.empty() ? 0 : mem.scenes.front().wall;
+        for (const std::string& n : chronicle::characterNotes(character->name, 6, 0, before))
+            m.notes.push_back("Earlier, " + n + (n.back() == '.' ? "" : "."));
+    }
+    rememberScenes(w, mem, m, now, w.resumed);
     if (rec) rememberRecord(w, mem, *rec, m);
     if (std::string act = actor::lastActNote(w.e, now); !act.empty()) m.notes.push_back(act);
     if (!character && !w.special) hearGossip(w, mem, m);
@@ -314,8 +344,9 @@ void ensureMind(npc::Watch& w, ULONGLONG now) {
         m.notes.push_back("The game's own memory of " + g_you.name + " in the last 10 minutes: " + p + ".");
     }
 
-    logf("language model: NPC #%d is \"%s\" (mood %s, %zu lines)%s. %s", w.number, m.persona.c_str(), m.mood.c_str(), m.lines.size(),
-         m.job.empty() ? "" : (", job: " + m.job).c_str(), m.scene.c_str());
+    logf("language model: NPC #%d is \"%s\" (mood %s, %zu lines)%s%s. %s", w.number, m.persona.c_str(), m.mood.c_str(), m.lines.size(),
+         m.job.empty() ? "" : (", job: " + m.job).c_str(),
+         w.resumed ? (", the talk goes on from its last " + std::to_string(m.messages.size()) + " messages").c_str() : "", m.scene.c_str());
     startScene(w, now);
     if (convlog::on()) logSceneStart(w, m, character, heard, talk);
 }
@@ -360,6 +391,11 @@ void endScene(const Entity& npc) {
         const bool hadScene = w && w->sceneId;
         logSceneEnd(w, std::string(), "nothing was said");
         if (hadScene) w->mindReady = false;  // the next press starts a new scene (and a new line in the conversation log)
+        // A talk that went on from its last scene and got no further is kept to go on from again.
+        if (w && w->resumed && !w->mind.messages.empty()) {
+            npc::Memory& mem = npc::memoryOf(npc);
+            mem.talk = w->mind.messages, mem.talkEndedAt = GetTickCount64();
+        }
         actor::end(npc);  // the talk button was pressed but nothing was said: it is let go
         return;
     }
@@ -367,7 +403,11 @@ void endScene(const Entity& npc) {
     mem.mood = w->mind.mood;
     std::string gist = dlg::gist(w->mind, g_you);
     logSceneEnd(w, gist, exists(npc) ? "you moved on" : "the NPC is gone");
-    mem.scenes.push_back({GetTickCount64(), w->sceneChoices, w->mind.mood, gist, static_cast<long long>(time(nullptr))});
+    mem.talk = w->mind.messages, mem.talkEndedAt = GetTickCount64();  // to go on from, if you speak to it again soon
+    // A scene that went on from the last one replaces it: its messages hold both.
+    const npc::Encounter enc{GetTickCount64(), w->sceneChoices, w->mind.mood, gist, static_cast<long long>(time(nullptr))};
+    if (w->resumed && !mem.scenes.empty()) mem.scenes.back() = enc;
+    else mem.scenes.push_back(enc);
     if (roster::g_settings.longTerm && w->turns > w->sceneTurns0) keepInRoster(npc, *w, mem, gist);
     if (mem.scenes.size() > 4) mem.scenes.erase(mem.scenes.begin());
     // What lasts beyond this session: a story character keeps what passed between you; the street hears of a gun.

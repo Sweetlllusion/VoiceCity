@@ -46,6 +46,7 @@ struct Watch {
     std::unordered_map<uint32_t, int> saidAt;  // dialogue line -> the turn it was said in
     dlg::Mind mind;                            // what the language model knows of it
     bool mindReady = false;
+    bool resumed = false;       // this scene goes on from the messages of the last one (mind.cpp)
     bool modelChoices = false;  // the slots carry the model's choices (else the dialogue state's)
     dlg::Answer answer;         // the model's last answer
     std::string sceneChoices;   // the labels chosen in this scene, for its memory
@@ -75,6 +76,10 @@ struct Memory {
     std::vector<Encounter> scenes;
     std::string lastAct;     // what it last did because of the model ("flee", "walk_away"...): the next scene knows
     ULONGLONG lastActAt = 0;
+    // The messages of its last scene with the model and when it ended: talked to again soon after (it walked off and you
+    // followed), the talk goes on from them (mind.cpp) instead of from a summary.
+    std::vector<dlg::Message> talk;
+    ULONGLONG talkEndedAt = 0;
 };
 constexpr size_t kMaxMemories = 200;
 
@@ -95,6 +100,9 @@ inline bool speaking(const Entity& e) { return vh::invoke<bool>(N::IS_ANY_SPEECH
 std::string nameOf(const Entity& e);
 // Starts watching e, or notes that a source still names it. Invalidates Watch pointers.
 void watch(const Entity& e, const char* source, ULONGLONG now);
+// A watched NPC's voice looked at again (a mission gave it a voice of its own: gamelines.cpp). Its persona follows the new
+// voice from its next scene.
+void revoice(const Entity& e);
 void speechOf(const Entity& e, Speech& s, const std::string& who, std::vector<uint32_t>* heard = nullptr);
 
 }  // namespace npc

@@ -13,8 +13,8 @@ The words of the game's own ambient lines, for subtitles the game doesn't show (
 replaces the same take in an earlier one, and the game's words always win). The game picks the take itself and the mod can't
 tell which, so a context is kept only when its words are certain: it has one take, or all its takes say the same thing. Each
 is written as `ctx<TAB>0<TAB>ms<TAB>text` under its `v <voice hex>` (take 0: whichever the game plays; ms: the longest).
-The takes of a context whose takes differ are also written one by one (`ctx<TAB>take<TAB>ms<TAB>text`): when the mod can
-read which take the game plays (pedvoice::line), they are exact too.
+The takes of a context whose takes differ are also written one by one (`ctx<TAB>take<TAB>ms<TAB>text`): exact for a take
+known to play (the mod does not read which take the game plays yet: pedvoice.h).
 Heard takes that are wordless (a grunt, "Uh.") or too short to be read well are left out; the game's words are kept.
 --banks (bank_index.py's table) leaves out a context some of whose takes the inputs lack: one not read yet may say otherwise."""
 import json, sys, collections, re
@@ -68,7 +68,7 @@ if sys.argv[1:2] == ['--ambient']:
         if text is not None:
             by[v].append((c, 0, max(ms for _, ms, _, _ in ts), text))
         elif len(ts) > 1 or how == 'partial':
-            # Each take's own words, for when the game says which take it plays (pedvoice::line): exact whatever the rest say.
+            # Each take's own words, for when it is known which take plays: exact whatever the rest say.
             for take, ms, t, g in ts:
                 if worded(ms, t, g): by[v].append((c, take, ms, t)); takes += 1
     kept, fromGame, mixed, wordless, short, partial = (why['game'] + why['heard'], why['game'], why['mixed'], why['wordless'],

@@ -31,8 +31,8 @@ What the NPC does with its body while you talk (actor.cpp).
 | Key | Default | Range | Needs | Since | Tested | What it does |
 |---|---|---|---|---|---|---|
 | `acts` | 1 |  |  | v9 | yes | **Acts.** The NPC stops, faces you and does what the model decides: walks off, flees, fights, follows, puts its hands up, smokes, drinks, dances... |
-| `lipsync` | 1 |  |  | v9 | yes | **Mouth moves.** Its mouth moves while the voice server's words play. |
-| `hush` | 1 |  |  | v9 | yes | **Hush its chatter.** Its own ambient lines are silent during the scene. |
+| `lipsync` | 0 |  |  | v9 | yes | **Mouth moves.** Its mouth moves while the voice server's words play: one of its own recorded lines plays with its voice turned down. Off by default: in play the game still plays that line aloud, under the words. |
+| `hush` | 1 |  |  | v9 | yes | **Hush its chatter.** What it is saying when you start talking is cut off, and its voice is turned down for the scene (which the game may not honour). |
 | `positional` | 1 |  |  | v9 | yes | **Positional voice.** Its voice is panned and softened by where it stands. |
 | `live_context` | 1 |  |  | v9 | yes | **Live context.** The model is told what the NPC is doing and what changes around you. |
 

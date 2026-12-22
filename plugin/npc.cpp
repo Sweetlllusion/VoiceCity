@@ -112,6 +112,18 @@ void watch(const Entity& e, const char*, ULONGLONG now) {
     respawn::onWatched(g_watched.back(), now);  // its roster record, if long-term memory is on
 }
 
+void revoice(const Entity& e) {
+    Watch* w = find(e);
+    if (!w) return;
+    const voices::Id vid = voices::identify(e, false);
+    if (vid.voice == w->voice) return;
+    logf("voices: NPC #%d now has voice %08x (was %08x)", w->number, vid.voice, w->voice);
+    w->voice = vid.voice, w->voiceOtherSex = vid.genderWrong, w->speaker = voices::speaker(w->voice);
+    // A persona drawn from the old voice, before anything was said under it, gives way to the new voice's.
+    Memory& mem = memoryOf(e);
+    if (mem.scenes.empty() && !w->mindReady) mem.persona.clear();
+}
+
 void speechOf(const Entity& e, Speech& s, const std::string&, std::vector<uint32_t>* heard) {
     uint32_t playing = vh::invoke<uint32_t>(N::GET_PLAYING_SPEECH_CONTEXT, e);
     // What it said on its own, for the model: the last few contexts, most recent last.

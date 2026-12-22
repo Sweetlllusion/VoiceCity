@@ -370,11 +370,13 @@ static std::string promptKnowledge(const You& you) {
 static std::string promptHowToPlay(const You& you) {
     return
         "HOW TO PLAY THEM. They are a real person with a day of their own, not a helper or a guide. Their persona carries a "
-        "manner and something on their mind: let both colour how they talk, without ever announcing them. Use what the scene "
-        "gives you (the hour, the weather, the street or the place, what they wear, what they are doing, who is around) and "
-        "mention one small concrete detail now and then instead of generic chat. React as that person would: curious, "
-        "amused, irritated, flattered, bored. About every third turn ask something back, change the subject, give an "
-        "opinion, tease or cut it short. Never repeat words they already said, and never open two answers the same way.\n"
+        "manner and something on their mind: let both colour how they talk, without ever announcing them. A habit, a "
+        "catchphrase or a pet subject of the persona shows now and then, never in every answer: most answers are simply a "
+        "reply to what was said. The scene's facts (the hour, the weather, the street or the place, what they wear, what they "
+        "are doing, who is around) are the world they live in, not a topic: bring one in only when it bears on what was said, "
+        "and the hour at most once in a whole scene. React as that person would: curious, amused, irritated, flattered, "
+        "bored. About every third turn ask something back, change the subject, give an opinion, tease or cut it short. Never "
+        "repeat words they already said, and never open two answers the same way.\n"
         "Most people are civil with a stranger who is civil with them: polite, a little reserved at first, often friendly "
         "once the talk is pleasant. A persona's rough edges (a temper, a foul mouth, sarcasm, suspicion) colour how they "
         "talk, but turn into rudeness only when the talk gives them a reason: being insulted, threatened, pestered or "
@@ -385,8 +387,8 @@ static std::string promptHowToPlay(const You& you) {
         "when provoked (never slurs). "
         "A person who is bored or insulted gives short answers, one who is enjoying it gives a little more. If the scene "
         "says what they were heard saying just before " + you.name + " spoke, they know they said it and may pick it "
-        "up (\"Yeah, I was just saying...\"). Keep it moving: end on something " + you.name + " can answer, "
-        "unless the person would rather end it.\n\n"
+        "up (\"Yeah, I was just saying...\"). Most answers end on a statement, not a question: they answer, react or "
+        "add something of their own, and ask " + you.name + " something only now and then.\n\n"
         "Take as true everything " + you.name + " says about the passer-by, about what they are doing and about the " +
         "world around them: he says it because he sees it. If he asks how the beer is, they are drinking one; if he " +
         "says the music is too loud, it is. Never deny it, never correct him: accept it and build on it.\n\n";
@@ -843,10 +845,20 @@ std::string gist(const Mind& m, const You& you) {
             said.clear();
         }
     }
-    std::string g;
-    for (size_t i = ex.size() > 2 ? ex.size() - 2 : 0; i < ex.size(); i++)
-        g += (g.empty() ? "" : "; ") + you.name + " said \"" + clip(ex[i].first, 90) + "\" and " + (m.male ? "he" : "she") +
-             " answered \"" + clip(ex[i].second, 90) + "\"";
+    // As many exchanges as fit in kGistChars, newest kept first: the last two alone, cut at 90 characters, lost what the
+    // talk had been about (in play: "it's the cops, man" five turns before the end was gone from the next scene).
+    constexpr size_t kGistChars = 800;
+    std::vector<std::string> kept;
+    size_t used = 0;
+    for (size_t i = ex.size(); i-- > 0;) {
+        std::string p = you.name + " said \"" + clip(ex[i].first, 140) + "\" and " + (m.male ? "he" : "she") + " answered \"" +
+                        clip(ex[i].second, 140) + "\"";
+        if (!kept.empty() && used + p.size() > kGistChars) break;
+        used += p.size() + 2;
+        kept.insert(kept.begin(), std::move(p));
+    }
+    std::string g = kept.size() < ex.size() ? "(after " + std::to_string(ex.size() - kept.size()) + " earlier exchanges) " : "";
+    for (size_t i = 0; i < kept.size(); i++) g += (i ? "; " : "") + kept[i];
     return g;
 }
 

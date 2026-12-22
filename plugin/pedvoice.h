@@ -92,21 +92,10 @@ Held read(const Entity& ped);
 // Whether read() can ask the game (checks on the first call).
 bool usable();
 
-// The line a ped is saying, as the game's request for it holds it. Build 1.0.2.1 makes an ambient line's subtitle label
-// from that request (game+0x2A9D2E0): voice at +0x118, context at +0x130, take (variation) at +0x154, and keeps the
-// label's hash at +0x28, "%X_%02d" of voice ^ joaat(context) and the take. That label is how the game's text tables hold
-// the words of each take (tools/build-data/game_text.py). Where the request hangs from the ped was not studied: the first
-// lines look for it near the ped's speech component (two pointers deep), check it by its label, and log what they found.
-// Not yet seen in a running game.
-struct Line {
-    bool found = false;
-    uint32_t voice = 0;      // the voice the take is said in
-    uint32_t variation = 0;  // the take, from 1
-    uint32_t label = 0;      // the label hash the request holds (0: not made yet)
-    bool labelOk = false;    // it is the one its voice, context and take make
-};
-// `ctx`: what GET_PLAYING_SPEECH_CONTEXT says the ped is saying. From a script fiber only; reads only, after the calls
-// read() makes. Nothing found when read() can't ask the game, or when no request was found the first times.
-Line line(const Entity& ped, uint32_t ctx);
+// Which take of an ambient line a ped plays is not read. Build 1.0.2.1 makes an ambient line's subtitle label from the
+// game's request of the line (game+0x2A9D2E0): voice at +0x118, context at +0x130, take (variation) at +0x154, the label's
+// hash at +0x28, "%X_%02d" of voice ^ joaat(context) and the take (tools/build-data/game_text.py). Where that request
+// hangs from the ped is not known: a search two pointers deep from the speech component and the voice holder found it for
+// no line in play (2026-12-22: 12 looks, none found) and froze the game 2.5 s each look, so it was taken out.
 
 }  // namespace pedvoice

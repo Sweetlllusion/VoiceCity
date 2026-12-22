@@ -17,8 +17,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   retort (`ambient_subtitles`, `ambient_range`; `ViceVersa.ambient.txt`, from `make_lines.py --ambient`):
   - A line's words are shown when they are certain: the context has one take, or all its takes say the same thing. That is
     about 270,000 contexts of 780 voices.
-  - The mod tries to read which take the game plays from its request for the line, to show the words of the others too.
-    This is not yet seen in a running game.
+  - Which take the game plays is not read, so the words of a context whose takes differ are not shown (see Fixed: the
+    search for it froze the game).
   - The words also tell the model what an NPC said before you spoke to it, quoted.
   ([docs](docs/voice.md#subtitles))
 - **Subtitles through the game's own renderer** (ViceHook 0.14 or later; `game_subtitles=1`, the default). With an older
@@ -43,8 +43,13 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   speaks in, named or not. A language model reads them and writes who they are, how they talk and what they are to Jason
   and to Lucia, for `ViceVersa.characters.txt`. A brief may name the player in its persona too (`{you}`).
   ([docs](tools/build-data/README.md#briefs-for-the-storys-characters))
+- **Mission characters in their mission voice**: the voice a mission gives a ped in one of its conversations comes first,
+  whatever voice the ped holds besides. The game speaks the mission's lines in that voice; before, a mission's man who also
+  held an ambient voice answered in that one, with a stranger's persona, right after twenty lines in his own. Build 1.0.2.1
+  passes that voice to `ADD_PED_TO_CONVERSATION` as a hash, not a name, so it was never taken before. A watched NPC takes the
+  new voice at once (`voices: NPC #N now has voice ...`).
 - **Story characters known without the game's memory**: a story voice is the game's hash of its voice name. When the
-  ped's voice cannot be read (another game build, `read_voice=0`), the mod finds it from the voice name a mission gives the
+  ped's voice cannot be read (another game build, `read_voice=0`), the mod finds it from the voice a mission gives the
   ped in one of its conversations, then from the ped's model (a fifth field of `ViceVersa.characters.txt`: `cs_cal`). Every
   voice the game holds is checked against the story's, not only its first. The speech-to-text hint names Jason, Lucia and
   the NPC you talk to, not every character of the file.
@@ -53,7 +58,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   the name). Their briefs read as their relation.
 - **The game's conversations, read** (ViceHook 0.27): the subtitles the game shows are read as it shows them and given to
   the ped speaking. When you talk to one of its people afterwards, the model is told the words of that exchange, and the
-  Live tab lists them. Not yet seen in a running game.
+  Live tab lists them. Not seen in play yet: no subtitle of the game's conversations was taken in the sessions so far
+  (the game's subtitles may have been off, or its conversations show theirs another way).
 - `make_refs.py`: the takes it picks spread over the voice's contexts, as they were meant to (they did not).
 - Builds against the ViceHook 0.27 SDK; the newer functions are looked up at run time, so ViceHook 0.3.4 still loads it.
 - Voice engine choice in the launcher: `omni` (audio.cpp, the default) or `LuxTTS` (a second voice out, `scripts/luxtts-server.py`,
@@ -97,6 +103,21 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Changed
 
+- **`lipsync` is now off by default**: the NPC's mouth moved by playing one of its own recorded lines with its voice at
+  volume 0, and in play the game still plays that line aloud, under the cloned words. Turn it on again where the game
+  honours the volume.
+- **An NPC remembers the whole talk, and picks it up again**: talked to again within two minutes of the last scene (it
+  walked off and you followed, you looked away), the talk goes on from that scene's own messages, told how long it has
+  been and what is true now. Before, every press on an NPC that was walking away started a new scene. What is kept of a
+  scene for later is now as many of its exchanges as fit in 800 characters, not the last two cut at 90 (a talk about
+  being "the cops" five turns before its end was forgotten). A story character no longer gets this session's scenes
+  twice, from its notes and from its memory (six copies after three scenes).
+- **Less small talk about the hour, fewer questions back**: the prompt says the scene's facts are the world the NPC lives
+  in, not a topic (the hour at most once a scene), that a persona's habit or catchphrase shows now and then, not in every
+  answer, and that most answers end on a statement. Replayed on 8 scenes of a real session (DeepSeek): answers naming the
+  hour went from 10 of 13 to 5, and those ending on a question from 10 to 5.
+- The Y button no longer scans the game's 200,000 interaction ids (360 to 570 ms of a frozen frame at each press) when the
+  NPC you talk to is an ambient one: only a scripted NPC keeps the game's own menu, which may have an option on Y.
 - `stream_say` is now off by default: the whole answer goes to the voice once the model has written it. Read in pieces, a
   sentence could be cut in the middle.
 - **Calmer NPCs**: the prompt says most people are civil with a civil stranger, and an NPC's recorded lines are only what its
@@ -143,6 +164,9 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- **The game froze for 2.5 s a dozen times in the first minutes of play**: to read which take of an ambient line the game
+  plays, the mod searched the ped's memory two pointers deep, on the game's frame, for the first twelve lines heard. It
+  found the take in no session. The search is gone.
 - Long-term memory (`ViceVersa.roster.jsonl`) could be cut short on a full disk: a write that failed was not noticed, and
   the short file replaced the good one. The street's memory (`ViceVersa.memory.txt`) was emptied and written again in
   place when it passed 300 lines, so a crash at that moment lost it. Both are now written to a temporary file and moved

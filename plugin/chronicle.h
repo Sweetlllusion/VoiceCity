@@ -35,7 +35,8 @@ void noteCharacter(const std::string& name, const std::string& text);
 // the memory window only (ten minutes), newest first: "Two hours ago, someone pulled a gun on a stranger near Ocean Drive."
 std::vector<std::string> rumours(const std::string& where, uint64_t seed, long long now = 0);
 // The story character's own notes within the memory window, oldest first, the last `max`: "4 minutes ago: Jason told her about the job."
-std::vector<std::string> characterNotes(const std::string& name, size_t max = 6, long long now = 0);
+// `before` (unix time, 0: none): only notes written before it (the scenes of this session are told from the NPC's own memory).
+std::vector<std::string> characterNotes(const std::string& name, size_t max = 6, long long now = 0, long long before = 0);
 
 // ---- gossip (gossip=1 in ViceVersa.llm.ini, OFF by default) ---------------------------------------------------------------
 // Instead of "the same street always, the others a quarter of the time", a rumour spreads from where it happened: after `age` seconds it

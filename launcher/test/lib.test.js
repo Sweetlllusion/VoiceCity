@@ -64,7 +64,7 @@ test('schema.view: values come from the ini, defaults otherwise; blocked says wh
   assert.strictEqual(get('memory_minutes').value, 30);
   assert.strictEqual(get('memory_minutes').changed, true);
   assert.strictEqual(get('acts').value, 0);
-  assert.strictEqual(get('lipsync').value, 1);  // the default
+  assert.strictEqual(get('lipsync').value, 0);  // the default
   assert.deepStrictEqual(get('speak_first').blocked, ['long_term_memory']);
   assert.strictEqual(get('api_key').value, '');
   assert.deepStrictEqual(get('respawn_chance_percent').blocked, ['respawn_npcs']);

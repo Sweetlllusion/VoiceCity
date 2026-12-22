@@ -180,13 +180,13 @@ std::vector<std::string> gossipFor(const std::string& where, float x, float y, b
     return out;
 }
 
-std::vector<std::string> characterNotes(const std::string& name, size_t max, long long now) {
+std::vector<std::string> characterNotes(const std::string& name, size_t max, long long now, long long before) {
     now = nowOr(now);
     std::vector<std::string> out;
     const std::string kind = "char:" + name;
     for (size_t i = g_lines.size(); i-- > 0 && out.size() < max;) {
         const Line& l = g_lines[i];
-        if (l.kind != kind || now - l.at > g_window || now - l.at < 0) continue;
+        if (l.kind != kind || now - l.at > g_window || now - l.at < 0 || (before && l.at >= before)) continue;
         out.insert(out.begin(), ago(now - l.at) + ": " + l.text);
     }
     return out;

@@ -1,6 +1,7 @@
 // The NPC as a body in the game while you talk to it: it stops and faces you, its own chatter is hushed so it does not talk
-// over its answer, the mouth moves while the voice server's words play (a silent line of its own, with its voice at volume 0:
-// the game plays the line's visemes and face), the voice comes from where it stands (pan and gain), and what the model
+// over its answer, the mouth can move while the voice server's words play (a line of its own, with its voice at volume 0:
+// the game plays the line's visemes and face; off by default, as in play the game still plays that line aloud under our
+// words, so SET_PED_VOICE_VOLUME does not mute), the voice comes from where it stands (pan and gain), and what the model
 // decides it does (walks off, runs, fights, follows, puts its hands up) is done with the game's tasks. It also remembers what
 // it was doing before you spoke and what has changed since, for the model (live.h).
 //
@@ -21,7 +22,7 @@ namespace actor {
 
 struct Settings {
     bool acts = true;          // the model's act is carried out (and the NPC stops and faces you)
-    bool lipSync = true;       // a silent line of its own plays while our voice does
+    bool lipSync = false;      // a line of its own plays, voice turned down, while our voice does (heard: off by default)
     bool hush = true;          // its own chatter is silent while the scene lasts
     bool positional = true;    // the voice is panned and attenuated by where the NPC stands
     bool liveContext = true;   // the model is told what it is doing and what changes

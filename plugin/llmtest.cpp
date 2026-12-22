@@ -1429,6 +1429,27 @@ static void testSceneWords() {
     std::string gi = dlg::gist(jm, jy);
     CHECK(has(gi, "Got a light?") && has(gi, "Sorry, I don't smoke") && has(gi, "Give me your bag") && has(gi, "plead"));
     CHECK(dlg::gist(dlg::Mind(), jy).empty());
+    // A long talk keeps what fits, newest first, and says how much is left out; an early turn of a short one stays.
+    {
+        dlg::Mind lg = jm;
+        lg.messages = {{"user", "A new scene..."}};
+        for (int i = 0; i < 12; i++) {
+            lg.messages.push_back({"user", "Jason said aloud: \"Question number " + std::to_string(i) + ", and a little more to say about it.\""});
+            lg.messages.push_back({"assistant", "say:Answer number " + std::to_string(i) + ", with a few words of my own to go with it.|neutral|stay|Greet|greet|Taunt|mock"});
+        }
+        const std::string lgist = dlg::gist(lg, jy);
+        CHECK(has(lgist, "Answer number 11") && has(lgist, "Question number 8") && !has(lgist, "Question number 0,") &&
+              has(lgist, "earlier exchanges)"));
+        CHECK(lgist.size() < 1000);
+        dlg::Mind sh = jm;
+        sh.messages = {{"user", "A new scene..."}};
+        for (const char* s : {"It's the cops, man.", "Follow me.", "Go away then."}) {
+            sh.messages.push_back({"user", std::string("Jason said aloud: \"") + s + "\""});
+            sh.messages.push_back({"assistant", "say:Okay.|neutral|stay|Greet|greet|Taunt|mock"});
+        }
+        const std::string s3 = dlg::gist(sh, jy);
+        CHECK(has(s3, "It's the cops, man") && has(s3, "Go away then") && !has(s3, "earlier exchanges"));
+    }
     // What outlives a session.
     chronicle::clear();
     chronicle::load(L"");
@@ -1448,6 +1469,9 @@ static void testSceneWords() {
     CHECK(chronicle::rumours("Ocean Drive", 5, now + 700).empty());  // too old to be heard of
     auto cn = chronicle::characterNotes("Cal Hampton", 6, now + 540);
     CHECK(cn.size() == 1 && has(cn[0], "9 minutes ago") && has(cn[0], "the job"));
+    // Only notes written before `before`: this session's scenes are told from the NPC's own memory, not twice.
+    CHECK(chronicle::characterNotes("Cal Hampton", 6, now + 540, now + 1).size() == 1);
+    CHECK(chronicle::characterNotes("Cal Hampton", 6, now + 540, now - 60).empty());
     CHECK(chronicle::characterNotes("Cal Hampton", 6, now + 7200).empty());  // two hours later he has forgotten
     chronicle::setWindow(3600);                                               // the ini's memory_minutes
     CHECK(chronicle::characterNotes("Cal Hampton", 6, now + 1800).size() == 1);

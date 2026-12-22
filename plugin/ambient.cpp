@@ -13,7 +13,6 @@
 #include "log.h"
 #include "mind.h"
 #include "npc.h"
-#include "pedvoice.h"
 #include "speech.h"
 #include "subtitle.h"
 #include "textfile.h"
@@ -54,7 +53,7 @@ struct Seen {
     ULONGLONG at = 0;     // the last look
 };
 std::unordered_map<uint64_t, Seen> g_seen;  // by ped handle
-size_t g_shown, g_exact, g_unsure, g_noWords;  // for the log: lines shown (by the take read), voices not certain, no words
+size_t g_shown, g_unsure, g_noWords;  // for the log: lines shown, voices not certain, no words
 
 }  // namespace
 
@@ -154,32 +153,26 @@ void tick(const Entity& me, ULONGLONG now) {
             if (std::sqrt(dx * dx + dy * dy + dz * dz) > g_settings.range) continue;
             if (vh::invoke<bool>(N::IS_PED_DEAD_OR_DYING, e, true)) continue;
         }
-        // The game's request for the line says its voice and take, when it can be read (pedvoice::line). Otherwise your
-        // character's voice is the protagonist's, set by mind.cpp, and a passer-by's is found by its repertoire and must be
-        // certain: a guessed voice's take says other words.
-        const pedvoice::Line ln = pedvoice::line(e, ctx);
-        uint32_t voice = ln.found ? ln.voice : 0;
-        if (!voice) {
-            const voices::Id id = isMe ? voices::known(e) : voices::identify(e, false);
-            if (!id.voice || (!isMe && !voices::certain(id))) {
-                g_unsure++;
-                continue;
-            }
-            voice = id.voice;
+        // Your character's voice is the protagonist's, set by mind.cpp; a passer-by's is found by its repertoire and must be
+        // certain: a guessed voice's take says other words. Which take the game plays is not known, so only a context whose
+        // takes all say the same is shown. (Looking for the game's request of the line near the ped's speech component, to
+        // read its take, cost 2.5 s of a frozen frame per look and found it in no session: it was taken out.)
+        const voices::Id id = isMe ? voices::known(e) : voices::identify(e, false);
+        if (!id.voice || (!isMe && !voices::certain(id))) {
+            g_unsure++;
+            continue;
         }
         const bool male = vh::invoke<bool>(N::IS_PED_MALE, e);
-        const Words w = words(voice, ctx, male, ln.found ? static_cast<int>(ln.variation) : 0);
+        const Words w = words(id.voice, ctx, male);
         if (w.text.empty()) {
             g_noWords++;
             continue;
         }
-        if (ln.found) g_exact++;
         std::string who = isMe ? mind::g_you.name : npc::nameOf(e);
         subtitle::ambient(who, w.text, now, static_cast<ULONGLONG>(w.ms) + 500);
         if (++g_shown <= 20 || g_shown % 50 == 0)
-            logf("ambient: %s said \"%s\" (%s, take %u; %zu shown, %zu of them by the take the game played, %zu voices not "
-                 "certain, %zu with no certain words)", npc::tag(e).c_str(), w.text.c_str(), ctxName(ctx).c_str(),
-                 ln.found ? ln.variation : 0u, g_shown, g_exact, g_unsure, g_noWords);
+            logf("ambient: %s said \"%s\" (%s; %zu shown, %zu voices not certain, %zu with no certain words)", npc::tag(e).c_str(),
+                 w.text.c_str(), ctxName(ctx).c_str(), g_shown, g_unsure, g_noWords);
     }
     if (g_seen.size() > 300)  // peds out of the list for half a minute
         for (auto it = g_seen.begin(); it != g_seen.end();) it = now - it->second.at > 30000 ? g_seen.erase(it) : std::next(it);
