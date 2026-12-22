@@ -8,7 +8,6 @@
 #include <string>
 
 #include "chronicle.h"
-#include "chronicle.h"
 #include "convlog.h"
 #include "initiative.h"
 #include "live.h"
@@ -16,6 +15,7 @@
 #include "prompts.h"
 #include "reflect.h"
 #include "roster.h"
+#include "textfile.h"
 
 LlmConfig g_llmCfg;
 bool g_llmOn = true;
@@ -82,14 +82,11 @@ const char kLlmIni[] =
     "#reasoning=off\n"
     "# Sampling.\ntemperature=0.7\ntop_p=0.8\ntop_k=20\npresence_penalty=0\nmax_tokens=160\n";
 
-// The file, as key = value lines. A value runs to the end of its line.
-void readKeyValues(FILE* f, LlmConfig& cfg) {
-    char line[256];
-    while (fgets(line, sizeof(line), f)) {
-        char key[64], val[160];
-        if (line[0] == '#' || sscanf(line, " %63[^= ] = %159[^\r\n]", key, val) != 2) continue;
-        std::string k = key, v = val;
-        while (!v.empty() && (v.back() == ' ' || v.back() == '\r' || v.back() == '\t')) v.pop_back();
+// The file's key = value lines (textfile.h: a value of any length, so a long API key or many special models fit). A key
+// with an empty value keeps its default.
+void readKeyValues(const std::string& text, LlmConfig& cfg) {
+    textfile::forEachSetting(text, [&cfg](const std::string& k, const std::string& v) {
+        if (v.empty()) return;
         if (k == "enabled") cfg.enabled = atoi(v.c_str()) != 0;
         else if (k == "provider") cfg.providerName = v;
         else if (k == "model") cfg.model = v;
@@ -148,22 +145,17 @@ void readKeyValues(FILE* f, LlmConfig& cfg) {
         else if (k == "top_k") cfg.sampling.topK = atoi(v.c_str());
         else if (k == "presence_penalty") cfg.sampling.presencePenalty = atof(v.c_str());
         else if (k == "max_tokens") cfg.sampling.maxTokens = atoi(v.c_str());
-    }
+    });
 }
 
 }  // namespace
 
 void loadLlmConfig() {
-    std::wstring path = g_dir + L"\\ViceVersa.llm.ini";
-    FILE* f = _wfsopen(path.c_str(), L"r", _SH_DENYNO);
-    if (!f) {
-        if ((f = _wfsopen(path.c_str(), L"w", _SH_DENYWR)) != nullptr) fputs(kLlmIni, f), fclose(f);
-        f = _wfsopen(path.c_str(), L"r", _SH_DENYNO);
+    const std::wstring path = g_dir + L"\\ViceVersa.llm.ini";
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {  // the first start: the file with its comments, to edit
+        if (FILE* f = _wfsopen(path.c_str(), L"w", _SH_DENYWR)) fputs(kLlmIni, f), fclose(f);
     }
-    if (f) {
-        readKeyValues(f, g_llmCfg);
-        fclose(f);
-    }
+    readKeyValues(textfile::readFile(path), g_llmCfg);
     g_llmCfg.provider = ai::resolve(g_llmCfg.providerName, g_llmCfg.model, g_llmCfg.baseUrl, g_llmCfg.apiKey,
                                     g_llmCfg.problem);
     g_llmCfg.provider.noThinking = g_llmCfg.noThinking;  // resolve() builds a fresh Provider from the preset

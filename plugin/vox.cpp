@@ -18,6 +18,7 @@
 #include "log.h"
 #include "speechapi.h"
 #include "subtitle.h"
+#include "textfile.h"
 
 namespace vox {
 namespace {
@@ -76,30 +77,14 @@ std::unordered_map<uint32_t, std::string> g_voiceMap;  // voicemap.txt: voice ha
 
 uint64_t key(const llm::Channel* ch, uint64_t id) { return (ch == g_tts ? (1ull << 62) : ch == g_tts2 ? (1ull << 61) : 0) | id; }
 
-std::string readFile(const std::wstring& path) {
-    std::ifstream f(path, std::ios::binary);
-    std::ostringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
-}
-
-std::string trimmed(std::string v) {
-    while (!v.empty() && (v.back() == '\r' || v.back() == ' ' || v.back() == '\t')) v.pop_back();
-    size_t b = v.find_first_not_of(" \t");
-    return b == std::string::npos ? std::string() : v.substr(b);
-}
+using textfile::readFile;
+using textfile::trim;
 
 void loadIni() {
     Settings& s = g_settings;
     std::string sharedUrl, sharedKey, sttUrl, sttKey, ttsUrl, ttsKey;
     int timeout = 30000;
-    std::istringstream in(readFile(g_dir + L"\\ViceVersa.voice.ini"));
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line.empty() || line[0] == '#') continue;
-        size_t eq = line.find('=');
-        if (eq == std::string::npos) continue;
-        std::string k = trimmed(line.substr(0, eq)), v = trimmed(line.substr(eq + 1));
+    textfile::forEachSetting(readFile(g_dir + L"\\ViceVersa.voice.ini"), [&](const std::string& k, const std::string& v) {
         if (k == "enabled") s.enabled = atoi(v.c_str()) != 0;
         else if (k == "base_url") sharedUrl = v;
         else if (k == "api_key") sharedKey = v;
@@ -127,7 +112,7 @@ void loadIni() {
         else if (k == "tts_voice_female") s.tts.voiceFemale = v;
         else if (k == "tts_body") s.tts.body = v;
         else if (k == "tts_library") s.tts.library = v;
-    }
+    });
     if (!sharedUrl.empty()) s.stt.baseUrl = s.tts.baseUrl = sharedUrl;
     if (!sttUrl.empty()) s.stt.baseUrl = sttUrl;
     if (!ttsUrl.empty()) s.tts.baseUrl = ttsUrl;
@@ -136,12 +121,12 @@ void loadIni() {
     s.stt.timeoutMs = s.tts.timeoutMs = timeout;
     // Per-voice names for a provider that has voices of its own: "<voice hash> <name>" per line.
     std::istringstream map(readFile(g_dir + L"\\ViceVersa.voicemap.txt"));
-    while (std::getline(map, line)) {
-        line = trimmed(line);
+    for (std::string line; std::getline(map, line);) {
+        line = trim(line);
         if (line.empty() || line[0] == '#') continue;
         size_t sp = line.find_first_of(" \t");
         if (sp == std::string::npos) continue;
-        g_voiceMap[static_cast<uint32_t>(strtoul(line.substr(0, sp).c_str(), nullptr, 16))] = trimmed(line.substr(sp));
+        g_voiceMap[static_cast<uint32_t>(strtoul(line.substr(0, sp).c_str(), nullptr, 16))] = trim(line.substr(sp));
     }
 }
 
@@ -246,8 +231,7 @@ void withMood(speechapi::Voice& v, uint32_t voice, const std::string& mood) {
             const std::string wav = readFile(dir + w + L".wav");
             if (wav.empty() || wav.size() >= 5u * 1024 * 1024) continue;
             c.b64 = speechapi::base64(wav), c.manner = *m;
-            c.text = trimmed(readFile(dir + w + L".txt"));
-            while (!c.text.empty() && (c.text.back() == '\n' || c.text.back() == '\r')) c.text.pop_back();
+            c.text = trim(readFile(dir + w + L".txt"));
         }
         static std::set<std::string> told;
         if (told.insert(key).second) {

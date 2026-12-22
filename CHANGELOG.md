@@ -107,14 +107,29 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
     above made every street "crowded".
   - The words are plainer ("Other people are around."; "Many people" only past 12).
   - A count that changes during the scene is no longer sent as news.
-- For contributors: the build-data scripts of this release (`story_dossiers.py`, `make_story_refs.py`, `mood_contexts.py`,
-  `make_refs.py`) are split into named steps, with the same output byte for byte; the folder's README maps each script to
-  what it makes. `docs/architecture.md` says how an NPC becomes a voice and a character (`voices::identify`, then
-  `characters::find`).
   - Police nearby are a sentence of their own, still told as news.
+- **Safer with servers and pages it does not control**: the HTTP client follows no redirect, drops line breaks from
+  header values, refuses a bad port, and drops an answer over 64 MB. The launcher's page is sandboxed explicitly,
+  cannot navigate or open a window, and is refused every permission.
+- **The plugin's cost per frame is watched**: once a minute, when its slowest frame took over 4 ms, the log says so
+  (`frame:`).
+- For contributors:
+  - `AGENTS.md` (read by coding agents, and a quick map for anyone) says where to start, which module writes each log
+    prefix, the checks, and the rules.
+  - The build-data scripts of this release (`story_dossiers.py`, `make_story_refs.py`, `mood_contexts.py`, `make_refs.py`)
+    are split into named steps, with the same output byte for byte; the folder's README maps each script to what it makes.
+  - The plugin's long functions are split into named steps: the frame (`viceversa.cpp`), a turn (`turn::stepTurn`), the
+    start of a scene (`mind::ensureMind`), identifying a voice (`voices::identify`). The test command file is a table of
+    small commands (`remote.cpp`), and every ini file is read by one tested reader (`textfile.h`).
+  - `docs/architecture.md` says how an NPC becomes a voice and a character (`voices::identify`, then `characters::find`).
 
 ### Fixed
 
+- An API key longer than 159 characters (an OpenAI project key, `sk-proj-...`) was cut short in `ViceVersa.llm.ini`, so
+  every request failed; `special_models` held at most nine models. A value now runs to the end of its line, whatever its
+  length. In `ViceVersa.voice.ini`, `subtitles = 0` (with spaces around the `=`) is no longer ignored, and a file saved
+  with a byte order mark (Notepad's UTF-8) reads its first key.
+- The launcher's Play tab said "No voice server set up" beside "Voice server on 8090" whenever the omni engine was picked.
 - A spoken line the voice server had just been asked for could be dropped as stale, or asked for twice at once. Its time
   stamp could be later than the frame's clock, and the subtraction went below zero.
 - **Every answer twice** under larp-more-better: its mod loader loads `ViceVersa.asi` itself while ViceHook loads a copy of it,

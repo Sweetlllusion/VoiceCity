@@ -20,6 +20,7 @@
 #include "pedvoice.h"
 #include "subtitle.h"
 #include "text.h"
+#include "textfile.h"
 
 #pragma intrinsic(__popcnt64)
 
@@ -59,12 +60,7 @@ void rememberGender(uint32_t voice, bool male) {
     logf("voices: voice %08x is %s (kept in ViceVersa.voicegenders.txt)", voice, male ? "male" : "female");
 }
 
-std::string readFile(const std::wstring& path) {
-    std::ifstream f(path, std::ios::binary);
-    std::ostringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
-}
+using textfile::readFile;
 
 // ViceVersa.voiceprofiles.jsonl (tools/voice-profiles.py): what was measured of each voice. The mod uses the sex, the age
 // decade and the roles; the rest of a line is for the tools.
@@ -140,22 +136,14 @@ bool hasRole(uint32_t voice, const char* role) {
 }
 
 void loadSettings() {
-    std::string s = readFile(g_dir + L"\\ViceVersa.voice.ini");
-    std::istringstream in(s);
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line.empty() || line[0] == '#') continue;
-        size_t eq = line.find('=');
-        if (eq == std::string::npos) continue;
-        std::string k = line.substr(0, eq), v = line.substr(eq + 1);
-        while (!v.empty() && (v.back() == '\r' || v.back() == ' ')) v.pop_back();
+    textfile::forEachSetting(readFile(g_dir + L"\\ViceVersa.voice.ini"), [](const std::string& k, const std::string& v) {
         if (k == "subtitles") g_settings.subtitles = atoi(v.c_str()) != 0;
         else if (k == "game_subtitles") subtitle::g_useGame = atoi(v.c_str()) != 0;
         else if (k == "ambient_subtitles") ambient::g_settings.subtitles = atoi(v.c_str()) != 0;
         else if (k == "ambient_range") ambient::g_settings.range = static_cast<float>(atof(v.c_str()));
         else if (k == "pin_voice") g_settings.pin = atoi(v.c_str()) != 0;
         else if (k == "read_voice") g_settings.readVoice = atoi(v.c_str()) != 0;
-    }
+    });
 }
 
 // --- The steps of identify(), in its order.

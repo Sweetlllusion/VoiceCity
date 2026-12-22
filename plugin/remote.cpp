@@ -4,7 +4,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
-#include <fstream>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -19,6 +18,7 @@
 #include "subtitle.h"
 #include "turn.h"
 #include "text.h"
+#include "textfile.h"
 #include "voices.h"
 #include "vox.h"
 #include "main.h"
@@ -425,14 +425,7 @@ void run(const std::string& line, ULONGLONG now) {
 std::deque<std::string> takeFile() {
     const std::wstring path = g_dir + L"\\ViceVersa.cmd.txt";
     if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return {};
-    std::string content;
-    {
-        std::ifstream f(path, std::ios::binary);
-        if (!f) return {};
-        std::ostringstream ss;
-        ss << f.rdbuf();
-        content = ss.str();
-    }
+    const std::string content = textfile::readFile(path);
     if (content.empty() || !DeleteFileW(path.c_str())) return {};  // DeleteFile fails while someone writes it: next time
     std::deque<std::string> lines;
     std::istringstream in(content);

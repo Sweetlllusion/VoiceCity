@@ -41,6 +41,7 @@
 #include "instance.h"
 #include "prompts.h"
 #include "text.h"
+#include "textfile.h"
 #include "provider.h"
 #include "reflect.h"
 #include "roster.h"
@@ -212,11 +213,7 @@ static bool has(const std::string& haystack, const std::string& needle) {
 // llmtest try-model [ini]: the model the ini names, asked the way the mod asks it. Each turn is a real request (the mod's
 // system prompt, a scene, what the player said), read with the mod's own reader. A model that passes here will mostly work
 // in the game; one that fails says why. Nothing is written, and the key is never printed.
-static std::string trimIni(std::string v) {
-    while (!v.empty() && (v.back() == '\r' || v.back() == ' ' || v.back() == '\t')) v.pop_back();
-    size_t b = v.find_first_not_of(" \t");
-    return b == std::string::npos ? std::string() : v.substr(b);
-}
+static std::string trimIni(const std::string& v) { return textfile::trim(v); }
 
 // A file of the mods folder: the path given, else the first loader's mods folder that has `name`. "" when none.
 static std::string modsFile(const std::string& given, const char* name) {
@@ -232,13 +229,11 @@ static std::string modsFile(const std::string& given, const char* name) {
 // The model ViceVersa.llm.ini names, set up for llm::post the way the mod sets it up. False when there is no ini.
 static bool openModel(const std::string& given, std::map<std::string, std::string>& ini, ai::Provider& p, int& timeout) {
     const std::string path = modsFile(given, "ViceVersa.llm.ini");
-    std::ifstream in(path);
+    std::ifstream in(path, std::ios::binary);
     if (path.empty() || !in.good()) return false;
-    for (std::string line; std::getline(in, line);) {
-        if (line.empty() || line[0] == '#') continue;
-        size_t eq = line.find('=');
-        if (eq != std::string::npos) ini[trimIni(line.substr(0, eq))] = trimIni(line.substr(eq + 1));
-    }
+    std::ostringstream text;
+    text << in.rdbuf();
+    textfile::forEachSetting(text.str(), [&ini](const std::string& k, const std::string& v) { ini[k] = v; });  // as the mod reads it
     std::string key = ini["api_key"];
     if (const char* k = getenv("VICEVERSA_TRY_KEY")) key = k;  // a key not kept in the ini
     std::string err;
@@ -1631,6 +1626,20 @@ int main(int argc, char** argv) {
         // The voice name ADD_PED_TO_CONVERSATION is given hashes to the voice id of dialogue_links.json, whatever its case.
         CHECK(text::joaat("cal") == 0xf7550e55u && text::joaat("CAL") == 0xf7550e55u && text::joaat("jason") == 0x257e5bacu &&
               text::joaat("lucia") == 0x2fe5af54u && text::joaat("lori_heder") == 0xb9b8484du);
+    }
+    // ---- textfile.h: the ini reader (ViceVersa.llm.ini, ViceVersa.voice.ini) ----
+    {
+        const std::string longKey = "sk-proj-" + std::string(300, 'x');  // a project key is longer than the old 159-character cap
+        const std::string ini = "\xEF\xBB\xBF" "enabled=1\r\n# provider=nope\r\n  provider = openai  \r\n\r\nno equals here\r\n=no key\r\n"
+                                "api_key=" + longKey + "\r\nbase_url=https://h/v1?a=b#c\r\nmodel=\r\nsubtitles = 0\nlast=1";
+        std::vector<std::pair<std::string, std::string>> got;
+        textfile::forEachSetting(ini, [&](const std::string& k, const std::string& v) { got.emplace_back(k, v); });
+        CHECK(got.size() == 7);
+        CHECK(got.size() == 7 && got[0] == std::make_pair(std::string("enabled"), std::string("1")) && got[1].second == "openai");
+        CHECK(got.size() == 7 && got[2].second == longKey && got[3].second == "https://h/v1?a=b#c" && got[4].first == "model" && got[4].second.empty());
+        CHECK(got.size() == 7 && got[5] == std::make_pair(std::string("subtitles"), std::string("0")) && got[6].second == "1");
+        CHECK(textfile::trim(" \t a b \r\n") == "a b" && textfile::trim(" \r\n").empty());
+        CHECK(textfile::readFile(L"swtest-no-such-file.txt").empty());
     }
     // v12: prompts in a file, extra context, who speaks first, gossip, reflection. Each of these is OFF in the ini; here each is switched on.
     {

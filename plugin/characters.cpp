@@ -1,13 +1,13 @@
 // See characters.h.
 #include "characters.h"
 
-#include <fstream>
 #include <sstream>
 
 #include "charline.h"
 #include "game.h"
 #include "live.h"
 #include "log.h"
+#include "textfile.h"
 #include "voices.h"
 
 namespace characters {
@@ -15,12 +15,8 @@ namespace characters {
 namespace {
 std::vector<Character> g_all;
 
-std::string readFile(const std::wstring& path) {
-    std::ifstream f(path, std::ios::binary);
-    std::ostringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
-}
+using textfile::readFile;
+
 // The story cast of the game files (story_characters.md in ViceNET's lore, MIT: names, one line each, and whether the world knows
 // them), by the model name the game files give them. A character is nothing beyond that line and what ties two of them: tone is
 // how a person in that position would carry themselves, never a plot.

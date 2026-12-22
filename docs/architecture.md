@@ -21,7 +21,7 @@ Everything slow (HTTP, audio, file scans) runs on worker threads; the fiber only
 
 | Layer | Modules | Role |
 |---|---|---|
-| Entry | `viceversa.cpp`, `instance.*`, `config.*`, `migrate.*`, `log.*`, `remote.*`, `trace.*` | plugin lifecycle, one live copy per game (a loader may map the plugin twice), ini reading/writing, SpeechWatch→Vice Versa file migration, the log, a command file for unattended tests, ViceHook traces |
+| Entry | `viceversa.cpp`, `instance.*`, `config.*`, `textfile.h`, `migrate.*`, `log.*`, `remote.*`, `trace.*` | plugin lifecycle, one live copy per game (a loader may map the plugin twice), ini reading/writing (one line reader for every ini), SpeechWatch→Vice Versa file migration, the log, a command file for unattended tests, ViceHook traces |
 | The game | `game.h`, `natives.h`, `text.h`, `targets.*`, `npc.*`, `speech.*`, `choices.*`, `ltmenu.*`, `characters.*`, `charline.h`, `names.h`, `voices.*`, `pedvoice.*`, `ambient.*`, `gamelines.*` | the natives the mod uses (by id) and the game's string hash, lock-on target, the watched NPCs, how a recorded line is asked for, the LT menu slots, story characters (and their file's line format), which voice a ped has (and, read from the game's memory, which voice and take it is saying), the words of the game's own ambient lines, the game's own conversations as its subtitles show them (and the voice each gives its speakers) |
 | The moment | `scene.*`, `live.*`, `describe.h`, `context.*` | who the ped is and where/when it is, what it and the player are doing, weather, nearby people; wording for it (pure functions, tested offline) |
 | Dialogue | `director.*`, `mind.*`, `prompts.*`, `turn.*`, `model.*` | the prompt (persona, scene, notes, rules), the answer parser/repairer (one `|`-separated line), what a turn does |
@@ -29,7 +29,7 @@ Everything slow (HTTP, audio, file scans) runs on worker threads; the fiber only
 | Voice | `vox.*`, `audio.*`, `subtitle.*`, `actor.*` | push to talk, STT/TTS requests (queues, retries, hedging, gapless playback), miniaudio playback and capture, subtitles, lip sync, positional audio, body acts |
 | Memory | `roster.*`, `chronicle.*`, `respawn.*`, `initiative.*`, `approach.*`, `reflect.*`, `convlog.*` | long-term records, gossip, respawn, speak-first and arrival, reflection, the conversation log |
 
-The files `names.h`, `text.h`, `charline.h`, `describe.h`, `director.*`, `provider.*`, `speechapi.*`, `prompts.*`,
+The files `names.h`, `text.h`, `charline.h`, `textfile.h`, `describe.h`, `director.*`, `provider.*`, `speechapi.*`, `prompts.*`,
 `initiative.*`, `chronicle.*`, `context.*` and `migrate.*` **never call the game or the network**: they are pure, and
 `llmtest.exe` compiles them with a mock model server to test the whole conversation logic offline. The game-facing files
 are the thin layer around them. A rule that can be decided without the game goes in one of them, or in a header like
