@@ -186,8 +186,10 @@ so that the mod gives each line to the right ped even when two speak at once
 `python -I speaker_names.py english-text.json ViceVersa.characters.txt ViceVersa.speakers.txt`
 
 then copy it into your mods folder. A character has several keys for its name, under labels not all known, so the script
-takes every key whose text is a character's whole name or first name: about 1,500 keys of 500 names, 25 KB. Without the
-file, a line goes to the ped speaking as it shows, and a speaker's key is tied to a ped once two of its lines agree.
+takes every key whose text is a character's whole name or first name: about 1,200 keys of 400 names, 20 KB. A first word
+that begins several names is a role ("Street ..."), not a first name, and is left out. Without the file, a line goes to
+the ped speaking as it shows, and a speaker's key is tied to a ped once two of its lines agree. The game may show an
+unnamed speaker by another word than its brief's role name; such a speaker is found the second way.
 
 ## Richer data (optional)
 

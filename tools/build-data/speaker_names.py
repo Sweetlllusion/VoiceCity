@@ -11,7 +11,7 @@ Usage: speaker_names.py <english text table.json> <ViceVersa.characters.txt> <ou
 The text table is english_text.py's merged file ({"strings": {"<hash hex>": "<text>"}}); README.md says how. Only the
 keys matter: the game's other languages use the same keys, and the plugin never shows these names.
 """
-import json, re, sys
+import collections, json, re, sys
 
 
 def clean(s):
@@ -21,18 +21,23 @@ def clean(s):
 
 
 def names_of(characters_path):
-    """The names a speaker may be shown by: each character's whole name, and its first word for a name of two words or
-    more (a surname is rarely shown)."""
+    """The names a speaker may be shown by: each character's whole name, and the first word of a name of two words or
+    more (a surname is rarely shown). Not a first word that begins several names: that is a role ("Street Fighter",
+    "Street Racer": a speaker unnamed in the game's files has a role for a name), and a speaker the game shows by that
+    word would be given to whichever of them is near."""
     names = {'jason': 'Jason', 'lucia': 'Lucia'}
+    full = []
     for line in open(characters_path, encoding='utf-8-sig'):
         if line.startswith('#') or '|' not in line:
             continue
         name = line.split('|')[1].strip()
-        if not name:
-            continue
+        if name:
+            full.append(name)
+    firsts = collections.Counter(n.split(' ')[0].lower() for n in full if ' ' in n)
+    for name in full:
         names.setdefault(name.lower(), name)
         first = name.split(' ')[0]
-        if first != name and len(first) >= 2 and first[0].isupper():
+        if first != name and len(first) >= 2 and first[0].isupper() and firsts[first.lower()] == 1:
             names.setdefault(first.lower(), first)
     return names
 
