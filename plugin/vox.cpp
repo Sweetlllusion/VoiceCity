@@ -294,8 +294,7 @@ uint64_t send(Pending p, const speechapi::Request& rq, ULONGLONG now) {
 void sendRecording(const std::string& wav, double ms, ULONGLONG now) {
     Pending p;
     p.kind = Pending::Stt, p.ch = g_stt, p.audioMs = ms;
-    uint64_t id = send(p, speechapi::sttRequest(g_settings.stt, wav, "----swvox" + std::to_string(now), g_hint), now);
-    (void)id;
+    send(p, speechapi::sttRequest(g_settings.stt, wav, "----swvox" + std::to_string(now), g_hint), now);
 }
 
 void onStt(const Pending& p, const llm::Result& r, ULONGLONG) {
@@ -423,8 +422,7 @@ bool canSpeak() { return g_settings.enabled && g_settings.ttsOn && g_tts; }
 // A free line in a voice the stack cannot clone comes out in the default voice: another person. Cloning providers are
 // held to the voice's own reference (the server's library entry, else ViceVersa.refs\<hash>.wav); a provider without
 // cloning says every NPC in the same voice anyway, as configured, so nothing is gained by refusing there.
-bool canVoice(uint32_t voice, bool male) {
-    (void)male;  // the reference is found by the voice's hash, whatever its sex
+bool canVoice(uint32_t voice) {  // the reference is found by the voice's hash, whatever its sex
     if (!voice) return false;
     std::string provider = lowerOf(g_settings.tts.provider);
     if (provider != "audiocpp") return true;
@@ -629,8 +627,7 @@ bool speak(const std::string& who, const std::string& text, uint32_t voice, bool
     withMood(v, voice, mood);
     Pending p;
     p.kind = Pending::Tts, p.ch = g_tts, p.who = who, p.text = text, p.color = whoColor, p.seq = g_seqNext++;
-    uint64_t id = send(p, speechapi::ttsRequest(g_settings.tts, text, v), GetTickCount64());
-    (void)id;
+    send(p, speechapi::ttsRequest(g_settings.tts, text, v), GetTickCount64());
     return true;
 }
 

@@ -36,7 +36,7 @@ static bool freeWordsOk(npc::Watch& w) {
     // A story character's voice is known by its repertoire alone: its ped may miss a probe or two without being anybody else.
     const bool character = characters::of(id.voice) && id.candidates == 1;
     const bool theirs = (voices::certain(id) || id.pinned || character) && !id.genderWrong;
-    if (theirs && vox::canVoice(id.voice, w.male)) return true;
+    if (theirs && vox::canVoice(id.voice)) return true;
     logf("language model: NPC #%d answers with a recorded line: its voice %08x is %s", w.number, id.voice,
          id.genderWrong ? "a voice of the other sex" : (!theirs ? "a guess (pinning is off)" : "not on the voice server"));
     return false;
@@ -60,7 +60,7 @@ static void ask(npc::Watch& w, const std::string& choice, bool free, ULONGLONG n
         return;
     }
     if (w.mind.messages.empty()) w.mind.messages.push_back({"user", dlg::sceneMessage(w.mind, mind::g_you)});
-    const std::string news = actor::news(w, now);
+    const std::string news = actor::news(w);
     turn::g_turn.news = news;
     w.mind.messages.push_back({"user", w.mind.pending + news + choice + (free ? std::string() : dlg::noFreeWordsNote())});
     w.mind.pending.clear();

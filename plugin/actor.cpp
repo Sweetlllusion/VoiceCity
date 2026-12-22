@@ -369,7 +369,7 @@ void observe(npc::Watch& w, ULONGLONG now) {
     if (!pic.empty()) w.mind.scene += (w.mind.scene.empty() ? "" : " ") + pic;
     const std::string& name = live::modelName(w.model);
     if (!name.empty()) {
-        std::string look = describe::lookText(describe::model(name), w.male);
+        std::string look = describe::lookText(describe::model(name));
         if (!look.empty() && w.facts.look.empty()) w.mind.scene += std::string(" By its clothes and build: ") + look + ".";
     }
     logf("actor: NPC #%d observed: %s%s%s", w.number, pic.c_str(), snap.scenarioName.empty() ? "" : " [scenario ", snap.scenarioName.empty() ? "" : (snap.scenarioName + "]").c_str());
@@ -402,8 +402,7 @@ void touch(const Entity& e, ULONGLONG now) {
     if (Stage* s = stageOf(e)) s->touched = now, s->scene = true;
 }
 
-void end(const Entity& e, ULONGLONG now) {
-    (void)now;
+void end(const Entity& e) {
     Stage* s = stageOf(e);
     if (!s) return;
     if (exists(e)) {
@@ -416,8 +415,7 @@ void end(const Entity& e, ULONGLONG now) {
     if (!s->left && !s->following) g_stages.erase(g_stages.begin() + (s - g_stages.data()));
 }
 
-std::string news(npc::Watch& w, ULONGLONG now) {
-    (void)now;
+std::string news(npc::Watch& w) {
     if (!g_settings.liveContext) return std::string();
     Stage* s = stageOf(w.e);
     if (!s) return std::string();
@@ -491,7 +489,7 @@ void tick(ULONGLONG now) {
         npc::Watch* w = npc::find(s.e);
         if (!w || now - s.touched > kIdleMs || flatDistance(s.e, me) > kLeaveDist) {
             Entity e = s.e;
-            end(e, now);
+            end(e);
             if (i < g_stages.size() && g_stages[i].e == e) i++;  // kept as a follower or an escapee: on to the next
             continue;
         }

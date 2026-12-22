@@ -36,10 +36,10 @@ void begin(npc::Watch& w, ULONGLONG now);
 // A turn is happening: the scene is alive.
 void touch(const Entity& e, ULONGLONG now);
 // The scene is over: the voice is given back, the NPC goes on with what it was doing (unless it left or follows you).
-void end(const Entity& e, ULONGLONG now);
+void end(const Entity& e);
 
 // What changed around the pair since the model was last told, as "[Now: ...] " (empty when nothing did).
-std::string news(npc::Watch& w, ULONGLONG now);
+std::string news(npc::Watch& w);
 
 // Does what the model decided (stay, walk_away, flee, fight, follow, stop_following, hands_up). Returns the act actually
 // carried out ("stay" when it was refused by the guards), with the reason in `why`.

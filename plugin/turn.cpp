@@ -237,7 +237,7 @@ static Reply modelReply(npc::Watch& w, ULONGLONG now) {
 // what makes the clone the ped's voice.
 static bool isOwnVoice(const npc::Watch& w, const voices::Id& id, bool logRefusal) {
     const bool theirs = (voices::certain(id) || id.pinned) && !id.genderWrong;
-    if (theirs && vox::canVoice(id.voice, w.male)) return true;
+    if (theirs && vox::canVoice(id.voice)) return true;
     if (logRefusal)
         logf("dialogue: NPC #%d's free words dropped: its voice %08x is %s", w.number, id.voice,
              id.genderWrong ? "a voice of the other sex" : (!theirs ? "a guess (pinning is off)" : "not on the voice server"));

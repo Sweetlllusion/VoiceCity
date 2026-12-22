@@ -35,7 +35,7 @@ bool ready();                      // the voice server is configured and the aud
 bool canSpeak();                   // free words can be spoken (text-to-speech is set up and on)
 // This voice can actually be said: the server's voice library has it, or ViceVersa.refs has its reference. False
 // means a free line would come out in a default voice (another person), so the NPC should use a recorded line.
-bool canVoice(uint32_t voice, bool male);
+bool canVoice(uint32_t voice);
 
 // Push to talk, from the key handler (just flags) and the pad: the take is recorded between down and up.
 // The names the next recording may hold (the NPC's, yours): sent to the speech-to-text as a hint.

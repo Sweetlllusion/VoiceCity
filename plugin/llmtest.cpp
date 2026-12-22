@@ -605,7 +605,7 @@ static int probe(int argc, char** argv) {
             json::Value start;
             std::string err;
             json::parse("{\"npc_sex\":" + json::quote(ps.male ? "male" : "female") + ",\"persona\":" +
-                            json::quote(dlg::persona(ps.seed + static_cast<uint64_t>(run) * 1000, ps.male) + " " + dlg::manner(ps.seed, ps.male)) +
+                            json::quote(dlg::persona(ps.seed + static_cast<uint64_t>(run) * 1000, ps.male) + " " + dlg::manner(ps.seed)) +
                             ",\"context\":" + json::quote(ps.scene) + "}",
                         start, err);
             dlg::Mind m = mindOf(start, you, true);
@@ -1337,13 +1337,13 @@ static void testSceneWords() {
     {   // the game's own word for the job: a two-letter area code is not part of it, the place word is cut off
         describe::Model sal = model("s_f_x_pg_pearlhousesalon_00");
         CHECK(sal.kind == "service" && sal.role == "pearlhousesalon" && describe::roleWords(sal.role) == "pearl house salon");
-        CHECK(has(describe::jobText(sal), "they work as or at: pearl house salon") && has(describe::lookText(sal, false), "uniform of: pearl house salon"));
+        CHECK(has(describe::jobText(sal), "they work as or at: pearl house salon") && has(describe::lookText(sal), "uniform of: pearl house salon"));
         CHECK(describe::roleWords("banktellerhigh") == "bank teller (upscale)" && describe::roleWords("hotelstafffrontdeskmid") == "hotel staff front desk (mid-range)");
         CHECK(describe::roleWords("burgershotstaff") == "burger shot staff" && describe::roleWords("airlineattendant") == "airline attendant");
         CHECK(describe::roleWords("prison guard") == "prison guard" && describe::roleWords("yhotelstaffvaletsupervisor") == "hotel staff valet supervisor");
         CHECK(describe::roleWords("kingfishers") == "kingfishers" && describe::roleWords("").empty());
         describe::Model bld = model("a_m_m_aa_localbeachpop_casual_athletic_mid_00");
-        CHECK(bld.build == "athletic" && has(describe::lookText(bld, true), "athletic") && model("a_m_m_aa_corporate_formal_mixed_high_00").build.empty());
+        CHECK(bld.build == "athletic" && has(describe::lookText(bld), "athletic") && model("a_m_m_aa_corporate_formal_mixed_high_00").build.empty());
         CHECK(describe::jobText(model("a_m_m_aa_corporate_formal_mixed_high_00")).empty());
         dlg::Mind jm;
         jm.persona = "Tula Ortiz, a bartender in her thirties."; jm.scene = "It is 17:01, afternoon and you are in a barber shop."; jm.job = describe::jobText(sal);
@@ -1356,7 +1356,7 @@ static void testSceneWords() {
     describe::Model h = model("s_m_y_cop_00");
     CHECK(h.kind == "police");
     CHECK(model("").kind.empty() && model("zzz").kind == "other");
-    CHECK(has(describe::lookText(a, true), "well-off") && has(describe::lookText(a, true), "middle-aged"));
+    CHECK(has(describe::lookText(a), "well-off") && has(describe::lookText(a), "middle-aged"));
     CHECK(describe::scenarioText("sit_ground_smoke_pipe") == "sitting on the ground smoking a pipe");
     CHECK(describe::scenarioText("lean_wall_back_drink_gangvibe") == "leaning against a wall with a drink with a tough air");
     CHECK(describe::scenarioText("stand_cellphone_payterminal") == "standing on their phone at a payment terminal");
@@ -1390,10 +1390,10 @@ static void testSceneWords() {
     CHECK(has(sys, "HOW TO PLAY THEM") && has(sys, "smoke (lights a cigarette)") && has(sys, "never while afraid"));
     // Two peds that share a voice are told apart by their manner, which is the same for the same ped.
     {
-        std::string m1 = dlg::manner(1001, true), m2 = dlg::manner(1001, true);
+        std::string m1 = dlg::manner(1001), m2 = dlg::manner(1001);
         CHECK(m1 == m2 && has(m1, "Manner:") && has(m1, "On their mind lately:"));
         int different = 0;
-        for (uint64_t s = 1; s < 30; s++) different += dlg::manner(s, true) != dlg::manner(s + 1, true);
+        for (uint64_t s = 1; s < 30; s++) different += dlg::manner(s) != dlg::manner(s + 1);
         CHECK(different >= 25);  // neighbouring seeds rarely draw the same two phrases
     }
     // What a recorded line said, in words: the context names are the game's.
@@ -1522,7 +1522,7 @@ static void testRoster() {
         CHECK(lines.size() == 2 && has(lines[0], "talked with her once") && has(lines[0], "usually part on good terms"));
         CHECK(has(lines[1], "3 days ago, Jason talked with her") );
         CHECK(roster::memoryLines(*roster::find(aid), T + 200, "Jason", {T + 101}).size() == 1);  // the note is the session's own: only the relationship line
-        CHECK(has(roster::reunionLine(*roster::find(aid), T + 100 + 7200, "Collins Ave", "Jason", false), "2 hours ago on Ocean Drive; this is Collins Ave."));
+        CHECK(has(roster::reunionLine(*roster::find(aid), T + 100 + 7200, "Collins Ave"), "2 hours ago on Ocean Drive; this is Collins Ave."));
     }
     // A scene where she ran: it is remembered, and she is far less likely to be brought back.
     {
@@ -1667,7 +1667,7 @@ static void testPrompts() {
     prompts::load(L"");
     CHECK(prompts::list(prompts::kTalkStyles).size() == 16 && prompts::list(prompts::kOnMind).size() == 16 && prompts::list(prompts::kTraits).size() == 15);
     CHECK(prompts::text(prompts::kHouseRules).empty() && !prompts::overridden(prompts::kTalkStyles));
-    const std::string before = dlg::manner(12345, true);
+    const std::string before = dlg::manner(12345);
     CHECK(before.find("Manner: ") == 0 && before.find("On their mind lately: ") != std::string::npos);
     CHECK(dlg::systemPrompt(dlg::You()).find("HOUSE RULES") == std::string::npos);
     {
@@ -1677,7 +1677,7 @@ static void testPrompts() {
     }
     prompts::load(L"swtest-prompts.txt");
     CHECK(prompts::overridden(prompts::kTalkStyles) && prompts::list(prompts::kTalkStyles).size() == 1);
-    CHECK(dlg::manner(1, true).find("Manner: speaks only in riddles.") == 0 && dlg::manner(99, false).find("speaks only in riddles") != std::string::npos);
+    CHECK(dlg::manner(1).find("Manner: speaks only in riddles.") == 0 && dlg::manner(99).find("speaks only in riddles") != std::string::npos);
     CHECK(!prompts::overridden(prompts::kTraits) && prompts::list(prompts::kTraits).size() == 15);  // a section with no lines keeps the built-in
     CHECK(prompts::text(prompts::kHouseRules) == "Never mention food.\nKeep it PG.");
     {
@@ -1709,7 +1709,7 @@ static void testPrompts() {
         DeleteFileW(L"swtest-prompts2.txt");
         CHECK(prompts::trades().size() == 18);
     }
-    CHECK(dlg::manner(12345, true) == before && dlg::systemPrompt(dlg::You()).find("HOUSE RULES") == std::string::npos);
+    CHECK(dlg::manner(12345) == before && dlg::systemPrompt(dlg::You()).find("HOUSE RULES") == std::string::npos);
     DeleteFileW(L"swtest-prompts.txt");
     const std::string defaults = prompts::defaultsText();
     for (const std::string& n : prompts::sectionNames()) CHECK(defaults.find("[" + n + "]") != std::string::npos);

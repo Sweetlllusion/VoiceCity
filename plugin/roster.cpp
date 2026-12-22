@@ -298,8 +298,7 @@ std::vector<std::string> memoryLines(const Record& r, long long now, const std::
     return out;
 }
 
-std::string reunionLine(const Record& r, long long now, const std::string& street, const std::string& you, bool male) {
-    (void)you, (void)male;
+std::string reunionLine(const Record& r, long long now, const std::string& street) {
     std::string s = "It is a chance meeting: you last saw each other " + ago(now - r.lastSeen);
     if (!r.anchor.street.empty()) s += " on " + r.anchor.street;
     else if (!r.anchor.place.empty()) s += " in " + r.anchor.place;
@@ -376,8 +375,7 @@ void hoursOf(const std::string& persona, int& from, int& to) {
     from = to = 0;
 }
 
-int pickSpot(const Record& r, float px, float py, float pz, int hour, uint64_t seed, const std::function<bool(const Spot&)>& blocked) {
-    (void)pz;
+int pickSpot(const Record& r, float px, float py, float /*pz: not compared*/, int hour, uint64_t seed, const std::function<bool(const Spot&)>& blocked) {
     int from = 0, to = 0;
     hoursOf(r.persona, from, to);
     uint64_t s = seed;

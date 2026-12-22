@@ -90,7 +90,7 @@ void choosePersona(const npc::Watch& w, npc::Memory& mem, const roster::Record* 
 // else gets a manner of its own, drawn from the ped: what sets it apart from the others that share its voice.
 void castAs(const npc::Watch& w, npc::Memory& mem, dlg::Mind& m, const characters::Character* character) {
     if (!character) {
-        if (mem.persona.find("Manner:") == std::string::npos) mem.persona += " " + dlg::manner(pedSeed(w), w.male);
+        if (mem.persona.find("Manner:") == std::string::npos) mem.persona += " " + dlg::manner(pedSeed(w));
         return;
     }
     mem.persona = character->persona;
@@ -217,7 +217,7 @@ void rememberRecord(npc::Watch& w, const npc::Memory& mem, const roster::Record&
     for (const std::string& line : roster::memoryLines(rec, t, g_you.name, known)) m.notes.push_back(line);
     if (respawn::isRespawned(w.e)) {
         w.reunion = true;
-        m.scene += " " + roster::reunionLine(rec, t, w.facts.street, g_you.name, w.male);
+        m.scene += " " + roster::reunionLine(rec, t, w.facts.street);
     }
 }
 
@@ -360,7 +360,7 @@ void endScene(const Entity& npc) {
         const bool hadScene = w && w->sceneId;
         logSceneEnd(w, std::string(), "nothing was said");
         if (hadScene) w->mindReady = false;  // the next press starts a new scene (and a new line in the conversation log)
-        actor::end(npc, GetTickCount64());  // the talk button was pressed but nothing was said: it is let go
+        actor::end(npc);  // the talk button was pressed but nothing was said: it is let go
         return;
     }
     npc::Memory& mem = npc::memoryOf(npc);
@@ -377,7 +377,7 @@ void endScene(const Entity& npc) {
         chronicle::noteStreet(w->facts.street, inc, w->sceneX, w->sceneY, w->sceneX != 0 || w->sceneY != 0);
         logf("memory: the street will hear that %s (%s)", inc.c_str(), w->facts.street.empty() ? "no street named" : w->facts.street.c_str());
     }
-    actor::end(npc, GetTickCount64());
+    actor::end(npc);
     w->sceneChoices.clear();
     w->mindReady = false;
     w->modelChoices = false;

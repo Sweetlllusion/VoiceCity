@@ -87,7 +87,7 @@ std::string persona(uint64_t seed, bool male, const char* role = nullptr, const 
 
 // How a passer-by talks and what is on their mind ("Manner: dry and deadpan... On their mind lately: a bet on tonight's game."),
 // the same for the same seed. Drawn from the ped itself, not its voice: peds that share a voice would otherwise sound alike.
-std::string manner(uint64_t seed, bool male);
+std::string manner(uint64_t seed);
 // What a recorded line of theirs said, in words, for the model: "insult_response_dismissive" -> "an insult or a retort",
 // "bartender_welcome_club" -> "a welcome". "" for a wordless sound (vocal_fx_*, breaths): not worth telling.
 std::string sayingWords(const std::string& context);

@@ -215,13 +215,12 @@ std::string persona(uint64_t seed, bool male, const char* role, const char* ageB
     return b;
 }
 
-std::string manner(uint64_t seed, bool male) {
+std::string manner(uint64_t seed) {
     // How this one talks, and what is on their mind. Drawn from the ped's own seed, not its voice: one voice is shared by many peds,
     // and a persona taken from the voice alone would make them all sound alike. Short phrases, so they fit in a prompt.
     uint64_t s = seed ^ 0xA5A5F00DCAFEull;
     const char* talk = pickOf(s, prompts::list(prompts::kTalkStyles));
     const char* mind = pickOf(s, prompts::list(prompts::kOnMind));
-    (void)male;
     return std::string("Manner: ") + talk + ". On their mind lately: " + mind + ".";
 }
 

@@ -255,8 +255,7 @@ inline std::string jobText(const Model& m) {
 }
 
 // "a well-off, middle-aged ... who looks dressed for the office" as one clause for the scene, or "" when the name says nothing.
-inline std::string lookText(const Model& m, bool male) {
-    (void)male;
+inline std::string lookText(const Model& m) {
     std::vector<std::string> bits;
     if (!m.age.empty()) bits.push_back(m.age);
     if (!m.build.empty()) bits.push_back(m.build);

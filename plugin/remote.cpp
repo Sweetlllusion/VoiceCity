@@ -238,8 +238,8 @@ void cmdFace(const std::string&, ULONGLONG now) {
     }
 }
 
-void cmdUnface(const std::string&, ULONGLONG now) {
-    actor::end(targetNpc(), now);
+void cmdUnface(const std::string&, ULONGLONG) {
+    actor::end(targetNpc());
     logf("remote: unface");
 }
 

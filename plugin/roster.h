@@ -119,7 +119,7 @@ std::vector<std::string> memoryLines(const Record& r, long long now, const std::
 // "You have talked with her 5 times over 3 days, about 11 minutes in all." (what is known of how it stands), "" for a first meeting.
 std::string relationship(const Record& r, long long now, const std::string& you, bool male);
 // For an NPC brought back by the mod: "It is a chance meeting: you last saw each other 2 days ago on Ocean Drive; this is Collins Ave."
-std::string reunionLine(const Record& r, long long now, const std::string& street, const std::string& you, bool male);
+std::string reunionLine(const Record& r, long long now, const std::string& street);
 // "2 days ago", "40 minutes ago" (chronicle::ago's wording, kept here so this file stands alone).
 std::string ago(long long seconds);
 
@@ -133,9 +133,9 @@ uint32_t pickRecord(long long now, uint64_t seed);
 const std::vector<Spot>& spots();
 // Remembers a place outdoors where a person was seen (a spot within 8 m, seen within 2 hours of the same hour, is refreshed instead).
 void noteSpot(const Spot& s);
-// Where `r` could be put: an outdoors spot between minDistance and maxDistance of the player at (px, py, pz), not `blocked` (the game
-// side says it is in view), preferring the record's own street and neighbourhood, an hour its kind of person is about, and the hour
-// the spot was seen at. -1 when there is none.
+// Where `r` could be put: an outdoors spot between minDistance and maxDistance of the player at (px, py, pz), measured on the
+// ground (the height is not compared), not `blocked` (the game side says it is in view), preferring the record's own street and
+// neighbourhood, an hour its kind of person is about, and the hour the spot was seen at. -1 when there is none.
 int pickSpot(const Record& r, float px, float py, float pz, int hour, uint64_t seed, const std::function<bool(const Spot&)>& blocked);
 // The hours (from, to; may wrap midnight) a kind of person is about, from their persona's words ("a bartender" -> evening to dawn);
 // from == to when the persona says nothing.
