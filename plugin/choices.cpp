@@ -117,11 +117,12 @@ const LabelLines& labelLines(const std::string& label) {
 }  // namespace
 
 int stateOfMood(const std::string& mood) {
-    if (mood == "warm") return kWarm;
+    if (mood == "warm" || mood == "flirty") return kWarm;
     if (mood == "wary" || mood == "annoyed") return kTense;
     if (mood == "angry") return kHostile;
     if (mood == "scared") return kScared;
-    return kFriendly;  // friendly, amused, neutral, bored
+    if (mood == "sad") return kCalmed;  // talk on, or leave them be
+    return kFriendly;  // friendly, amused, excited, neutral, bored
 }
 
 const char* stateName(int state) { return kDialogue[state >= 0 && state < kStates ? state : kStart].name; }
@@ -131,15 +132,18 @@ Offer offerOf(const Entity& npc, int slot) {
     Watch* w = find(npc);
     if (w && w->modelChoices) {
         const dlg::Choice& c = slot ? w->answer.x : w->answer.a;
-        const dlg::Label* l = dlg::labelNamed(c.label);
-        const LabelLines& ll = labelLines(c.label);
-        o.label = l ? l->name : "Chat";
-        o.hash = l ? l->hash : 0xF44B577Fu;
-        o.line = c.say;
-        o.say = ll.say, o.reply = ll.reply;
-        o.next = w->dstate;
-        o.model = true;
-        return o;
+        // A label the model invented ("Deflect", "Plead": parseAnswer keeps the answer and leaves it empty) gives this slot to the
+        // dialogue state's own choice below; the other slot keeps the model's.
+        if (const dlg::Label* l = dlg::labelNamed(c.label)) {
+            const LabelLines& ll = labelLines(c.label);
+            o.label = l->name;
+            o.hash = l->hash;
+            o.line = c.say;
+            o.say = ll.say, o.reply = ll.reply;
+            o.next = w->dstate;
+            o.model = true;
+            return o;
+        }
     }
     const DState& st = kDialogue[w ? w->dstate : kStart];
     const Choice& c = slot ? st.x : st.a;

@@ -21,6 +21,7 @@ struct Fact {
     std::string key;   // what it is a fact about ("you.weapon"): a changed text under the same key is news
     std::string text;  // the sentence, "Jason is pointing a pistol at her."
     std::string gone;  // what to say when the key disappears ("Jason lowered the weapon."), or ""
+    bool quiet = false;  // part of the picture, never news: a count of passers-by that went up or down by one is not an event
 };
 
 struct Snapshot {
@@ -37,7 +38,10 @@ struct Snapshot {
     uint32_t youWeapon = 0;
     int wanted = 0;
     // Around
-    int people = 0, police = 0, fighting = 0, vehicles = 0, nearPeople = 0;  // people within 25 m (police of them), in a fight, cars within 40 m; people within 6 m
+    // people: on foot within 15 m and about the same height (not drivers going by, not a balcony above); police and fighting:
+    // anyone within 25 m, in a car or not; vehicles: within 40 m (only for remote.cpp's report: traffic is not told to the model,
+    // the player talks to people on foot); nearPeople: on foot within 6 m.
+    int people = 0, police = 0, fighting = 0, vehicles = 0, nearPeople = 0;
     std::string weather;
     int hour = 12, minute = 0;
     context::Extra extra;  // only when g_extraContext

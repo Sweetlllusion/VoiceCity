@@ -72,6 +72,18 @@ function create(cfg, gameRunning) {
     return value;
   }
 
+  // One pass of the model (ViceVersa.passes.jsonl, or the .old one it was set aside as), for the Live tab's raw view.
+  function pass(session, id) {
+    if (typeof session !== 'string' || !/^[0-9-]{6,20}$/.test(session) || !Number.isInteger(Number(id)) || Number(id) <= 0) {
+      throw new Error('no such pass');
+    }
+    for (const file of cfg.passes) {
+      const found = conv.findPass(readText(file), session, Number(id));
+      if (found) return { ok: true, file, pass: conv.describePass(found) };
+    }
+    return { ok: false, error: 'This turn\'s pass is not in ViceVersa.passes.jsonl (a plugin older than the pass log, or the file was cleared).' };
+  }
+
   // ---- memory --------------------------------------------------------------------------------------------------------------------
   function memory() {
     const roster = mem.parseRoster(readText(cfg.roster));
@@ -121,8 +133,13 @@ function create(cfg, gameRunning) {
   function prompts() {
     const defaults = promptsLib.parse(readText(cfg.promptDefaults));
     const mine = fs.existsSync(cfg.promptsFile) ? promptsLib.parse(readText(cfg.promptsFile)) : null;
+    let systemPrompt = null;
+    try {
+      const st = fs.statSync(cfg.systemPrompt);
+      systemPrompt = { file: cfg.systemPrompt, text: readText(cfg.systemPrompt), mtime: st.mtimeMs };
+    } catch { /* not written yet: the plugin writes it with its first request to the model */ }
     return {
-      file: cfg.promptsFile, exists: !!mine, order: defaults.order,
+      file: cfg.promptsFile, exists: !!mine, order: defaults.order, systemPrompt,
       sections: defaults.order.map((name) => ({
         name, comment: defaults.comments[name] || '', defaults: defaults.sections[name],
         lines: mine && mine.sections[name] && mine.sections[name].length ? mine.sections[name] : defaults.sections[name],
@@ -175,7 +192,7 @@ function create(cfg, gameRunning) {
     return { ok: true, changed: n };
   }
 
-  return { schema, personas, savePersonas, settings, saveSettings, live, memory, memoryOp, prompts, savePrompts };
+  return { schema, personas, savePersonas, settings, saveSettings, live, pass, memory, memoryOp, prompts, savePrompts };
 }
 
 module.exports = { create };

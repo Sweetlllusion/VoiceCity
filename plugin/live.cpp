@@ -130,8 +130,12 @@ void readAround(const Entity& me, const Entity& ped, Snapshot& s) {
         Vector3 p = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, e, false);
         float d = dist2d(p, mp);
         if (d > 25.f) continue;
-        s.people++;
-        if (d < 6.f) s.nearPeople++;
+        // A passer-by is someone on foot, close, on the same level: the game's list also holds the drivers of the traffic and
+        // people on a floor above, and counting those made an ordinary street "crowded" for the model.
+        if (d <= 15.f && std::fabs(p.z - mp.z) < 4.f && !vh::invoke<bool>(N::IS_PED_IN_ANY_VEHICLE, e, false, false, false)) {
+            s.people++;
+            if (d < 6.f) s.nearPeople++;
+        }
         uint32_t group = vh::invoke<uint32_t>(N::GET_PED_RELATIONSHIP_GROUP_HASH, e);
         std::string g = scene::groupWords(group);
         if (g.find("police") != std::string::npos || g.find("SWAT") != std::string::npos) s.police++;
@@ -222,6 +226,7 @@ std::vector<Fact> facts(const Snapshot& s, const Who& w) {
     auto add = [&](const char* key, const std::string& text, const std::string& gone = std::string()) {
         v.push_back({key, text, gone});
     };
+    auto quiet = [&](const char* key, const std::string& text) { v.push_back({key, text, std::string(), true}); };
 
     // What the NPC is doing.
     std::string doing;
@@ -295,15 +300,14 @@ std::vector<Fact> facts(const Snapshot& s, const Who& w) {
     (void)mine;
     for (const context::Sentence& c : context::sentences(s.extra, you, w.youMale, nm)) add(c.key.c_str(), c.text, c.gone);
 
-    // Around.
-    {
-        const char* crowd = s.people == 0 ? "Nobody else is close by" : s.people <= 3 ? "A few other people are around" : s.people <= 10 ? "Quite a few people are around" : "It is crowded around them";
-        std::string t = crowd;
-        if (s.people > 0 && s.police > 0) t += ", " + std::string(s.police == 1 ? "one of them a police officer" : "some of them police officers");
-        add("around.people", t + ".");
-    }
+    // Around. Plain words, and "many" only when there are: a model reads "quite a few people" on a normal street as a crowd and
+    // plays to it. Told once with the picture; a count that changes is not news (quiet). Traffic is not told at all: the player
+    // talks to people on foot, and "traffic is heavy" only made the street sound louder than it was.
+    quiet("around.people", s.people == 0 ? "Nobody else is close by." : s.people <= 3 ? "A few other people are around." :
+                           s.people <= 11 ? "Other people are around." : "Many people are around them.");
+    if (s.police > 0)
+        add("around.police", s.police == 1 ? "A police officer is nearby." : "Police officers are nearby.", "The police nearby have gone.");
     if (s.fighting > 0) add("around.fight", "A fight is going on nearby.", "The fight nearby is over.");
-    if (s.vehicles >= 10) add("around.traffic", "Traffic is heavy.");
     if (!s.weather.empty() && s.weather != "clear" && s.weather != "sunny" && s.weather != "bright and sunny")
         add("around.weather", "The weather: " + s.weather + ".");
     else if (!s.weather.empty() && s.hour >= 7 && s.hour < 20)
@@ -320,6 +324,7 @@ std::string picture(const std::vector<Fact>& now) {
 std::string news(const std::vector<Fact>& before, const std::vector<Fact>& now) {
     std::string s;
     for (const Fact& f : now) {
+        if (f.quiet) continue;
         const Fact* old = nullptr;
         for (const Fact& b : before)
             if (b.key == f.key) old = &b;

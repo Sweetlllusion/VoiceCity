@@ -59,8 +59,10 @@ Module._load = load;
     try { run(fs.readFileSync(path.join(L, f), 'utf8'), f); } catch (err) { errors.push(`${f}: ${err.message}`); }
   }
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  await pause(2500);
   const d = w.document;
+  // The first snapshot looks up the port owners and the game process, which can take seconds: wait for the cards it draws.
+  for (let waited = 0; waited < 15000 && !d.querySelector('.card'); waited += 250) await pause(250);
+  await pause(500);
   const lengths = {};
   lengths.cards = d.querySelectorAll('.card').length;
   for (const tab of ['play', 'live', 'memory', 'settings', 'personas', 'prompts']) {

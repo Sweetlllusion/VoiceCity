@@ -32,7 +32,31 @@ static struct PendingAct {
     std::string act, mood;
     ULONGLONG due = 0, limit = 0;
     bool on = false;
+    int turn = 0;  // the turn of the scene that chose it (the conversation log ties the act to it)
 } g_pendingAct;
+
+// The model's pass of this turn, whole (convlog.h writePass): what was sent, what came back, what became of it. The Live tab opens
+// it from the turn, which names it by the request's id.
+static void logPass(const npc::Watch& w, const std::string& content, bool used, const std::string& why) {
+    if (!convlog::on() || !g_turn.llmId) return;
+    const bool back = g_turn.llmDone;
+    convlog::writePass(convlog::Event("pass")
+                           .num("id", static_cast<long long>(g_turn.llmId))
+                           .num("scene", w.sceneId)
+                           .num("npc", w.number)
+                           .num("turn", w.turns)
+                           .str("provider", g_llmCfg.provider.name)
+                           .str("model", g_llmCfg.provider.model)
+                           .flag("back", back)
+                           .num("status", back ? g_turn.llm.status : 0)
+                           .real("ms", back ? g_turn.llm.ms : 0.0)
+                           .str("error", back ? g_turn.llm.error : std::string())
+                           .str("reply", content)
+                           .flag("used", used)
+                           .str("why_not", used ? std::string() : why)
+                           .raw("request", g_turn.request)
+                           .str("response", back ? g_turn.llm.body : std::string()));
+}
 static std::unordered_map<uint32_t, int> g_mySaidAt;
 
 static void transcript(const std::string& line) {
@@ -159,8 +183,9 @@ static void stepAct(ULONGLONG now) {
     std::string done = actor::perform(*w, g_pendingAct.act, g_pendingAct.mood, now, why);
     if (done != g_pendingAct.act) logf("dialogue: NPC #%d does not %s: %s", w->number, g_pendingAct.act.c_str(), why.c_str());
     if (convlog::on())
-        convlog::write(convlog::Event("act").num("scene", w->sceneId).num("npc", w->number).str("asked", g_pendingAct.act)
-                           .str("done", done).str("why_not", done == g_pendingAct.act ? std::string() : why).str("mood", g_pendingAct.mood));
+        convlog::write(convlog::Event("act").num("scene", w->sceneId).num("npc", w->number).num("turn", g_pendingAct.turn)
+                           .str("asked", g_pendingAct.act).str("done", done)
+                           .str("why_not", done == g_pendingAct.act ? std::string() : why).str("mood", g_pendingAct.mood));
 }
 
 void stepTurn(ULONGLONG now) {
@@ -187,7 +212,7 @@ void stepTurn(ULONGLONG now) {
     // The model's answer, if it came and fits.
     dlg::Answer ans;
     bool fromModel = false;
-    std::string why, timing;
+    std::string why, timing, content;
     if (g_turn.llmId) {
         if (!g_turn.llmDone) {
             why = "no answer " + std::to_string(waitMs) + " ms after your line";
@@ -197,7 +222,6 @@ void stepTurn(ULONGLONG now) {
         } else if (g_turn.llm.status != 200) {
             why = "HTTP " + std::to_string(g_turn.llm.status) + ": " + g_turn.llm.body.substr(0, 200);
         } else {
-            std::string content;
             // The provider turns the response into text; the director checks the text against the dialogue's lists.
             if (ai::readReply(g_llmCfg.provider, g_turn.llm.body, content, timing, why) &&
                 dlg::parseAnswer(content, mind::g_you, w->mind, ans, why)) {
@@ -211,6 +235,7 @@ void stepTurn(ULONGLONG now) {
             logf("language model: NPC #%d answers from the script (%s)", w->number, why.c_str());
         }
     }
+    logPass(*w, content, fromModel, why);
 
     if (g_turn.opening && !fromModel) {  // it was to speak first and the model failed: it says nothing, and the scene is not begun
         logf("dialogue: NPC #%d does not speak first after all (%s)", w->number, why.empty() ? "no answer" : why.c_str());
@@ -246,7 +271,8 @@ void stepTurn(ULONGLONG now) {
             rest = b == std::string::npos ? std::string() : rest.substr(b);
         }
         vox::setSpeaker(w->e);
-        if (!rest.empty() && !vox::speak(who, rest, id.voice, w->male) && voices::g_settings.subtitles) subtitle::say(who, rest, now);
+        actor::setFace(w->e, ans.face, ans.mood, w->turns);  // the silent line under the words: the model's pick, else one of the mood
+        if (!rest.empty() && !vox::speak(who, rest, id.voice, w->male, 0, ans.mood) && voices::g_settings.subtitles) subtitle::say(who, rest, now);
         npc.ok = true, npc.line = ans.say, npc.how = g_turn.pieces ? "voice server, in pieces" : (vox::canSpeak() ? "voice server" : "subtitles only");
     } else if (g_turn.pieces > 0) {  // the model's answer did not come out whole, but its first words were already said
         npc.ok = true, npc.line = g_turn.streamedPrefix, npc.how = "voice server, cut short";
@@ -266,7 +292,7 @@ void stepTurn(ULONGLONG now) {
         voices::Id fid = voices::identify(w->e, true);
         if (!words.empty() && (model::genericVoices() || ((voices::certain(fid) || fid.pinned) && !fid.genderWrong && vox::canVoice(fid.voice, w->male)))) {
             vox::setSpeaker(w->e);
-            if (vox::speak(std::string(), words, fid.voice, w->male)) {
+            if (vox::speak(std::string(), words, fid.voice, w->male, 0, w->mind.mood)) {
                 npc.ok = true, npc.line = words, npc.how = "fallback line", freeWords = true;
                 logf("dialogue: NPC #%d: nothing else to say, a filler: %s", w->number, words.c_str());
             }
@@ -283,7 +309,7 @@ void stepTurn(ULONGLONG now) {
     } else logf("dialogue: NPC #%d had no line left to say", w->number);
 
     if (fromModel && ans.act != "stay") {  // what the model decided it does, once it has said its words
-        g_pendingAct = {w->e, ans.act, ans.mood, now + 700, now + 9000, true};
+        g_pendingAct = {w->e, ans.act, ans.mood, now + 700, now + 9000, true, w->turns};
     }
     // What comes next: the model's choices, or (when it missed the turn) the dialogue state's, the model
     // hearing of the turn with the next message.
@@ -327,6 +353,8 @@ void stepTurn(ULONGLONG now) {
                            .str("miss", fromModel ? std::string() : why)
                            .str("mood", fromModel ? ans.mood : w->mind.mood)
                            .str("act", fromModel ? ans.act : std::string("stay"))
+                           .str("face", freeWords && fromModel ? ans.face : std::string())
+                           .num("pass", static_cast<long long>(g_turn.llmId))
                            .real("model_ms", g_turn.llmDone ? g_turn.llm.ms : 0.0)
                            .num("reply_after_ms", static_cast<long long>(t))
                            .str("news", g_turn.news)

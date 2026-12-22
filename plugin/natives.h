@@ -60,10 +60,11 @@ constexpr uint64_t SET_ENTITY_COORDS_NO_OFFSET = 0x53E25C7ADC65CCAEull;  // (ent
 constexpr uint64_t FREEZE_ENTITY_POSITION = 0x294E68AB82610485ull;       // (entity, bool)
 constexpr uint64_t REQUEST_COLLISION_AT_COORD = 0x9D5FCC36F5C8DF0Eull;   // (Vector3)
 constexpr uint64_t SET_ENTITY_INVINCIBLE = 0x3BD903475A3C78C9ull;        // (entity, bool)
-// The voice the game itself has given a ped, if the build exposes it: the speaker, not the repertoire of lines the
-// identification works on (two actors with the same lines share a repertoire, which is why a "voice" id could hold
-// several speakers).
-constexpr uint64_t GET_AMBIENT_VOICE_NAME_HASH = 0xAB0564C417F0A05Full;  // (entity) -> hash
+// Not used: 0xAB0564C417F0A05F, which the native tables call GET_AMBIENT_VOICE_NAME_HASH (a guess from GTA V's names),
+// is no voice getter in this build. Its handler (build 1.0.2.1, RVA 0x4BF3B80) makes a new engine object that refers to
+// the ped (from a pool, with the ped's pool handle in it) and returns that object's address: another number at every
+// call, the low half of a heap address (63fa7838, 847c7b20...), never the same for the same ped. The game has no getter
+// for a ped's voice at all; voices::identify() finds it from its repertoire and voices::speaker() keys it.
 // The lock-on menu, as the missions build it (scripts disassembled with SixNG's script-code).
 constexpr uint64_t DISABLE_PED_AMBIENT_INTERACTIONS = 0x4B82B05DFBDE3A99ull;  // (ped, 1 before / 0 on release)
 constexpr uint64_t REGISTER_INTERACTION_GROUP = 0x4C941FA2C85614FEull;  // (def, pos, entity, vec, b, b, int, b, b) -> id

@@ -1,5 +1,6 @@
-// Subtitles of our own: any line of text, wrapped, boxed and faded, at the bottom of the screen, drawn with
-// ViceHook's overlay (one drawText call is one line, with no measuring, so the wrapping is ours).
+// Subtitles: any line of text at the bottom of the screen, one at a time. Shown by the game's own subtitle renderer when
+// ViceHook has it (hudSubtitle, ViceHook 0.14 and later: they look like the game's and sit where its own do), else drawn
+// with ViceHook's overlay: wrapped, boxed and faded here (one drawText call is one line, with no measuring).
 #pragma once
 
 #include <windows.h>
@@ -10,6 +11,12 @@
 
 namespace subtitle {
 
+// ViceVersa.voice.ini game_subtitles: 1 (the default) shows lines through the game's renderer when ViceHook has it, 0
+// always draws them with the overlay.
+inline bool g_useGame = true;
+// True while this module hands a line to the game's renderer (gamelines.cpp must not take it for a line of the game's).
+bool sendingOwn();
+
 // Shows `text` said by `who` (empty: no name). `durMs` 0: as long as it takes to read. Lines queue; a line that
 // waits too long behind others is dropped, so a subtitle never lags a conversation.
 void say(const std::string& who, const std::string& text, ULONGLONG now, ULONGLONG durMs = 0, uint32_t whoColor = 0);
@@ -18,7 +25,10 @@ void say(const std::string& who, const std::string& text, ULONGLONG now, ULONGLO
 // never will (the game refused the line): the subtitle is dropped.
 void sayWhen(std::function<bool()> started, const std::string& who, const std::string& text, ULONGLONG now, ULONGLONG durMs = 0,
              uint32_t whoColor = 0);
-// Draws what is showing; call it every frame.
+// A line of the game's own that has no subtitle in the game (ambient.h): shown only while nothing of the mod's is showing
+// or waiting, and given way to at once when one comes.
+void ambient(const std::string& who, const std::string& text, ULONGLONG now, ULONGLONG durMs);
+// Draws what is showing; call it every frame, from the script fiber.
 void draw(ULONGLONG now);
 // What is showing (for tests and the overlay).
 bool showing();

@@ -233,7 +233,30 @@ input[type="number"] { width: 100px; text-align: right; }
 .pill.mood { color: var(--sun); }
 .pill.act { color: var(--teal); }
 .pill.bad { color: var(--bad); }
+.pill.face { color: #f3b8ff; }
+.pill.link { color: var(--teal); cursor: pointer; }
 .end { color: var(--muted); font-style: italic; }
+.bubble.clickable { cursor: pointer; }
+.bubble.clickable:hover { border-color: var(--sun); box-shadow: 0 0 12px rgba(255, 209, 102, 0.3); }
+.aside { align-self: flex-start; max-width: 92%; color: #d9c4ee; font-size: 12px; line-height: 1.4; }
+.aside b { color: var(--muted); font-weight: 600; }
+.muted { color: var(--muted); }
+
+/* ---- Live: one pass of the model, raw -------------------------------------------------------------------------------------------- */
+.overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(5, 0, 14, 0.72); }
+.passbox { display: flex; flex-direction: column; width: min(1100px, 94vw); height: 88vh; border-radius: 16px; background: var(--dusk); border: 1px solid var(--line); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); overflow: hidden; }
+.passbox > header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: linear-gradient(100deg, rgba(255, 46, 147, 0.22), transparent 80%); }
+.passbox > header > div { flex: 1; min-width: 0; }
+.passbox.small { width: min(560px, 90vw); height: auto; }
+.passbox .scroll { flex: 1; padding: 12px 16px 18px; }
+.passbox h4 { margin: 12px 0 6px; font: 700 12px "Segoe UI Semibold", sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.passbox details { margin-bottom: 6px; border-radius: 10px; background: rgba(8, 1, 22, 0.5); border: 1px solid var(--line); }
+.passbox details > summary { padding: 7px 12px; cursor: pointer; font-weight: 600; color: var(--sun); }
+.passbox details.msg.user > summary { color: var(--teal); }
+.passbox details.msg.assistant > summary { color: #f3b8ff; }
+.passbox code { font: 12px Consolas, "Cascadia Mono", monospace; color: var(--ink); word-break: break-word; }
+pre.raw { margin: 0; padding: 8px 12px 12px; white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Consolas, "Cascadia Mono", monospace; color: #eadcf7; user-select: text; max-height: none; }
+.prompt.system pre.raw { max-height: 60vh; overflow: auto; }
 
 /* ---- Memory ---------------------------------------------------------------------------------------------------------------------------- */
 .split { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px 1fr; gap: 14px; }

@@ -29,7 +29,8 @@ struct Turn {
     uint64_t llmId = 0;     // the model's request for this turn (0: not asked)
     bool llmDone = false;
     llm::Result llm;
-    bool streaming = false;     // the model's answer is read as it comes, its free words spoken in pieces
+    std::string request;        // the body sent to the model (kept while the conversation log is on: the pass log has it)
+    bool streaming = false;    // the model's answer is read as it comes, its free words spoken in pieces
     size_t sayAt = 0;           // how far into those words the pieces have gone
     int pieces = 0;             // spoken so far
     std::string streamedPrefix; // the words of the pieces

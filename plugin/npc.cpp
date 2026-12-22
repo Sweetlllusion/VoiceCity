@@ -79,8 +79,10 @@ void watch(const Entity& e, const char*, ULONGLONG now) {
     w.personality = vh::invoke<uint32_t>(N::GET_PED_PERSONALITY, e);
     w.male = g_nativesOk && vh::invoke<bool>(N::IS_PED_MALE, e);
     w.model = vh::invoke<uint64_t>(N::GET_ENTITY_MODEL, e);
-    w.voice = voices::identify(e, false).voice;  // its own voice, if the index knows it: the persona is keyed by it
-    w.voiceHash = vh::invoke<uint32_t>(N::GET_AMBIENT_VOICE_NAME_HASH, e);  // the speaker the game has, if it says
+    const voices::Id vid = voices::identify(e, false);
+    w.voice = vid.voice;  // its own voice, if the index knows it: the persona is keyed by it
+    w.voiceOtherSex = vid.genderWrong;
+    w.speaker = voices::speaker(w.voice);  // the key a long-term record of this person is found by
     // A scripted ped (a mission's, a shop's, a story character: the game's scripts own it) is not an ambient one: it may carry
     // LT options of its own, which our menu must not replace (it can still be talked to). Measured: an ambient bar NPC is no mission entity and has no script;
     // a ped a script spawned is both. Peds this mod spawned for tests do not count.
@@ -104,7 +106,7 @@ void watch(const Entity& e, const char*, ULONGLONG now) {
     }
     // The moment: the clock, whether it is a cop or a gang member, what it holds, in a car or indoors.
     w.facts = scene::of(e);
-    logf("NPC #%d watched: %s, voice %08x (repertoire %08x)%s", w.number, w.male ? "male" : "female", w.voiceHash, w.voice,
+    logf("NPC #%d watched: %s, voice %08x (speaker %08x)%s", w.number, w.male ? "male" : "female", w.voice, w.speaker,
          w.special ? (std::string(", its LT menu is the game's: ") + w.specialWhy).c_str() : "");
     g_watched.push_back(w);
     respawn::onWatched(g_watched.back(), now);  // its roster record, if long-term memory is on

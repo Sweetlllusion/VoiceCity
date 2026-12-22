@@ -15,6 +15,7 @@
 #include "npc.h"
 #include "roster.h"
 #include "turn.h"
+#include "voices.h"
 #include "vox.h"
 
 using namespace game;
@@ -115,7 +116,11 @@ void scan(ULONGLONG now) {
         const float d = flat(p, mp);
         if (d > reach) continue;
         uint32_t id = npc::recordIdOf(e);  // one the mod brought back, or one already linked
-        if (!id) id = roster::match(vh::invoke<uint64_t>(N::GET_ENTITY_MODEL, e), vh::invoke<uint32_t>(N::GET_AMBIENT_VOICE_NAME_HASH, e), p.x, p.y, p.z);
+        if (!id) {  // one standing where a record of its model was made: its voice says whether it is that person
+            const uint64_t model = vh::invoke<uint64_t>(N::GET_ENTITY_MODEL, e);
+            if (roster::anyNear(model, p.x, p.y, p.z))
+                id = roster::match(model, voices::speaker(voices::identify(e, false).voice), p.x, p.y, p.z);
+        }
         if (!id) continue;
         live::Snapshot you = live::read(me, me), it = live::read(e, me);
         initiative::Situation sit;

@@ -43,6 +43,16 @@ Tabs.prompts = (() => {
       ? 'prompts.defaults.txt is missing: run llmtest --write-prompt-defaults prompts.defaults.txt, then reopen this tab.'
       : 'One entry per line. An empty list means the built-in text. A change applies when the game starts or after a reload (Insert). Needs prompts_file=1 in Settings (the default).';
     for (const k of Object.keys(boxes)) delete boxes[k];
+    // The main prompt, read only: the system prompt as the plugin last sent it (ViceVersa.prompt.txt). The sections below are the
+    // parts of it, and of the personas, that can be changed.
+    const sp = view.systemPrompt;
+    list.append(UI.h('section', { class: 'prompt system' },
+      UI.h('header', {}, UI.h('h3', {}, 'The main prompt (read only)'),
+        UI.h('span', { class: 'state end' }, sp ? `as last sent, ${new Date(sp.mtime).toLocaleString()}` : 'not written yet')),
+      UI.h('p', {}, sp
+        ? 'What the model is told before every scene: how to play a passer-by, the answer format, the acts, the lists. Your house rules (below) are part of it. Each turn\'s whole request, this included, is in the Live tab: click an answer.'
+        : 'The game writes ViceVersa.prompt.txt with its first request to the model (conversation_log=1, the default). Talk to someone, then come back.'),
+      sp ? UI.h('details', {}, UI.h('summary', {}, `Show it (${sp.text.length} characters)`), UI.h('pre', { class: 'raw' }, sp.text)) : null));
     for (const s of view.sections) {
       const box = UI.h('textarea', { spellcheck: 'false', rows: Math.min(14, Math.max(4, s.lines.length + 1)) });
       box.value = s.lines.join('\n');

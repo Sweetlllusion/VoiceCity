@@ -58,3 +58,16 @@ tts_hedge_ms=3000
 # lines after it should not wait for it (0: never). The newest line is always waited for. This is what keeps a voice server
 # that is behind (the game and the voice model sharing one graphics card) from replaying stale answers: docs/voice.md.
 tts_stale_ms=15000
+# A clone copies the manner of its reference: mood_voices=1 clones an answer from the voice's own takes of its mood, or of the
+# nearest mood it has (ViceVersa.refs\moods\<voice>.<manner>.wav, made by tools/build-data/make_refs.py --moods).
+mood_voices=1
+
+# --- subtitles ----------------------------------------------------------------------------------------------------
+# The words of every line the mod plays or speaks.
+subtitles=1
+# Through the game's own subtitle renderer (ViceHook 0.14 or later); 0 draws them with the mod's overlay.
+game_subtitles=1
+# The words of the game's own ambient lines (what passers-by say by themselves), from ViceVersa.ambient.txt, when they are
+# certain; said within ambient_range metres of you.
+ambient_subtitles=1
+ambient_range=20

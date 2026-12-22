@@ -55,19 +55,50 @@ line, if on), so the street never goes silent. `ViceVersa.log` says which turn f
 
 ## What the model has to do
 
-Every turn the model gets a system prompt, a scene description, and what was said, and must answer **one line of seven
-fields** separated by `|`:
+Every turn the model gets a system prompt, a scene description, and what was said, and must answer with eight fields, in
+one of two formats (`answer_format` in `ViceVersa.llm.ini`):
 
-```
-line | mood | act | a_label | a_line | x_label | x_line
-say:Sorry, I don't have any change on me.|neutral|stay|<label>|<your line>|<label>|<your line>
-```
+- **JSON** (`answer_format=auto`, the default, picks it for DeepSeek, OpenAI, Groq and Mistral, whose APIs can hold the answer
+  to a JSON object, `response_format: json_object`):
 
-- `line`: the NPC's answer (`say:` plus free words when the voice server can speak them, otherwise one of its recorded lines).
-- `mood`, `act`: from fixed lists (stay, walk_away, flee, fight, follow, stop_following, hands_up, smoke, drink, dance,
-  phone, cheer, stretch).
+  ```json
+  {"say": "Sorry, I don't have any change on me.", "mood": "neutral", "act": "stay", "face": "<one of its lines, or none>",
+   "a_label": "<label>", "a_line": "<your line>", "x_label": "<label>", "x_line": "<your line>"}
+  ```
+
+  `"line": "<one of its recorded lines>"` takes the place of `"say"` when the NPC answers with a recorded line.
+- **Bars** (`answer_format=bars`; always with llama-server, whose grammar holds the model to them):
+
+  ```
+  line | mood | act | a_label | a_line | x_label | x_line | face
+  say:Sorry, I don't have any change on me.|neutral|stay|<label>|<your line>|<label>|<your line>|<face>
+  ```
+
+The fields:
+
+- `say` / `line`: the NPC's answer: free words, when the voice server can speak them in its voice, else one of its recorded
+  lines.
+- `mood`, `act`: from fixed lists. The moods are friendly, warm, flirty, amused, excited, neutral, bored, sad, wary,
+  annoyed, angry and scared; the voice says the answer in that manner ([voice.md](voice.md#a-clip-per-mood)). The acts are
+  stay, walk_away, flee, fight, follow, stop_following, hands_up, smoke, drink, dance, phone, cheer and stretch. The act
+  is really done in the game.
+- `face`: one of the NPC's own recorded lines, played silently under the free words, so its face and arms move with the
+  mood of what it says (`none`: a still face). The mod checks that the line suits the mood. When it does not (an angry line
+  under gentle words), the mod picks one of the NPC's lines that does, or keeps the face still.
 - the last four: the two replies you are offered next (the friendlier `a`, the bolder `x`): a button label and a recorded
-  line of your character, both from lists in the prompt.
+  line of your character, both from lists in the prompt. An invented label no longer loses the answer: that menu slot keeps
+  the script's choice.
+
+Why JSON where it can: on DeepSeek (`deepseek-chat`), 9 scripted scenes ran twice and 20 scenes of a real play session were
+replayed, each in both formats:
+
+| | scripted scenes | replayed scenes | `face` given | cost per answer |
+|---|---|---|---|---|
+| JSON | 58 of 58 read | 41 of 41 read | every answer | about 90 tokens, 860 ms |
+| bars | 58 of 58 read | 40 of 41 read (two fields shifted) | 2 answers in 3 | about 53 tokens, 820 ms |
+
+With bars, the model sometimes puts a quoted sentence in a label field, which shifts every field after it. A JSON object
+names each field, so that cannot happen.
 
 A model that is good at following a format, answering in English in character, in under ~200 tokens, works. Practical advice:
 
@@ -76,8 +107,9 @@ A model that is good at following a format, answering in English in character, i
   `reasoning=off` in the ini (the request then asks the chat template not to think), or disable thinking in the server.
 - **Latency matters more than size.** An NPC waits `wait_ms` (2.5 s) for the model after a menu choice and `wait_spoken_ms`
   (9 s) after you spoke. Past that it falls back to a recorded line. A 7-14B model on a GPU, or a fast hosted one, feels right.
-- **Streaming**: with `stream_say=1` (default) the mod reads the answer as it is written and starts speaking the first
-  clause while the rest is still coming.
+- **Streaming**: off by default (`stream_say=0`). The whole answer goes to the voice server once it is written, so it is
+  read as one sentence. With `stream_say=1` the mod reads the answer as it is written and starts speaking the first clause
+  while the rest is still coming. That is sooner, but each piece is read on its own and can sound cut mid-sentence.
 - **llama-server's grammar.** With `provider=llama` the answer is *held* to the lists of valid names (GBNF grammar), so even a
   small model cannot invent a label. Other providers get no grammar; the mod repairs near misses (`Neutral` for `neutral`,
   a truncated name) and strips code fences, and a turn that cannot be read falls back to the script.
@@ -106,6 +138,23 @@ prints nothing of your key. `VICEVERSA_TRY_KEY` in the environment overrides `ap
 A model that reads **9 of 10 or better** is good; **7 of 10** is usable (the odd turn falls back to a recorded line); below that,
 read the line it printed under `the model wrote:`, then try the points in *What the model has to do* (reasoning off, a bigger or
 better instruction-following model) or another model. It also warns when the median latency is over `wait_ms`.
+
+### Replay your own conversations
+
+`llmtest replay` plays the last scenes of your conversation log (`ViceVersa.conversations.jsonl`) again against the model the
+ini names: the same persona, place, facts and memories the game gave each NPC, and what you really said or chose, turn by turn.
+Under each new answer it prints what the game answered at the time. Use it to compare models, or to see what a change of
+prompt or house rules does to scenes you have played. `llmtest talk` sets up one logged scene the same way and lets you type
+your lines:
+
+```powershell
+plugin\build\Release\llmtest.exe replay                  # the last 3 scenes; scenes=N for more
+plugin\build\Release\llmtest.exe replay free=0           # as the game asks when it cannot clone an NPC's voice (recorded lines only)
+plugin\build\Release\llmtest.exe talk scene=2            # the scene before the last; type a line per turn, an empty line ends
+```
+
+Both find the log and the ini in your mods folder (or take a log path, and `ini=<path>`). The log does not say which recorded
+lines an NPC's voice had, so the replay offers the usual list; everything else is as it was. Each turn is one request.
 
 ## Running a model locally
 

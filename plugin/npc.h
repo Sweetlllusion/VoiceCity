@@ -35,9 +35,11 @@ struct Watch {
     bool male = false;
     uint64_t model = 0;
     uint32_t voice = 0;              // the voice of the index it matched exactly (0: not known): what its persona is keyed by
-    uint32_t voiceHash = 0;          // the game's own voice hash for the ped (GET_AMBIENT_VOICE_NAME_HASH), 0: not read
+    bool voiceOtherSex = false;      // every voice it matched is of the other sex: that voice's persona is somebody else's
+    uint32_t speaker = 0;            // who its voice is, the same from ped to ped (voices::speaker of `voice`), 0: unknown
     scene::Facts facts;              // the moment it was first watched: clock, group, weapon, in a car, indoors
     std::vector<uint32_t> heard;     // the last few contexts it was heard saying on its own (most recent last)
+    ULONGLONG gameTalkAt = 0;        // the last time the game had it in a conversation of its own (a mission's lines), 0: never seen
     std::vector<std::string> prior;  // the game's memories of you when it was first watched (named ones)
     int dstate = kStart;             // dialogue state
     int turns = 0;

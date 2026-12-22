@@ -413,6 +413,7 @@ const guarded = (fn) => async (_event, ...args) => {
 ipcMain.handle('tab:settings', guarded(() => D.settings()));
 ipcMain.handle('tab:saveSettings', guarded((changes) => ({ ok: true, ...D.saveSettings(changes || {}), view: D.settings() })));
 ipcMain.handle('tab:live', guarded(() => D.live()));
+ipcMain.handle('tab:pass', guarded((session, id) => D.pass(session, id)));
 ipcMain.handle('tab:memory', guarded(async () => { await refreshGame(); return D.memory(); }));
 ipcMain.handle('tab:memoryOp', guarded(async (op) => { await refreshGame(); const r = D.memoryOp(op || {}); return { ...r, memory: D.memory() }; }));
 ipcMain.handle('tab:prompts', guarded(() => D.prompts()));

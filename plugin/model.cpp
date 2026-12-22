@@ -6,6 +6,7 @@
 #include "actor.h"
 #include "characters.h"
 #include "config.h"
+#include "convlog.h"
 #include "director.h"
 #include "log.h"
 #include "mind.h"
@@ -61,14 +62,17 @@ static void ask(npc::Watch& w, const std::string& choice, bool free, ULONGLONG n
     if (w.mind.messages.empty()) w.mind.messages.push_back({"user", dlg::sceneMessage(w.mind, mind::g_you)});
     const std::string news = actor::news(w, now);
     turn::g_turn.news = news;
-    w.mind.messages.push_back({"user", w.mind.pending + news + choice + (free ? "" : " (Free words are not available this turn: answer with one of THEIR LINES.)")});
+    w.mind.messages.push_back({"user", w.mind.pending + news + choice + (free ? std::string() : dlg::noFreeWordsNote())});
     w.mind.pending.clear();
     w.mind.free = free;  // the grammar of this request lets the NPC speak freely
     bool stream = free && g_llmCfg.streamSay && vox::canSpeak();  // the words of a spoken answer are spoken as they come
-    turn::g_turn.llmId = llm::post(g_llmCfg.provider.path,
-                                   ai::requestBody(g_llmCfg.provider, mind::g_you, w.mind, g_llmCfg.sampling, false, stream),
-                                   stream);
+    std::string body = ai::requestBody(g_llmCfg.provider, mind::g_you, w.mind, g_llmCfg.sampling, false, stream);
+    turn::g_turn.llmId = llm::post(g_llmCfg.provider.path, body, stream);
     turn::g_turn.streaming = stream;
+    if (convlog::on()) {  // what was sent, for the pass log (turn.cpp writes it with the answer) and the launcher's Prompts tab
+        turn::g_turn.request = std::move(body);
+        convlog::writePrompt(dlg::systemPrompt(mind::g_you));
+    }
     logf("language model: asked about NPC #%d (message %zu of the scene): %s", w.number, w.mind.messages.size(), choice.c_str());
 }
 
@@ -90,6 +94,10 @@ void drainModel() {
             turn::g_turn.llm = std::move(r);
         } else {
             logf("language model: a late answer dropped (request %llu, %.0f ms)", static_cast<unsigned long long>(r.id), r.ms);
+            // Its pass was logged with no answer when its turn gave up waiting: this is the answer, under the same id.
+            if (convlog::on())
+                convlog::writePass(convlog::Event("pass_late").num("id", static_cast<long long>(r.id)).num("status", r.status)
+                                       .real("ms", r.ms).str("error", r.error).str("response", r.body));
         }
     }
 }

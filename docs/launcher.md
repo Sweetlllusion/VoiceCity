@@ -39,8 +39,20 @@ Hosted providers read their key from `.env` (see `.env.example`).
   port is up. For a hosted or remote card it writes `ViceVersa.llm.ini` through `scripts\vice-versa.ps1` and starts the game
   directly. With voice in or out **on**, Play starts the voice server if none is listening; with both **off**, it stops the
   voice server of this PC (so it does not take the graphics card from the game). **voice engine** picks the voice out: **omni** (audio.cpp) or **LuxTTS** (its own server, see [voice.md](voice.md#luxtts-a-second-voice-out-chosen-in-the-launcher)). **Stop server** and **Stop game** do what they say. The header shows three lights: model port, voice port (LuxTTS's port when that engine is on), game.
-- **Live**: the conversation log as a chat. Each scene shows its context, what the NPC remembered, what you said, what it said,
-  mood, acts, latency and failures. It follows new lines as they are written.
+- **Live**: the conversation log as a chat. It follows new lines as they are written. Each scene shows:
+  - the context, what the NPC remembered, and what it was heard saying before you spoke (a line the mod has no name for shows
+    as `#hex`; its words, quoted, when they are certain);
+  - its words in a conversation of the game's own (a mission's), as the game's subtitles showed them (ViceHook 0.27), or,
+    when they were not caught, only that it was in one just before;
+  - the acts the model may choose;
+  - each turn: what you said, what it said, the mood, the act the model chose and whether the game did it (✓) or refused it
+    (✗, with why), the `face` line the model chose, the lines that moved its face and arms, the two replies the menu offered
+    next, latency and failures.
+
+  Click an NPC's line (or its **raw ↗**) for the whole pass behind it: every message the model was sent (system prompt,
+  scene, turns), the request's other fields, what the model wrote, and the response as it came, late answers included. This
+  needs `conversation_log=1`: the plugin writes each pass to `ViceVersa.passes.jsonl`, moved to `ViceVersa.passes.old.jsonl`
+  past 32 MB.
 - **Memory**, in two views kept apart on purpose:
   - **People**: who remembers you: one record per NPC (persona, notes, mood, times met) and the notes about story characters.
     Edit a record's persona, delete a note, forget an NPC.
@@ -54,10 +66,12 @@ Hosted providers read their key from `.env` (see `.env.example`).
 - **Personas**: one persona per voice (`ViceVersa.personas.txt`) with what was measured of the voice (sex, age, trades, lines)
   from `ViceVersa.voiceprofiles.jsonl` when you have it. Voices without a persona get an invented one at runtime; they are
   listed too so you can write one. The first copy of the file is kept as `ViceVersa.personas.txt.before-launcher`.
-- **Prompts**: edits `ViceVersa.prompts.txt`: talk styles, on-mind lines, traits, **names** (male/female), **trades** with age
-  ranges, house rules (your own standing instructions to the model), opening rules, fallback lines. A section with at least one
-  line replaces the built-in one ([`config/prompts.defaults.txt`](../config/prompts.defaults.txt) shows them all). Applies at the
-  next game start, or after Insert.
+- **Prompts**: shows at the top, read only, **the main prompt**: the system prompt as the plugin last sent it
+  (`ViceVersa.prompt.txt`, written when it changes). Below that, it edits `ViceVersa.prompts.txt`: talk styles, on-mind
+  lines, traits, **names** (male/female), **trades** with age ranges, house rules (your own standing instructions to the
+  model), opening rules, fallback lines. A section with at least one line replaces the built-in one
+  ([`config/prompts.defaults.txt`](../config/prompts.defaults.txt) shows them all). Applies at the next game start, or after
+  Insert.
 
 ## Changing the launcher
 
@@ -88,6 +102,9 @@ fixture and fails on any script error or empty tab:
 ```powershell
 cd launcher; npm install --no-save jsdom; node test/dom-smoke.js      # dom smoke ok ...
 ```
+
+It waits for the first snapshot to draw the model cards (up to 15 s: finding who holds the ports and whether the game runs
+takes about 3 s on some PCs).
 
 The **Electron smoke test** loads the real window against a fake mods folder, opens every tab, collects console errors and optionally
 saves a picture per tab. [`launcher/test/fixtures/mods/`](../launcher/test/fixtures/mods) holds invented data for it:

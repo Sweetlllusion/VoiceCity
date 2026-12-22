@@ -16,6 +16,8 @@ namespace speech {
 // variation (> 0 to choose one); +0x1C a speech params preset hash; +0x20 a mode; +0x2C a listener entity;
 // flags from +0x3C. All zero but the context: the ped's own voice, the game's choices.
 bool playSpeech(const Entity& ped, uint32_t context, uint32_t params, const Entity& listener, int variation = 0);
+// The mod asked `ped` for a line in the last few seconds (playSpeech): what it says now is the mod's, with the mod's subtitle.
+bool askedRecently(const Entity& ped, ULONGLONG now);
 // The ped says a take of a context only for its mouth (its voice is at volume 0 then, the caller's job): plain, else forced.
 bool playForMouth(const Entity& ped, uint32_t context, int take);
 // The hash ped's voice knows this line by (the partial one, else the full one), or 0.

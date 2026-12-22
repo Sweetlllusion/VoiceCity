@@ -21,7 +21,35 @@ Tabs.live = (() => {
 
   function npcName(s) { return s.storyCharacter || UI.nameOf(s.who); }
 
-  function pill(text, cls) { return UI.h('span', { class: 'pill ' + (cls || '') }, text); }
+  function pill(text, cls, title) { return UI.h('span', { class: 'pill ' + (cls || ''), title }, text); }
+
+  // What became of the act the model chose this turn: done, refused (and why), or not seen yet.
+  function actPill(t) {
+    if (!t.act || t.act === 'stay') return null;
+    const a = t.actDone;
+    if (!a) return pill(`act: ${t.act}`, 'act', 'The model chose it; it is done once the NPC has finished speaking.');
+    if (a.done === a.asked) return pill(`act: ${a.asked} ✓ done`, 'act');
+    return pill(`act: ${a.asked} ✗ ${a.why}${a.done && a.done !== 'stay' ? ` (did ${a.done})` : ''}`, 'bad', 'The model chose it; the game\'s facts refused it.');
+  }
+
+  // The silent line of its own that moved its face and arms under the words.
+  function mouthRow(t) {
+    if (!t.mouth.length) return null;
+    const played = t.mouth.filter((m) => m.line);
+    const text = played.length
+      ? played.map((m) => `${m.line.replace(/_/g, ' ')} ${(m.ms / 1000).toFixed(1)} s`).join('  ·  ')
+      : 'still: no line of its fits the mood';
+    const why = played.length ? played[0].why : t.mouth[0].why;
+    return UI.h('div', { class: 'aside' }, UI.h('b', {}, 'Face and gestures: '), text, why ? UI.h('span', { class: 'muted' }, `  (${why})`) : null);
+  }
+
+  // The two replies the menu offered next: the label on the button and the line the model chose for it.
+  function nextRow(t) {
+    if (!t.nextA && !t.nextX) return null;
+    const one = (pad, label, line) => `${pad} ${label || '?'}${line ? ` (${line.replace(/_/g, ' ')})` : ''}`;
+    return UI.h('div', { class: 'aside' }, UI.h('b', {}, t.source === 'model' ? 'Next, the model offered: ' : 'Next, the script offered: '),
+      one('A', t.nextA, t.nextALine), '  ·  ', one('X', t.nextX, t.nextXLine));
+  }
 
   function sceneBody(s) {
     const body = UI.h('div', { class: 'body' });
@@ -32,28 +60,90 @@ Tabs.live = (() => {
       s.reunion ? UI.h('div', {}, UI.h('b', {}, 'A chance meeting: '), `it was brought back (record ${s.record}).`) : null,
       s.context ? UI.h('div', {}, UI.h('b', {}, 'Scene: '), s.context) : null,
       s.relation ? UI.h('div', {}, UI.h('b', {}, 'To you: '), s.relation) : null,
-      s.remembers.length ? UI.h('div', {}, UI.h('b', {}, 'Remembers:'), UI.h('ul', {}, s.remembers.map((r) => UI.h('li', {}, r)))) : null);
+      s.remembers.length ? UI.h('div', {}, UI.h('b', {}, 'Remembers:'), UI.h('ul', {}, s.remembers.map((r) => UI.h('li', {}, r)))) : null,
+      s.heard.length ? UI.h('div', {}, UI.h('b', {}, 'Heard saying before you spoke: '),
+        // "greet_wary" or, when its words are certain, 'greet_wary: "Hi, you okay?"' (only the name's underscores go)
+        s.heard.map((h) => { const i = h.indexOf(': "'); return i < 0 ? h.replace(/_/g, ' ') : h.slice(0, i).replace(/_/g, ' ') + h.slice(i); }).join(', '),
+        s.heard.some((h) => h.startsWith('#')) ? UI.h('span', { class: 'muted' }, '  (#: a line the mod has no name for, so not told to the model)') : null) : null,
+      s.gameLines.length ? UI.h('div', {}, UI.h('b', {}, 'Its words in a conversation of the game\'s own (its subtitles): '),
+        UI.h('ul', { class: 'gamelines' }, s.gameLines.map((l) => UI.h('li', {}, l)))) : null,
+      !s.gameLines.length && s.gameTalkSAgo >= 0 ? UI.h('div', {}, UI.h('b', {}, 'A conversation of the game\'s own: '),
+        `${UI.duration(s.gameTalkSAgo)} before this scene (its words were not caught; ${s.gameTalkSAgo <= 300 ? 'the model is told it happened' : 'too long ago to tell the model'})`) : null,
+      s.actsOffered.length ? UI.h('div', {}, UI.h('b', {}, 'Acts the model may choose: '), s.actsOffered.join(', '),
+        s.actsNote ? UI.h('span', { class: 'muted' }, `  (${s.actsNote})`) : null) : null);
     body.append(facts);
     for (const t of s.turns) {
       const model = t.source === 'model';
       const turn = UI.h('div', { class: 'turn' });
       if (t.mode === 'opening') turn.append(UI.h('div', { class: 'end' }, `${npcName(s)} spoke first.`));
       else if (t.you) turn.append(UI.h('div', { class: 'bubble you' }, UI.h('small', {}, t.mode === 'spoken' ? 'you said' : 'you chose'), t.you));
-      turn.append(UI.h('div', { class: 'bubble npc' + (model ? '' : ' script') }, UI.h('small', {}, model ? npcName(s) : `${npcName(s)} (script)`), t.npc || '…'));
+      const npc = UI.h('div', {
+        class: 'bubble npc' + (model ? '' : ' script') + (t.pass ? ' clickable' : ''),
+        title: t.pass ? 'Click: what the model was sent, and what it answered' : null,
+        onclick: t.pass ? () => openPass(s, t) : null,
+      }, UI.h('small', {}, model ? npcName(s) : `${npcName(s)} (script)`), t.npc || '…');
+      turn.append(npc);
       turn.append(UI.h('div', { class: 'meta' },
         pill(t.mood, 'mood'),
-        t.act && t.act !== 'stay' ? pill(t.act, 'act') : null,
+        actPill(t),
+        t.face ? pill(`face: ${t.face.replace(/_/g, ' ')}`, 'face', 'The recorded line the model chose to play, silent, under its words') : null,
         t.ms ? pill(`${Math.round(t.ms)} ms`) : null,
         t.how && t.how !== 'nothing' ? pill(t.how) : pill('said nothing', 'bad'),
         t.miss ? pill(`model missed: ${t.miss}`, 'bad') : null,
-        t.news ? pill(t.news.trim()) : null));
+        t.news ? pill(t.news.trim()) : null,
+        t.pass ? pill('raw ↗', 'link', 'What the model was sent, and what it answered') : null));
+      const mouth = mouthRow(t), next = nextRow(t);
+      if (mouth) turn.append(mouth);
+      if (next) turn.append(next);
       body.append(turn);
     }
-    for (const a of s.acts) {
+    for (const a of s.acts) {  // acts of a plugin that did not yet say which turn chose them
       body.append(UI.h('div', { class: 'end' }, a.done === a.asked ? `It did: ${a.asked}.` : `It was asked to ${a.asked} but did not (${a.why}).`));
     }
     if (s.end) body.append(UI.h('div', { class: 'end' }, `Ended: ${s.end.why}, after ${s.end.turns} turn(s), ${UI.duration(s.end.seconds)}. ${s.end.gist || ''}`));
     return body;
+  }
+
+  // The raw view of one pass: every message the model was sent (the system prompt, the scene, the turns), the request's other
+  // fields, what it wrote, and the response as it came. Closed with the button, Escape, or a click beside it.
+  async function openPass(s, t) {
+    const r = await UI.call('pass', s.session, t.pass);
+    const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    let overlay;
+    const show = (box) => {
+      overlay = UI.h('div', { class: 'overlay', onclick: (e) => { if (e.target === overlay) close(); } }, box);
+      document.body.append(overlay);
+      document.addEventListener('keydown', onKey);
+    };
+    if (!r || r.ok === false || !r.pass) {
+      show(UI.h('div', { class: 'passbox small' },
+        UI.h('header', {}, UI.h('div', {}, UI.h('b', {}, `${npcName(s)} · turn ${t.n}`)), UI.h('button', { onclick: close }, 'Close')),
+        UI.h('div', { class: 'scroll' }, (r && r.error) || 'This turn\'s pass could not be read.')));
+      return;
+    }
+    const p = r.pass;
+    const pre = (text) => UI.h('pre', { class: 'raw' }, text);
+    const n = p.messages.length;
+    const messages = p.messages.map((m, i) => UI.h('details', { class: 'msg ' + m.role, open: i === n - 1 ? true : null },
+      UI.h('summary', {}, `${m.role}${i === 0 && m.role === 'system' ? ' prompt' : i === 1 ? ' · the scene' : i === n - 1 ? ' · this turn' : ''}`,
+        UI.h('span', { class: 'muted' }, `  ${m.content.length} characters`)),
+      pre(m.content)));
+    const status = !p.back ? (p.late ? `came back late, after ${Math.round(p.late.ms)} ms` : 'no answer in time') : `HTTP ${p.status}, ${Math.round(p.ms)} ms`;
+    const box = UI.h('div', { class: 'passbox' },
+      UI.h('header', {},
+        UI.h('div', {}, UI.h('b', {}, `${npcName(s)} · turn ${t.n}`),
+          UI.h('span', { class: 'muted' }, `  ${p.provider}${p.model ? ` / ${p.model}` : ''} · ${status} · pass ${p.id}`)),
+        UI.h('button', { onclick: close }, 'Close')),
+      UI.h('div', { class: 'scroll' },
+        UI.h('div', { class: 'facts' },
+          UI.h('div', {}, UI.h('b', {}, 'Used: '), p.used ? 'yes, this answer was played' : `no: ${p.whyNot || p.error || 'not readable'}`),
+          p.reply ? UI.h('div', {}, UI.h('b', {}, 'The model wrote: '), UI.h('code', {}, p.reply)) : null),
+        UI.h('h4', {}, `Sent: ${n} message${n === 1 ? '' : 's'}`), messages,
+        UI.h('details', {}, UI.h('summary', {}, 'The request\'s other fields'), pre(JSON.stringify(p.params, null, 2))),
+        UI.h('details', { open: !p.used ? true : null }, UI.h('summary', {}, 'The response, as it came'), pre(p.response || '(none)')),
+        p.late ? UI.h('details', { open: true }, UI.h('summary', {}, 'The late response'), pre(p.late.response || p.late.error || '(none)')) : null));
+    show(box);
   }
 
   function draw(d) {

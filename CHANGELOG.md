@@ -5,8 +5,145 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+- **The game's own words for its lines.** The game keeps a subtitle for about 60% of its ambient takes in its text tables
+  and never shows it, under the label `"%X_%02d"` of the voice hash XOR the context's hash and the take.
+  `tools/build-data/game_text.py` reads them. Speech-to-text is needed only for the rest (ambient chatter, phone calls,
+  breaths), which halves the hours it takes. Where the two differ, the game's words win:
+  - the mod's own lines (`make_lines.py --game`);
+  - the clips' reference texts.
+  Of the 44,000 recorded takes the mod plays that the game has words for, the transcription had 17,000 slightly wrong
+  (a misheard word, a contraction written out).
+- **Subtitles for the game's own ambient lines**, which the game shows none for: a passer-by's greeting, a remark, a
+  retort (`ambient_subtitles`, `ambient_range`; `ViceVersa.ambient.txt`, from `make_lines.py --ambient`):
+  - A line's words are shown when they are certain: the context has one take, or all its takes say the same thing. That is
+    about 270,000 contexts of 780 voices.
+  - The mod tries to read which take the game plays from its request for the line, to show the words of the others too.
+    This is not yet seen in a running game.
+  - The words also tell the model what an NPC said before you spoke to it, quoted.
+  ([docs](docs/voice.md#subtitles))
+- **Subtitles through the game's own renderer** (ViceHook 0.14 or later; `game_subtitles=1`, the default). With an older
+  ViceHook, or `game_subtitles=0`, the mod's overlay draws them as before.
+- **Three new moods**: flirty, excited and sad, beside friendly, warm, amused, neutral, bored, wary, annoyed, angry and
+  scared. Before, a model's "flirty" or "excited" became warm. The scripted replies, the face line, the acts and the roster
+  treat flirty and excited as friendly, and sad as calm.
+- **A clip per mood**: an answer is cloned from the voice's own takes of its mood (eleven manners; warm uses friendly), so
+  that a kind line is not said in the manner of an insult (`mood_voices`, `ViceVersa.refs\moods`, `make_refs.py --moods`).
+  A voice with no clip of the mood takes the nearest one it has, never one of the other side.
+  - The manner of each of the game's 6,400 speech contexts is read by a language model from its name and lines
+    (`mood_contexts.py`). Then each line is checked against it: a line whose words belong to another manner is left
+    out (an insult among amused lines).
+  - The takes of a manner are picked by loudness and words: shouted, sworn lines for anger, quiet ones for boredom and
+    charm, laughs for amusement.
+  ([docs](docs/voice.md#a-clip-per-mood))
+- **Mission and story voices**: a ped whose voice is one of the game's conversations' (a mission's, a street encounter's)
+  and not in the ambient index now speaks, cloned from a clip of its own recorded lines with the game's subtitles as the
+  words (`ViceVersa.refs\story`, `make_story_refs.py`). Before, it answered nothing. 1,621 voices have one.
+  ([docs](docs/voice.md#mission-and-story-voices))
+- **Briefs for the story's characters**: `tools/build-data/story_dossiers.py` gathers the scenes each of the story's people
+  speaks in, named or not. A language model reads them and writes who they are, how they talk and what they are to Jason
+  and to Lucia, for `ViceVersa.characters.txt`. A brief may name the player in its persona too (`{you}`).
+  ([docs](tools/build-data/README.md#briefs-for-the-storys-characters))
+- **Story characters known without the game's memory**: a story voice is the game's hash of its voice name. When the
+  ped's voice cannot be read (another game build, `read_voice=0`), the mod finds it from the voice name a mission gives the
+  ped in one of its conversations, then from the ped's model (a fifth field of `ViceVersa.characters.txt`: `cs_cal`). Every
+  voice the game holds is checked against the story's, not only its first. The speech-to-text hint names Jason, Lucia and
+  the NPC you talk to, not every character of the file.
+  ([docs](docs/voice.md#mission-and-story-voices))
+- Fixed: the built-in Jason and Lucia were set field by field in the wrong order (the name in the model, the persona in
+  the name). Their briefs read as their relation.
+- **The game's conversations, read** (ViceHook 0.27): the subtitles the game shows are read as it shows them and given to
+  the ped speaking. When you talk to one of its people afterwards, the model is told the words of that exchange, and the
+  Live tab lists them. Not yet seen in a running game.
+- `make_refs.py`: the takes it picks spread over the voice's contexts, as they were meant to (they did not).
+- Builds against the ViceHook 0.27 SDK; the newer functions are looked up at run time, so ViceHook 0.3.4 still loads it.
 - Voice engine choice in the launcher: `omni` (audio.cpp, the default) or `LuxTTS` (a second voice out, `scripts/luxtts-server.py`,
   port 8092). See [docs/voice.md](docs/voice.md#luxtts-a-second-voice-out-chosen-in-the-launcher).
+- **`llmtest replay` and `llmtest talk`**: play the scenes of your conversation log again against a model, or type your own lines
+  in one of them ([docs](docs/language-models.md#replay-your-own-conversations)).
+- An NPC's job from the game's own lines: a ped heard saying `bartender_welcome`, or whose voice has a dancer's or a bouncer's
+  lines, is told to the model as their job (certain, like a uniform). Dancers, bartenders, bouncers, bottle girls, wait staff,
+  clerks, security, promoters.
+- **Twin voices told apart**: about a third of the voices share their whole repertoire with another voice, so the context
+  probes could not say which one a ped has. Such an NPC was given one of the twins (`pin_voice`), so once you spoke to it,
+  it sounded like another person (with `pin_voice=0`, it only answered with recorded lines). The mod now reads the ped's
+  voice from the game's memory, by the route the game's own context check takes. Only in build 1.0.2.1 and only when the
+  code it relies on is the code studied, byte for byte. In the first session it named the probes' voice for all 8 exact
+  matches. It also corrected a man the probes had matched exactly to a woman's voice: his own was a man's voice 2 contexts
+  away. So it now wins whenever it names a voice of the index; a voice the index lacks leaves the probes' answer.
+  `read_voice=0` in `ViceVersa.voice.ini` turns it off ([docs](docs/voice.md#which-voice-an-npc-has)).
+- **The model picks the face**: a new field, `face`, names one of the NPC's own recorded lines. The mod plays it silently
+  under the spoken words, so the face and arms go with what is said. The mod checks that the line suits the mood. When it
+  does not (an angry line under gentle words), the mod takes a line of the NPC's that does, or keeps the face still.
+- **JSON answers**: `answer_format=auto|bars|json` in `ViceVersa.llm.ini`. With `auto` (the default), DeepSeek, OpenAI, Groq
+  and Mistral answer with one JSON object, which their APIs hold them to; llama-server and the others keep the bar line.
+  Against DeepSeek, 99 of 99 answers were read as JSON, against 98 of 99 with bars. The field was given in every JSON answer,
+  but in two of three bar answers ([docs](docs/language-models.md#what-the-model-has-to-do)).
+- **The pass log**: with `conversation_log=1` the plugin writes every request to the model and its response, whole, to
+  `ViceVersa.passes.jsonl`, with whether the answer was used and why not, and answers that came back too late. In the
+  launcher's Live tab, click an NPC's line to see the pass behind it.
+- `ViceVersa.prompt.txt`: the system prompt as last sent. The launcher's Prompts tab shows it, read only.
+- The Live tab shows more of each scene:
+  - the acts the model may choose;
+  - for each turn, the act it chose, and whether it was done or refused (and why);
+  - the face line, and the lines that moved the face;
+  - the two replies the menu offered next;
+  - what the NPC was heard saying before you spoke, and whether the game had it in a conversation of its own.
+- An NPC the game had in a conversation of its own (a mission's lines) in the last five minutes: the model is told it
+  happened. It is not told the words, which the mod cannot read, but it no longer acts as if you had never spoken when you
+  thank them for their advice.
+
+### Changed
+
+- `stream_say` is now off by default: the whole answer goes to the voice once the model has written it. Read in pieces, a
+  sentence could be cut in the middle.
+- **Calmer NPCs**: the prompt says most people are civil with a civil stranger, and an NPC's recorded lines are only what its
+  voice happens to have, not its temper. In replays of a real session, about one answer in six now reads hostile, against
+  about one in three before. Acts are now asked for when the words say the NPC does them ("I'm out of here"
+  walks away).
+- An invented menu label no longer loses the whole answer: that menu slot keeps the script's choice.
+- **The crowd and the traffic**:
+  - "Traffic is heavy" is no longer told to the model.
+  - The people counted are those on foot within 15 m, on the same level. The drivers of passing cars and people on a floor
+    above made every street "crowded".
+  - The words are plainer ("Other people are around."; "Many people" only past 12).
+  - A count that changes during the scene is no longer sent as news.
+- For contributors: the build-data scripts of this release (`story_dossiers.py`, `make_story_refs.py`, `mood_contexts.py`,
+  `make_refs.py`) are split into named steps, with the same output byte for byte; the folder's README maps each script to
+  what it makes. `docs/architecture.md` says how an NPC becomes a voice and a character (`voices::identify`, then
+  `characters::find`).
+  - Police nearby are a sentence of their own, still told as news.
+
+### Fixed
+
+- A spoken line the voice server had just been asked for could be dropped as stale, or asked for twice at once. Its time
+  stamp could be later than the frame's clock, and the subtraction went below zero.
+- **Every answer twice** under larp-more-better: its mod loader loads `ViceVersa.asi` itself while ViceHook loads a copy of it,
+  so two plugins ran (two requests and two voices per turn, every log line twice). One copy now runs and the other stands aside
+  with a log line; `LARP_PLUGIN_HOST=ViceHook.dll` keeps lmb from loading it at all ([troubleshooting](docs/troubleshooting.md)).
+  The launcher's Live tab shows a log written twice once, and a recorded line it has no words for as
+  "(a recorded line: ...)", not as its bare name.
+- **With LuxTTS, no NPC spoke its own words**: the server's empty voice list read as "no voice can be spoken", so every NPC
+  answered with a recorded line that had nothing to do with what was said. An empty list now means "send each voice's
+  recording"; `vice-versa.ps1 -TtsEngine lux` also writes `tts_library=off`.
+- When an NPC's voice cannot be cloned, the model is told plainly to pick a recorded line (DeepSeek wrote free words anyway on
+  every such turn, and the script's unrelated reply played): replayed on the strip-club scenes, 7 of 8 turns now got a fitting
+  recorded line.
+- A voice whose every match is of the other sex no longer gives its persona to the ped (a female bartender was played as "a dog
+  walker in his forties").
+- Speaking another language than English to an NPC (French, Spanish, any): the prompt now says the language is the player's,
+  not the story's (in the game the player's character speaks English), so the NPC understands it and answers in English,
+  without a word of that language or a remark on it; NPCs had answered "Sorry, I don't follow" to French. A word in another
+  alphabet that slips into the free words anyway (Cyrillic, Japanese, an emoji) is taken out before it reaches the voice.
+- Scene wording: wordless sounds (`vocal_fx_*`) are no longer "heard saying something like: vocal fx dancing"; job lines and
+  more scenarios read as words ("dancing provocatively waiting for a customer (a dancer at work)", not "standing dancing
+  provocatively waiting dancer").
+- An answer with a field that is only the format's own name (`...|x_label|Provoke|taunt`) is repaired instead of lost.
+- **Long-term memory never recognised an NPC met before** (`long_term_memory=1`): it looked for the same model, place and
+  "speaker", and the speaker came from the native the tables call `GET_AMBIENT_VOICE_NAME_HASH`. In this build that native makes
+  a new engine object for the ped and returns its address, a different number at every call, so no NPC was ever found again
+  (the same bartender got a new record at each visit) and `speak_first` never fired for one. The speaker is now the voice the
+  mod identifies, keyed so that voices the probes cannot tell apart count as one; records written before are re-keyed from
+  their voice when they load. The native is no longer called.
 
 ## [0.1.0] - first public preview
 

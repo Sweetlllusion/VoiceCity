@@ -6,6 +6,7 @@
 // (ViceVersa.pednames.txt, ViceVersa.scenarios.txt: tools/make-pednames.py); nothing here reads a file.
 #pragma once
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 #include <string>
@@ -274,7 +275,8 @@ inline std::string scenarioText(const std::string& name) {
     static const char* const kNoise[] = {"onright", "onleft", "left", "right", "lite", "med", "high", "low", "max", "joh", "near",
                                           "far", "front", "back", "shared", "noback", "withproprhand", "rightside", "leftside",
                                           "rside", "lside", "dps", "generic", "base", "flat", "prop", "noarmrest", "middle",
-                                          "withback", "onback", "feettogether", "handsofftable", "interested"};
+                                          "withback", "onback", "feettogether", "handsofftable", "interested", "exterior",
+                                          "interior", "wproprh", "rsp", "vertical"};
     struct Map {
         const char* tok;
         const char* words;
@@ -308,12 +310,25 @@ inline std::string scenarioText(const std::string& name) {
         {"clipboard", "with a clipboard"}, {"rummage", "rummaging"}, {"stretch", "stretching"}, {"crouch", "crouching"},
         {"handsinair", "hands in the air"}, {"cheer", "cheering"}, {"twerk", "twerking"}, {"makeitrain", "throwing money"},
         {"rock", "rocking"}, {"gangvibe", "with a tough air"}, {"homeless", "homeless"}, {"slumped", "slumped over"},
+        // A club, a shop, a gym: what the strip club and the bars of the city have their people do.
+        {"dancer", "for a customer (a dancer at work)"}, {"shopkeeper", "behind the counter, minding the shop"},
+        {"djbooth", "at the DJ booth"}, {"stage", "on the stage"}, {"hostessbooth", "at the hostess stand"},
+        {"flirty", "flirtatiously"}, {"cringe", "awkwardly"}, {"booth", "in a booth"}, {"onbar", "on the bar"},
+        {"cocktailglass", "with a cocktail"}, {"weed", "weed"}, {"blunt", "a blunt"}, {"makeup", "doing their makeup"},
+        {"mirror", "at a mirror"}, {"handheldfood", "with something to eat"}, {"backonwall", "with their back to the wall"},
+        {"armscrossed", "arms crossed"}, {"feetup", "feet up"}, {"leanback", "leaning back"}, {"leanforward", "leaning forward"},
+        {"watchtv", "watching TV"}, {"computer", "at a computer"}, {"pickup", "picking something up"},
+        {"putdown", "putting something down"}, {"workoutbench", "on a workout bench"},
+        {"pullup", "doing pull-ups"}, {"squat", "doing squats"}, {"squats", "doing squats"}, {"dumbbell", "with dumbbells"},
+        {"barbell", "with a barbell"}, {"filenails", "filing their nails"}, {"applysuntanlotion", "putting on sun lotion"},
     };
+    // "stand_dance_...": the dancing says it, "standing dancing" does not read.
+    const bool moving = std::find(t.begin(), t.end(), "dance") != t.end() || std::find(t.begin(), t.end(), "twerk") != t.end();
     std::vector<std::string> out;
     for (auto& tok : t) {
         bool noise = false;
         for (const char* n : kNoise) noise = noise || tok == n;
-        if (noise) continue;
+        if (noise || (moving && tok == "stand")) continue;
         const char* words = nullptr;
         for (const Map& m : kWords)
             if (tok == m.tok) words = m.words;

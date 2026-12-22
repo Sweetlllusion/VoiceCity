@@ -1,0 +1,336 @@
+// See gamelines.h.
+#include "gamelines.h"
+
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <deque>
+#include <map>
+#include <mutex>
+#include <set>
+
+#include "live.h"
+#include "log.h"
+#include "main.h"
+#include "mind.h"
+#include "npc.h"
+#include "pedvoice.h"
+#include "subtitle.h"
+#include "text.h"
+#include "voices.h"
+
+using namespace game;
+
+namespace gamelines {
+
+namespace {
+
+// ViceHook's functions newer than the SDK the plugin must still load under (0.3.4): looked up by name.
+// The types are declared here, as ViceHook 0.27's main.h has them, so the plugin also builds against an older SDK.
+using Watcher = void (*)(uint64_t id, const uint64_t* args, int argc, const uint64_t* ret);
+using EventHandler = void (*)(const char* name, const char* json, void* ctx);
+using GameFnFn = void* (*)(const char*);
+using HookInstallFn = int (*)(HMODULE, void*, void*, void**, const void*, int);
+using NativeWatchFn = BOOL (*)(uint64_t, Watcher);
+using MemReadFn = BOOL (*)(const void*, void*, size_t);
+using EventSubscribeFn = int (*)(HMODULE, const char*, EventHandler, void*);
+MemReadFn g_memRead;
+
+// The conversation natives the game's scripts call (ids of the native table this plugin's natives.h comes from).
+constexpr uint64_t kCreateConversation = 0xA8D551A92D36E5F4ull;  // CREATE_NEW_SCRIPTED_CONVERSATION (1 cell)
+constexpr uint64_t kAddPedToConversation = 0xBBC6A9186A260B43ull;  // ADD_PED_TO_CONVERSATION (slot, ped: 2 cells, voice name)
+constexpr uint64_t kCurrentLine = 0x76F3D6A5B7FCA811ull;  // GET_CURRENT_SCRIPTED_CONVERSATION_LINE
+
+// The subtitle renderer's add, u32(data, ms, const char* utf8) -> handle: its first bytes in build 1.0.2.1 (ViceHook's
+// pattern subtitle_add, game+0x27F76F0), checked by hookInstall before it hooks anything.
+const uint8_t kAddBytes[] = {0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x4D, 0x89, 0xC6, 0x89, 0xD5, 0x48, 0x89, 0xCE,
+                             0xB8, 0xFE, 0xFF, 0xFF, 0xFF, 0xBF, 0x01, 0x00, 0x00, 0x00, 0xF0, 0x0F, 0xC1, 0xBE, 0xB8, 0x00, 0x00, 0x00};
+
+// What the hook and the watchers hand the script fiber: they run on the game's threads, and only copy.
+enum class Kind {
+    Subtitle,  // the words of a subtitle the game shows
+    Log,       // a line for the log (a conversation native the research watches)
+    PedAdded,  // ADD_PED_TO_CONVERSATION: a ped given a slot and a voice name
+};
+struct Raw {
+    Kind kind;
+    std::string text;
+    uint32_t ms;
+    Entity ped;         // PedAdded
+    ULONGLONG at;
+    std::string voice;  // PedAdded: the voice name the script gave the ped ("CAL"), when it could be read
+};
+std::mutex g_mu;
+std::deque<Raw> g_raw;
+std::atomic<size_t> g_taken{0};
+
+void push(Raw r) {
+    std::lock_guard<std::mutex> lk(g_mu);
+    if (g_raw.size() > 300) g_raw.pop_front();
+    g_raw.push_back(std::move(r));
+}
+
+using AddFn = uint32_t (*)(void*, uint32_t, const char*);
+AddFn g_add;
+
+// The game's string, as far as it can be read (structured exception handling: no C++ object may live here).
+size_t copyGuarded(const char* s, char* out, size_t cap) {
+    size_t n = 0;
+    __try {
+        while (n + 1 < cap && s[n]) {
+            out[n] = s[n];
+            n++;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        n = 0;
+    }
+    out[n] = 0;
+    return n;
+}
+
+uint32_t addDetour(void* data, uint32_t ms, const char* utf8) {
+    if (utf8 && !subtitle::sendingOwn()) {
+        char buf[1024];
+        if (copyGuarded(utf8, buf, sizeof(buf))) {
+            push({Kind::Subtitle, buf, ms, Entity(), GetTickCount64()});
+            g_taken++;
+        }
+    }
+    return g_add(data, ms, utf8);
+}
+
+// Text at a pointer a script passed: a C string there, or at the pointer it holds (+0 or +8: a script string object).
+std::string textAt(uint64_t p) {
+    auto read = [](uint64_t a, char* b) {
+        return g_memRead && a > 0x10000 && a < 0x7FFFFFFFFFFFull && g_memRead(reinterpret_cast<const void*>(a), b, 64);
+    };
+    auto printable = [](const char* s) {
+        size_t n = 0;
+        while (n < 64 && s[n] >= 0x20 && s[n] < 0x7F) n++;
+        return n >= 3 && (n == 64 || s[n] == 0) ? std::string(s, n) : std::string();
+    };
+    char b[64], c[64];
+    if (!read(p, b)) return {};
+    if (std::string s = printable(b); !s.empty()) return s;
+    for (int off : {0, 8}) {
+        uint64_t q;
+        memcpy(&q, b + off, 8);
+        if (read(q, c))
+            if (std::string s = printable(c); !s.empty()) return s;
+    }
+    return {};
+}
+
+std::string cell(uint64_t v) {
+    char b[64];
+    std::string s = textAt(v);
+    snprintf(b, sizeof(b), "%llx", static_cast<unsigned long long>(v));
+    return s.empty() ? std::string(b) : std::string(b) + " \"" + s + "\"";
+}
+
+void onCreate(uint64_t, const uint64_t* args, int argc, const uint64_t* ret) {
+    push({Kind::Log, "CREATE_NEW_SCRIPTED_CONVERSATION(" + (argc > 0 ? cell(args[0]) : std::string()) + ") -> " + (ret ? cell(ret[0]) : "-"),
+          0, Entity(), GetTickCount64()});
+}
+
+void onAddPed(uint64_t, const uint64_t* args, int argc, const uint64_t*) {
+    if (argc < 4) return;
+    Entity e;
+    e.a = args[1], e.b = args[2];
+    push({Kind::PedAdded, "slot " + cell(args[0]) + ", voice " + cell(args[3]), 0, e, GetTickCount64(), textAt(args[3])});
+}
+
+std::atomic<uint64_t> g_lastLine{~0ull};
+void onCurrentLine(uint64_t, const uint64_t* args, int argc, const uint64_t* ret) {
+    if (!ret || g_lastLine.exchange(ret[0]) == ret[0]) return;
+    push({Kind::Log, "current conversation line " + cell(ret[0]) + (argc > 0 ? " (of " + cell(args[0]) + ")" : ""), 0, Entity(),
+          GetTickCount64()});
+}
+
+void onMission(const char* name, const char* json, void*) { logf("game conversation: event %s %s", name, json ? json : ""); }
+
+// A line waiting for its speaker: the voice may start a moment after the words show.
+struct Pending {
+    std::string text, name;
+    ULONGLONG at;
+};
+std::deque<Pending> g_pending;
+std::deque<Line> g_lines;  // the last lines, oldest first
+std::set<uint64_t> g_toldVoice;  // peds whose held voice has been logged
+// The voice each ped was given in a conversation of the game's: joaat of its voice name, which is the id of that voice
+// among the game's conversations ("cal" -> f7550e55, as dialogue_links.json has it), so a story character's clip.
+std::map<std::pair<uint64_t, uint64_t>, uint32_t> g_given;
+
+// The words without the game's markup (~n~, ~sl:...~), and the speaker's name when the line starts with one ("Steve: ...").
+void clean(std::string s, std::string& text, std::string& name) {
+    std::string out;
+    for (size_t i = 0; i < s.size(); i++) {
+        if (s[i] == '~') {
+            size_t j = s.find('~', i + 1);
+            if (j != std::string::npos && j - i <= 40) {
+                if (!out.empty() && out.back() != ' ') out += ' ';
+                i = j;
+                continue;
+            }
+        }
+        out += s[i] == '\n' || s[i] == '\r' || s[i] == '\t' ? ' ' : s[i];
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    size_t b = out.find_first_not_of(' ');
+    out = b == std::string::npos ? std::string() : out.substr(b);
+    name.clear();
+    const size_t colon = out.find(": ");
+    if (colon != std::string::npos && colon > 0 && colon <= 24 && isupper(static_cast<unsigned char>(out[0]))) {
+        bool ok = true;
+        for (size_t i = 0; i < colon; i++) {
+            const unsigned char c = static_cast<unsigned char>(out[i]);
+            if (!isalpha(c) && c != ' ' && c != '.' && c != '\'' && c != '-') ok = false;
+        }
+        if (ok) name = out.substr(0, colon), out = out.substr(colon + 2);
+    }
+    text = out;
+}
+
+// Who is speaking now: a ped near you whose speech plays, one in a conversation of the game's first, the nearest first;
+// your character when the subtitle names it, or when nobody else speaks.
+Entity speakerNow(const Entity& me, const std::string& name) {
+    static const bool convKnown = nativeExists(N::IS_PED_IN_ANY_CONVERSATION);
+    const bool meSpeaking = npc::speaking(me);
+    if (meSpeaking && !name.empty() && name == mind::g_you.name) return me;
+    const Vector3 mp = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, me, false);
+    Entity best;
+    float bestScore = 1e9f;
+    for (const Entity& e : live::nearbyPeds(me)) {
+        if (!exists(e) || !npc::speaking(e)) continue;
+        const Vector3 p = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, e, false);
+        const float dx = p.x - mp.x, dy = p.y - mp.y, dz = p.z - mp.z, d = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > 40.f) continue;
+        const bool inConv = convKnown && vh::invoke<bool>(N::IS_PED_IN_ANY_CONVERSATION, e, false);
+        const float score = d - (inConv ? 100.f : 0.f);
+        if (score < bestScore) bestScore = score, best = e;
+    }
+    if (!best.valid() && meSpeaking) return me;
+    return best;
+}
+
+std::string heldVoice(const Entity& e) {
+    const pedvoice::Held h = pedvoice::read(e);
+    if (!h.asked) return "not read";
+    if (h.names.empty()) return h.record ? "a record with no name" : "no voice record";
+    return hex(h.names[0]);
+}
+
+// A ped a script added to one of its conversations: logged with the voice the game holds for it, and the voice name the
+// script gave it kept (g_given) for voices::identify, which is told to look at the ped again. Your character's voice is
+// set once (voices::assume) and kept.
+void pedAdded(const Raw& r, const Entity& me) {
+    const bool ok = exists(r.ped);
+    std::string given;
+    if (ok && !r.voice.empty() && !(r.ped == me)) {
+        const uint32_t v = text::joaat(r.voice.c_str());
+        const std::string story = voices::storyLabel(v);
+        given = "; voice name \"" + r.voice + "\" is " + hex(v) +
+                (story.empty() ? ", no clip of it" : ", a story voice with a clip (" + story + "): it speaks in it");
+        if (g_given.size() > 300) g_given.clear();
+        g_given[{r.ped.a, r.ped.b}] = v;
+        voices::forget(r.ped);  // looked at before the mission named its voice: look again
+    }
+    logf("game conversation: ADD_PED_TO_CONVERSATION %s, %s%s%s", ok ? npc::tag(r.ped).c_str() : "(no ped)", r.text.c_str(),
+         ok ? (", voice held " + heldVoice(r.ped)).c_str() : "", given.c_str());
+}
+
+}  // namespace
+
+void start(HMODULE module) {
+    HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+    if (!vh) return;
+    auto gameFn = reinterpret_cast<GameFnFn>(GetProcAddress(vh, "gameFn"));
+    auto hookInstall = reinterpret_cast<HookInstallFn>(GetProcAddress(vh, "hookInstall"));
+    auto nativeWatchFn = reinterpret_cast<NativeWatchFn>(GetProcAddress(vh, "nativeWatch"));
+    auto subscribe = reinterpret_cast<EventSubscribeFn>(GetProcAddress(vh, "eventSubscribe"));
+    g_memRead = reinterpret_cast<MemReadFn>(GetProcAddress(vh, "memRead"));
+    void* add = gameFn ? gameFn("uilog.subtitle.add") : nullptr;
+    int hook = 0;
+    if (add && hookInstall)
+        hook = hookInstall(module, add, reinterpret_cast<void*>(&addDetour), reinterpret_cast<void**>(&g_add), kAddBytes,
+                           static_cast<int>(sizeof(kAddBytes)));
+    int watched = 0;
+    if (nativeWatchFn)
+        for (auto [id, fn] : {std::pair<uint64_t, Watcher>{kCreateConversation, &onCreate}, {kAddPedToConversation, &onAddPed},
+                              {kCurrentLine, &onCurrentLine}})
+            watched += nativeWatchFn(id, fn) ? 1 : 0;
+    if (subscribe) subscribe(module, "mission_started", &onMission, nullptr), subscribe(module, "mission_ended", &onMission, nullptr);
+    logf("game lines: %s; %d of 3 conversation natives watched%s",
+         hook ? "the game's subtitles are read as they show"
+              : !gameFn ? "this ViceHook has no gameFn (0.20 or later has): the game's subtitles are not read"
+              : !add    ? "this game build's subtitle renderer was not found: its subtitles are not read"
+                        : "the subtitle renderer could not be hooked (ViceHook.log says why): its subtitles are not read",
+         watched, subscribe ? ", missions' start and end logged" : "");
+}
+
+void tick(const Entity& me, ULONGLONG now) {
+    std::deque<Raw> got;
+    {
+        std::lock_guard<std::mutex> lk(g_mu);
+        got.swap(g_raw);
+    }
+    for (Raw& r : got) {
+        switch (r.kind) {
+        case Kind::Log: logf("game conversation: %s", r.text.c_str()); break;
+        case Kind::PedAdded: pedAdded(r, me); break;
+        case Kind::Subtitle: {
+            Pending p;
+            clean(r.text, p.text, p.name);
+            p.at = r.at;
+            if (!p.text.empty()) g_pending.push_back(p);
+            break;
+        }
+        }
+    }
+    // Each subtitle to the ped speaking when it showed; one with nobody speaking yet waits a moment for its voice.
+    for (auto it = g_pending.begin(); it != g_pending.end();) {
+        Entity who = me.valid() ? speakerNow(me, it->name) : Entity();
+        if (!who.valid() && now - it->at < 1500) {
+            ++it;
+            continue;
+        }
+        Line l;
+        l.text = it->text, l.name = it->name, l.speaker = who, l.you = who.valid() && who == me, l.at = it->at;
+        std::string voice;
+        if (who.valid() && !l.you && g_toldVoice.insert(who.a ^ (who.b * 0x9E3779B97F4A7C15ull)).second)
+            voice = ", voice held " + heldVoice(who);
+        logf("game line: %s%s%s: \"%s\"", !who.valid() ? "nobody speaking near" : l.you ? "you" : npc::tag(who).c_str(),
+             l.name.empty() ? "" : (" (\"" + l.name + "\")").c_str(), voice.c_str(), l.text.c_str());
+        g_lines.push_back(std::move(l));
+        it = g_pending.erase(it);
+    }
+    while (!g_lines.empty() && (g_lines.size() > 300 || now - g_lines.front().at > 20 * 60 * 1000)) g_lines.pop_front();
+}
+
+std::vector<Line> linesWith(const Entity& e, ULONGLONG now, ULONGLONG withinMs) {
+    std::vector<Line> out;
+    if (!e.valid()) return out;
+    std::vector<ULONGLONG> own;
+    for (const Line& l : g_lines)
+        if (l.speaker == e && now - l.at <= withinMs) own.push_back(l.at);
+    if (own.empty()) return out;
+    for (const Line& l : g_lines) {
+        if (now - l.at > withinMs + 60000) continue;
+        for (ULONGLONG t : own)
+            if ((l.at > t ? l.at - t : t - l.at) <= 60000) {
+                out.push_back(l);
+                break;
+            }
+    }
+    return out;
+}
+
+size_t taken() { return g_taken; }
+
+uint32_t voiceGiven(const Entity& e) {
+    auto it = g_given.find({e.a, e.b});
+    return it == g_given.end() ? 0 : it->second;
+}
+
+}  // namespace gamelines

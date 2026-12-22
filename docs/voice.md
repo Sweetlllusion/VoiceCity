@@ -124,6 +124,92 @@ The clips of the game's own voices are **not** part of this repository and canno
 PC. Read [Whose voices these are](#whose-voices-these-are) before you make or share any. [`tools/build-data/`](../tools/build-data/README.md) holds the scripts the author used to make them. Without any clips
 you still get speech, in two ways:
 
+### Which voice an NPC has
+
+The game has no native that tells a ped's voice. The mod asks the ped which of about 290 speech contexts it has, and compares
+the answer with `ViceVersa.voices.txt`. About a third of the voices are **twins**: different people recorded for exactly the
+same contexts, which that test cannot tell apart. For those, the mod reads the ped's voice from the game's memory, by the
+same route the game's own context check takes. That way the NPC keeps the voice you heard before you spoke to it, and its
+free words are cloned from that voice.
+
+The reading is checked against the code of game build 1.0.2.1 (Xbox Series) before anything is called. With another
+build, or patched code there, it stays off and `ViceVersa.log` says why. Without it, a twin is given one of its candidate
+voices (`pin_voice=1`, the default), so its words are known but it sounds like another person from then on; with
+`pin_voice=0`, it answers with recorded lines only. The reading wins over the probes whenever it names a voice of
+`ViceVersa.voices.txt`, as it also catches near misses (a man matched to a woman's voice two contexts from his own). A
+voice outside the index (a mission character's) leaves the probes' answer, unless it has a clip of its own (next section).
+`read_voice=0` in `ViceVersa.voice.ini` turns the reading off. The log lines `voices: ... read from the game (N twins)` and
+`... read from the game over the probes` show it at work.
+
+### Mission and story voices
+
+The people of the game's own conversations (a mission's, a street encounter's, the story cast) have voices of their own,
+recorded for those conversations and not in the ambient index. `ViceVersa.refs\story\<voice id>.wav` and `.txt` give such a
+voice a clip, made from its recorded lines with the game's own subtitles as the words
+([`make_story_refs.py`](../tools/build-data/README.md)). When the mod finds one of those voices on a ped and has its
+clip, it takes that voice as certain: the NPC's free words are cloned from it (`voices: ... a voice of the game's
+conversations (...) with a clip` in the log). It has no recorded lines the mod knows, so it answers in free words only. The
+server's library never holds these clips: each line carries its clip.
+
+A story voice's id is the game's hash (joaat) of its voice name: `cal` is `f7550e55`. The mod finds it on a ped in three
+ways, the first that answers wins:
+1. **The game's memory**: the voice the ped holds (`read_voice`; build 1.0.2.1 only). It is never overruled by the other two,
+   which are tried only when the memory holds no voice name (another game build, `read_voice=0`, a ped not given a voice
+   yet); a ped whose memory holds an ambient voice of the index is that ambient voice.
+2. **A conversation of the game's**: when a mission adds the ped to one of its conversations, the voice name it gives
+   (`game conversation: ADD_PED_TO_CONVERSATION ... voice name "CAL" is f7550e55` in the log). Needs ViceHook 0.27.
+3. **The ped's model**: the models `ViceVersa.characters.txt` names for the character (`cs_cal`; the player models for Jason
+   and Lucia).
+
+Then `ViceVersa.characters.txt` says who the voice is: its name, how it talks and what it is to Jason and to Lucia
+([data-files.md](data-files.md), made by [`story_dossiers.py`](../tools/build-data/README.md#briefs-for-the-storys-characters)).
+
+### A clip per mood
+
+A clone copies the manner of its reference: a voice cloned from its insults says a kind line harshly, and the other way
+round. `ViceVersa.refs\moods\<voice id>.<manner>.wav` and `.txt` hold the voice's own takes of one manner each:
+`friendly`, `flirty`, `amused`, `excited`, `neutral`, `bored`, `sad`, `wary`, `annoyed`, `angry` and `scared`
+([`make_refs.py --moods`](../tools/build-data/README.md#a-clip-per-mood-optional)). With `mood_voices=1` (the default), an
+answer is cloned from the clip of its mood (warm uses friendly). A voice with no clip of that manner takes the nearest one it
+has, never one of the other side:
+- flirty: friendly, then amused;
+- excited: amused, then friendly;
+- friendly: amused;
+- amused: friendly, then excited;
+- sad: bored;
+- annoyed: bored, then wary;
+- angry: annoyed;
+- scared: wary.
+
+Every mood ends with neutral, and a voice with none of these clips keeps its usual one. The clip goes with each line (the
+library holds one clip per voice). The log says once per voice and mood which clip was used
+(`voice: <voice> in mood flirty: its own takes said friendly (the nearest it has)`). `mood_voices=0` always uses the usual
+clip. Words spoken while the model is still writing (`stream_say=1`) come before the mood is known, and use the usual clip.
+
+## Subtitles
+
+`subtitles=1` (the default) shows the words of every line the mod plays or speaks. With ViceHook 0.14 or later they go
+through the game's own subtitle renderer (`game_subtitles=1`, the default): they look like the game's, where the game puts
+its own. With an older ViceHook, or `game_subtitles=0`, the mod draws them itself. `ViceVersa.log` says which at start
+(`subtitles: ...`).
+
+**The game's own ambient lines** (a passer-by's greeting, a remark, a retort: the game shows no subtitle for them) get one
+too, from `ViceVersa.ambient.txt`: the words of every take of every voice, made from your game's files
+([`make_lines.py --ambient`](../tools/build-data/README.md#subtitles-for-the-game-s-own-ambient-lines-optional)). For
+about 60% of the takes they are the game's own: it keeps a subtitle for them in its text tables and never shows it. The
+rest (ambient chatter, phone calls, which the game has no text for) are made by speech-to-text. The game chooses the take
+of an ambient line itself. The mod tries to read which one from the game's request for the line (it logs `ambient: the
+game's request of a line found at ...` or `not found` for the first lines: not yet seen in a running game); when it can,
+it shows that take's words. When it can't, a line is shown only when its words are certain: the context has one take, or
+all its takes say the same thing (about five lines in six), and the ped's voice must be certain too. Lines within
+`ambient_range` metres (20) are shown, the mod's own lines always first. `ambient_subtitles=0` turns them off. The same
+words tell the model what an NPC said just before you spoke to it, in quotes, instead of the kind of line it was.
+
+**A conversation of the game's own** (a mission's, a story character's) is subtitled by the game. With ViceHook 0.27 or
+later the mod reads those subtitles as the game shows them, gives each to the ped speaking at that moment, and tells the
+model what was said in that exchange when you talk to one of its people afterwards (`game line:` in the log). This is new
+and not yet checked in the game: the log's `game lines:` line at start says whether the reading is in place.
+
 ### Default voices (no game data)
 
 Give the TTS server two voices to clone, one male and one female, and every NPC of that sex will use them:
@@ -199,8 +285,9 @@ returns MP3 needs a small adapter in front of it (a few lines in any web framewo
 can use it for the voice out, next to the audio.cpp omni model, and the launcher's **voice engine** row picks which one speaks:
 `omni` (the default) or `LuxTTS`. Speech-to-text stays on audio.cpp either way.
 
-It runs through `scripts/luxtts-server.py`, a small local server that answers the same speech request as audio.cpp, so the mod
-needs no change. It listens on 127.0.0.1 port 8092 (`luxtts.port`).
+It runs through `scripts/luxtts-server.py`, a small local server that answers the same speech request as audio.cpp. It listens
+on 127.0.0.1 port 8092 (`luxtts.port`). A plugin built before LuxTTS was added reads the server's empty voice list as "none of
+the NPCs' voices can be spoken" and every NPC falls back to recorded lines: rebuild it, or keep `tts_library=off` in the ini.
 
 **What we measured** (one RTX 4090, the game's reference voices, English lines; the scripts are not in the repository): LuxTTS
 and the omni model run at about the same speed once the GPU is free (real-time factor 0.10 for both). The omni model was more
@@ -252,16 +339,18 @@ again and the mod goes back to audio.cpp; a LuxTTS server that the launcher star
 omni engine is chosen.
 
 Without the launcher, `scripts\vice-versa.ps1 -TtsEngine lux` (or `omni`) writes the same choice to `ViceVersa.voice.ini`
-(`tts_model` and `tts_base_url`), and `scripts\start-luxtts-server.ps1` starts the server. The ini then reads:
+(`tts_model`, `tts_base_url` and, for LuxTTS, `tts_library=off`), and `scripts\start-luxtts-server.ps1` starts the server.
+The ini then reads:
 
 ```
 tts_model=lux
 tts_base_url=http://127.0.0.1:8092
+tts_library=off
 ```
 
 Nothing else changes: the reference recordings, the cloning, the warm-up and the fallback to the default voices work as with
-omni. Named voices (`tts_library=auto`) are off for LuxTTS: its server reports no named voices, so the mod sends each game
-voice's recording with the request.
+omni. LuxTTS keeps no voices by name, so the mod sends each game voice's recording (`ViceVersa.refs`) with the request. A server
+that answers the voice list with no voices at all is treated the same way, so `tts_library=auto` works too.
 
 Not checked yet: how it sounds in the game (we measured the words, not the voice), and LuxTTS in a long session with a busy
 card. Decide by ear.
@@ -270,8 +359,10 @@ card. Decide by ear.
 
 A spoken turn is: record, STT (~0.2 s), the model writes, TTS (0.1-0.7 s per piece). The mod hides most of it:
 
-- `stream_say=1` (default): the model's answer is read as it is written and each clause is sent to the TTS as soon as it is
-  complete; pieces play back to back. First audio is usually heard 2-4 s after you stop speaking.
+- `stream_say=0` (default): the whole answer is sent to the TTS once the model has written it, and is read as one sentence.
+- `stream_say=1`: the model's answer is read as it is written and each clause is sent to the TTS as soon as it is complete;
+  pieces play back to back. First audio is heard sooner (usually 2-4 s after you stop speaking), but each piece is read on
+  its own, with the falling tone and pause of a finished sentence, so a line can sound cut in the middle.
 - `tts_model=pocket` (a smaller model) trades some likeness for lower latency; running the TTS on the GPU while the language
   model writes slows both, so a second GPU, a smaller TTS or a hosted TTS also helps.
 - `tts_hedge_ms=3000` asks again on a second connection when a line is not back in time (guards against a stalled loopback

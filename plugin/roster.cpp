@@ -35,6 +35,8 @@ void addTag(Record& r, const char* t) {
     if (!hasTag(r, t)) r.tags.push_back(t);
 }
 void dropTag(Record& r, const char* t) { r.tags.erase(std::remove(r.tags.begin(), r.tags.end(), t), r.tags.end()); }
+// A mood on the kind side (dlg::kindMood: the roster is built without the dialogue's code).
+bool kind(const std::string& m) { return m == "friendly" || m == "warm" || m == "flirty" || m == "amused" || m == "excited"; }
 
 std::string hex(uint64_t v, int digits) {
     char b[24];
@@ -65,7 +67,7 @@ std::string recordLine(const Record& r) {
     std::string s = "{\"k\":\"npc\",\"id\":" + std::to_string(r.id) + ",\"created\":" + std::to_string(r.created) +
                     ",\"seen\":" + std::to_string(r.lastSeen) + ",\"respawned\":" + std::to_string(r.lastRespawn) +
                     ",\"respawns\":" + std::to_string(r.respawns) + ",\"model\":\"" + hex(r.model, 16) + "\",\"speaker\":\"" +
-                    hex(r.voiceHash, 8) + "\",\"voice\":\"" + hex(r.voice, 8) + "\",\"male\":" + (r.male ? "true" : "false") +
+                    hex(r.speaker, 8) + "\",\"voice\":\"" + hex(r.voice, 8) + "\",\"male\":" + (r.male ? "true" : "false") +
                     ",\"persona\":" + json::quote(r.persona) + ",\"mood\":" + json::quote(r.mood) +
                     ",\"scenes\":" + std::to_string(r.scenes) + ",\"turns\":" + std::to_string(r.turns) +
                     ",\"talk\":" + std::to_string(r.talkSeconds) + ",\"tags\":[";
@@ -139,7 +141,7 @@ void load(const std::wstring& path) {
             r.created = static_cast<long long>(v["created"].num()), r.lastSeen = static_cast<long long>(v["seen"].num());
             r.lastRespawn = static_cast<long long>(v["respawned"].num()), r.respawns = static_cast<int>(v["respawns"].num());
             r.model = strtoull(v["model"].str().c_str(), nullptr, 16);
-            r.voiceHash = static_cast<uint32_t>(strtoul(v["speaker"].str().c_str(), nullptr, 16));
+            r.speaker = static_cast<uint32_t>(strtoul(v["speaker"].str().c_str(), nullptr, 16));  // rekey() makes it again
             r.voice = static_cast<uint32_t>(strtoul(v["voice"].str().c_str(), nullptr, 16));
             r.male = v["male"].type == json::Value::Bool && v["male"].b;
             r.persona = v["persona"].str(), r.mood = v["mood"].str().empty() ? "neutral" : v["mood"].str();
@@ -190,7 +192,7 @@ Record* find(uint32_t id) {
     return nullptr;
 }
 
-Record& open(uint64_t model, uint32_t voiceHash, uint32_t voice, bool male, const std::string& persona, long long now) {
+Record& open(uint64_t model, uint32_t speaker, uint32_t voice, bool male, const std::string& persona, long long now) {
     if (g_records.size() >= g_settings.maxRecords) {  // the one seen longest ago goes
         size_t oldest = g_records.size();
         for (size_t i = 0; i < g_records.size(); i++)
@@ -200,17 +202,30 @@ Record& open(uint64_t model, uint32_t voiceHash, uint32_t voice, bool male, cons
     Record r;
     r.id = g_nextId++;
     r.created = r.lastSeen = now;
-    r.model = model, r.voiceHash = voiceHash, r.voice = voice, r.male = male, r.persona = persona;
+    r.model = model, r.speaker = speaker, r.voice = voice, r.male = male, r.persona = persona;
     g_records.push_back(r);
     return g_records.back();
 }
 
-uint32_t match(uint64_t model, uint32_t voiceHash, float x, float y, float z) {
-    if (!model || !voiceHash) return 0;
+void rekey(uint32_t (*speakerOf)(uint32_t voice)) {
+    for (Record& r : g_records) r.speaker = r.voice ? speakerOf(r.voice) : 0;
+}
+
+bool anyNear(uint64_t model, float x, float y, float z) {
+    if (!model) return false;
+    for (const Record& r : g_records) {
+        if (r.outInWorld || !r.anchor.set || r.model != model) continue;
+        if (flat(r.anchor.x, r.anchor.y, x, y) <= g_settings.matchRadius && std::fabs(static_cast<double>(r.anchor.z) - z) < 6.0) return true;
+    }
+    return false;
+}
+
+uint32_t match(uint64_t model, uint32_t speaker, float x, float y, float z) {
+    if (!model || !speaker) return 0;
     uint32_t best = 0;
     double bestD = 1e9;
     for (const Record& r : g_records) {
-        if (r.outInWorld || !r.anchor.set || r.model != model || r.voiceHash != voiceHash) continue;
+        if (r.outInWorld || !r.anchor.set || r.model != model || r.speaker != speaker) continue;
         const double d = flat(r.anchor.x, r.anchor.y, x, y);
         if (d <= g_settings.matchRadius && std::fabs(static_cast<double>(r.anchor.z) - z) < 6.0 && d < bestD) best = r.id, bestD = d;
     }
@@ -225,7 +240,7 @@ void closeScene(Record& r, const SceneSummary& s) {
     if (!s.mood.empty()) r.mood = s.mood;
     if (s.where.set) r.anchor = s.where;
     for (const char* t : {"friendly", "hostile", "wary"}) dropTag(r, t);
-    if (r.mood == "friendly" || r.mood == "warm" || r.mood == "amused") addTag(r, "friendly");
+    if (kind(r.mood)) addTag(r, "friendly");
     else if (r.mood == "annoyed" || r.mood == "angry") addTag(r, "hostile");
     else if (r.mood == "wary" || r.mood == "scared") addTag(r, "wary");
     if (s.act == "flee") addTag(r, "fled");
@@ -299,7 +314,7 @@ double respawnWeight(const Record& r, long long now) {
     const long long gap = static_cast<long long>(c.minAbsenceMinutes) * 60;
     if (now - r.lastSeen < gap || (r.lastRespawn && now - r.lastRespawn < gap)) return 0;
     double w = 1.0 + std::min(r.turns, 40) / 20.0;
-    if (r.mood == "friendly" || r.mood == "warm" || r.mood == "amused") w *= 1.5;
+    if (kind(r.mood)) w *= 1.5;
     else if (r.mood == "wary" || r.mood == "annoyed") w *= 0.5;
     else if (r.mood == "angry" || r.mood == "scared") w *= 0.2;
     if (hasTag(r, "friendly")) w *= 1.3;

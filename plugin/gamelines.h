@@ -1,0 +1,46 @@
+// What the game's own conversations say: the words of the subtitles the game shows (a mission's lines, a story
+// character's), taken as its subtitle renderer is handed them, each given to the ped that was speaking then. The model is
+// told what an NPC said in such an exchange, and with whom, instead of only that it had one.
+//
+// Needs ViceHook 0.27 or later (gameFn "uilog.subtitle.add" and hookInstall, looked up so an older ViceHook still loads
+// the plugin): the hook is made only when the function's first bytes are those of the build studied. Lines the mod hands
+// the same renderer itself (subtitle.h) are not taken.
+//
+// The conversations the game's scripts set up are watched too (nativeWatch): CREATE_NEW_SCRIPTED_CONVERSATION and the
+// current line are logged for the research; ADD_PED_TO_CONVERSATION gives a ped a voice name, whose hash is the id of a
+// story voice (voiceGiven), so voices::identify knows a mission's character even when the game's memory is not read.
+// With the missions' start and end (events), they are the "game conversation:" lines of ViceVersa.log, with the voice
+// the game holds for each speaker.
+#pragma once
+
+#include <windows.h>
+
+#include <string>
+#include <vector>
+
+#include "game.h"
+
+namespace gamelines {
+
+struct Line {
+    std::string text;      // the words, the markup taken out
+    std::string name;      // the speaker's name when the subtitle gives one ("Steve: ..."), else ""
+    Entity speaker;        // the ped that was speaking when it showed; none when nobody near was
+    bool you = false;      // the speaker was your character
+    ULONGLONG at = 0;
+};
+
+// The hook and the watchers, from the script fiber at start. `module`: this plugin, for hookInstall.
+void start(HMODULE module);
+// The lines taken since the last frame, given to their speakers. Every frame, from the script fiber.
+void tick(const Entity& me, ULONGLONG now);
+// The game's lines of the exchanges `e` took part in during the last `withinMs`, oldest first: its own and the others'
+// said around them (within a minute of one of its own).
+std::vector<Line> linesWith(const Entity& e, ULONGLONG now, ULONGLONG withinMs = 10 * 60 * 1000);
+// Lines the hook has taken since start (0 while it is not in place).
+size_t taken();
+// The voice a mission gave this ped in one of the game's conversations (ADD_PED_TO_CONVERSATION's voice name, hashed:
+// the id of that voice among the game's conversations), or 0. For voices::identify when the game's memory is not read.
+uint32_t voiceGiven(const Entity& e);
+
+}  // namespace gamelines

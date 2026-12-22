@@ -263,13 +263,14 @@ function Write-VoiceIni {
         if ($l -match '^\s*enabled\s*=') { $out += 'enabled=1' }
         elseif ($l -match '^\s*mic\s*=') { $out += "mic=$micVal"; $sawMic = $true }
         elseif ($l -match '^\s*tts\s*=') { $out += "tts=$ttsVal"; $sawTts = $true }
-        elseif ($TtsEngine -and $l -match '^\s*(tts_base_url|tts_model)\s*=') { continue }  # the engine lines below replace them
+        elseif ($TtsEngine -and $l -match '^\s*(tts_base_url|tts_model|tts_library)\s*=') { continue }  # the engine lines below replace them
         else { $out += $l }
     }
     if (-not $sawMic) { $out += "mic=$micVal" }
     if (-not $sawTts) { $out += "tts=$ttsVal" }
-    # Omni: the shared base_url and tts_model=omni (audio.cpp). Lux: its own address on the LuxTTS port, and tts_model=lux.
-    if ($TtsEngine -eq 'lux') { $out += 'tts_model=lux', "tts_base_url=http://127.0.0.1:$LuxPort" }
+    # Omni: the shared base_url and tts_model=omni (audio.cpp). Lux: its own address on the LuxTTS port, tts_model=lux, and no
+    # voice library (LuxTTS keeps no voices by name: each line is sent with its voice's recording from ViceVersa.refs).
+    if ($TtsEngine -eq 'lux') { $out += 'tts_model=lux', "tts_base_url=http://127.0.0.1:$LuxPort", 'tts_library=off' }
     elseif ($TtsEngine -eq 'omni') { $out += 'tts_model=omni' }
     [IO.File]::WriteAllText($voiceIni, (($out -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($false)))
     Write-Ok "voice: speech in $Stt, voice out $Tts$(if ($TtsEngine) { " ($TtsEngine)" })"

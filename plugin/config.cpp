@@ -35,14 +35,18 @@ const char kLlmIni[] =
     "# A request's longest wait, and how long an NPC waits for the model once you stop speaking (ms).\n"
     "# A hosted model is slower to start talking than a local one: raise wait_ms if turns fall back.\n"
     "# wait_spoken_ms: the same after you spoke into the microphone (free words take longer).\n"
-    "# stream_say: 1 reads the answer as it is written and has the voice server speak its first words while the\n"
-    "# rest is still coming (0: only once the whole answer is in).\n"
+    "# stream_say: 0 (the default) sends the whole answer to the voice server once it is written, so it is read as one\n"
+    "# sentence; 1 has it speak the first words while the rest is still coming (sooner, but cut into pieces that are read\n"
+    "# each on its own, with the tone and pauses of a sentence that has ended).\n"
     "# special_models: models (hex, with commas) whose NPC keeps the game's own LT menu, as every scripted NPC (a\n"
     "# mission's, a shop's, a story character) does: the replies of ours never replace it, you talk to it with the talk\n"
     "# button all the same. The log says each NPC's model and whether the game scripts it.\n"
     "# generic_voices: 1 lets an NPC speak free words even when the mod has no voice data of your game (no ViceVersa.voices.txt): in the\n"
     "# server's default_male / default_female voice, or as subtitles when there is no voice server. It never applies once that data exists.\n"
-    "timeout_ms=20000\nwait_ms=2500\nwait_spoken_ms=9000\nstream_say=1\nspecial_models=\ngeneric_voices=1\n"
+    "# answer_format: how the model writes its answer. auto: one JSON object where the API can be held to JSON (deepseek, openai,\n"
+    "# groq, mistral), else eight fields separated by bars; json or bars to choose. A local llama-server always uses bars (its\n"
+    "# grammar holds the model to them).\n"
+    "timeout_ms=20000\nwait_ms=2500\nwait_spoken_ms=9000\nstream_say=0\nanswer_format=auto\nspecial_models=\ngeneric_voices=1\n"
     "# What the NPC does as a body while you talk: acts (it stops and faces you, and does what the model decides:\n"
     "# walks off, flees, fights, follows, puts its hands up), lipsync (its mouth moves while the voice server's words\n"
     "# play), hush (its own chatter is silent during the scene), positional (its voice is panned and softened by where\n"
@@ -128,6 +132,7 @@ void readKeyValues(FILE* f, LlmConfig& cfg) {
         else if (k == "fallback_lines") cfg.fallbackLines = atoi(v.c_str()) != 0;
         else if (k == "prompts_file") cfg.customPrompts = atoi(v.c_str()) != 0;
         else if (k == "stream_say") cfg.streamSay = atoi(v.c_str()) != 0;
+        else if (k == "answer_format") cfg.answerFormat = v;
         else if (k == "generic_voices") cfg.genericVoices = atoi(v.c_str()) != 0;
         else if (k == "special_models") {
             cfg.specialModels.clear();
@@ -163,6 +168,14 @@ void loadLlmConfig() {
                                     g_llmCfg.problem);
     g_llmCfg.provider.noThinking = g_llmCfg.noThinking;  // resolve() builds a fresh Provider from the preset
     g_llmOn = g_llmCfg.enabled && g_llmCfg.problem.empty();
+    {  // the answer's shape: a llama-server's grammar holds it to the bars, whatever the ini says
+        const std::string& af = g_llmCfg.answerFormat;
+        const bool json = !g_llmCfg.provider.grammar && (af == "json" || (af != "bars" && ai::apiJsonMode(g_llmCfg.provider)));
+        dlg::g_answerFormat = json ? dlg::Format::Json : dlg::Format::Bars;
+        logf("language model: answers as %s (answer_format=%s%s)", json ? "one JSON object" : "eight fields with bars", af.c_str(),
+             json && ai::apiJsonMode(g_llmCfg.provider) ? ", held to it by the API's JSON mode"
+             : af == "json" && g_llmCfg.provider.grammar ? ": the local server's grammar holds the bars" : "");
+    }
     if (roster::g_settings.respawn && !roster::g_settings.longTerm) roster::g_settings.respawn = false;  // a respawn needs the record
     if (roster::g_settings.longTerm) logf("long-term memory is ON (respawn %s)", roster::g_settings.respawn ? "ON" : "off");
     // The v12 features lean on the roster: without its records there is nobody to speak first, reflect on or walk up to you.

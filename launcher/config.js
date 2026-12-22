@@ -69,6 +69,8 @@ module.exports = {
   llmIni: path.join(mods, 'ViceVersa.llm.ini'),
   voiceIni: path.join(mods, 'ViceVersa.voice.ini'),
   conversations: path.join(mods, 'ViceVersa.conversations.jsonl'),  // convlog.cpp
+  passes: [path.join(mods, 'ViceVersa.passes.jsonl'), path.join(mods, 'ViceVersa.passes.old.jsonl')],  // convlog.cpp: each request to the model, whole
+  systemPrompt: path.join(mods, 'ViceVersa.prompt.txt'),           // convlog.cpp: the system prompt as last sent
   roster: path.join(mods, 'ViceVersa.roster.jsonl'),                // roster.cpp (long_term_memory)
   chronicle: path.join(mods, 'ViceVersa.memory.txt'),               // chronicle.cpp
   promptsFile: path.join(mods, 'ViceVersa.prompts.txt'),            // prompts.cpp

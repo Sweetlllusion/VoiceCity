@@ -49,6 +49,11 @@ std::string perform(npc::Watch& w, const std::string& act, const std::string& mo
 // stopped (call before asking for the line); false only corrects the length once the line's own is known.
 void loud(const Entity& e, ULONGLONG ms, ULONGLONG now, bool first = true);
 
+// The free words of turn `turn` are about to play: the silent line of its own under them (its face and arms move as that line goes)
+// is `face`, the line the model chose for how the words sound, else a line whose tone fits `mood` (dlg::toneFit). A line that does
+// not fit the mood is never played under the words: a still mouth is better than an insult's gestures under a kind word.
+void setFace(const Entity& e, const std::string& face, const std::string& mood, int turn);
+
 // A scene is on with this NPC (its own chatter is not what it "said before you spoke": the silent lines of its mouth would pollute that).
 bool inScene(const Entity& e);
 // Every frame: facing, hush, lip sync, placement.

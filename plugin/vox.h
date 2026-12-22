@@ -25,6 +25,7 @@ struct Settings {
     int hedgeMs = 3000;            // a line not back after this long is asked again on a second connection (0: never), when no other line is in flight
     int staleMs = 15000;           // a line asked for this long ago, with a later one waiting, is dropped (0: never)
     bool warmUp = true;            // a first short line is made at start, so the first real one is not slow (audiocpp)
+    bool moodVoices = true;        // mood_voices: a line said in a mood is cloned from the voice's takes of that manner (ViceVersa.refs\moods)
 };
 
 inline Settings g_settings;
@@ -60,8 +61,11 @@ std::string takeProblem();
 
 // `text` is said in the voice cloned from `voice`'s reference (a voice hash of the index; 0: the model's own
 // voice, `male` picks the default one): the subtitle appears when the audio starts. Returns false at once when
-// speech is not set up.
-bool speak(const std::string& who, const std::string& text, uint32_t voice, bool male, uint32_t whoColor = 0);
+// speech is not set up. `mood` (the model's: angry, friendly...): a clone copies the manner of its reference, so with
+// mood_voices=1 the line is cloned from the voice's own takes of that manner, or of the nearest it has (dlg::moodClips;
+// ViceVersa.refs\moods\<voice>.<manner>.wav, tools/build-data/make_refs.py --moods), sent along with the line.
+bool speak(const std::string& who, const std::string& text, uint32_t voice, bool male, uint32_t whoColor = 0,
+           const std::string& mood = std::string());
 // A line is being made or played.
 bool speaking();
 // Who the words that follow are the voice of (the NPC whose mouth should move and whose voice is placed): set before speak().

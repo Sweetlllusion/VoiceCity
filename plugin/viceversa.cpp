@@ -25,7 +25,9 @@
 //   model.*     the requests to the model, and the answers
 //   turn.*      a dialogue turn: what you said or picked, then the NPC's answer
 //   vox.*       the microphone and the voice server
-//   subtitle.*  the subtitles
+//   subtitle.*  the subtitles (the game's own renderer when ViceHook has it)
+//   ambient.*   the words of what passers-by say by themselves, as subtitles and for the model
+//   gamelines.* the words of the game's own conversations (its subtitles), given to their speakers, for the model
 //   trace.*     ViceConsole.run, for a trace
 // Names of speech contexts come from ViceVersa.names.txt beside the plugin, when there is one. Log: ViceVersa.log.
 #include <windows.h>
@@ -36,6 +38,7 @@
 #include <string>
 
 #include "actor.h"
+#include "ambient.h"
 #include "approach.h"
 #include "audio.h"
 #include "characters.h"
@@ -45,6 +48,8 @@
 #include "choices.h"
 #include "config.h"
 #include "game.h"
+#include "gamelines.h"
+#include "instance.h"
 #include "live.h"
 #include "llm.h"
 #include "log.h"
@@ -72,6 +77,9 @@ namespace {
 
 bool g_wantTrace;                   // set by the key handler, done in the script fiber
 std::atomic<bool> g_keyTalk{false};  // the U key is held
+HMODULE g_module;                    // this copy of the plugin (instance.h: one copy runs per game)
+int g_rank;                          // instance::kViceHookCopy or kInPlace
+std::atomic<bool> g_aside{false};    // another copy runs: this one does nothing, keys included
 constexpr DWORD kTalkKey = 'U';
 constexpr BYTE kTriggerHeld = 100;   // a trigger counts as held past this (of 255)
 constexpr WORD kPadY = 0x8000;       // XINPUT_GAMEPAD_Y
@@ -201,7 +209,14 @@ void tick() {
 
     static Speech mySpeech;  // what your character is saying (the log of contexts is not kept any more)
     speechOf(me, mySpeech, "You");
-    for (auto& w : g_watched) speechOf(w.e, w.speech, "", actor::inScene(w.e) ? nullptr : &w.heard);  // its mouth's silent lines are not what it said
+    // What a watched ped says on its own, before a scene: its mouth's silent lines in a scene are not what it said. A mission's
+    // lines are a conversation of the game's (their words are not known to the mod): that it had one is kept, for the model.
+    static const bool convKnown = nativeExists(N::IS_PED_IN_ANY_CONVERSATION);
+    for (auto& w : g_watched) {
+        const bool own = !actor::inScene(w.e);
+        speechOf(w.e, w.speech, "", own ? &w.heard : nullptr);
+        if (own && convKnown && exists(w.e) && vh::invoke<bool>(N::IS_PED_IN_ANY_CONVERSATION, w.e, false)) w.gameTalkAt = now;
+    }
 
     respawn::tick(now);  // OFF unless long_term_memory=1 and respawn_npcs=1
     approach::tick(now);  // OFF unless speak_first=1 or arrival=1: an NPC that knows you speaks first, a respawned one walks up
@@ -228,6 +243,8 @@ void tick() {
     }
     if (std::string problem = vox::takeProblem(); !problem.empty()) logf("voice: %s", problem.c_str());
     remote::poll(now);
+    gamelines::tick(me, now);  // the game's own subtitles taken since the last frame, given to their speakers
+    ambient::tick(me, now);  // the words of what passers-by say by themselves
     subtitle::draw(now);
 }
 
@@ -263,7 +280,18 @@ void setupActor() {
          a.hush ? "on" : "off", a.positional ? "on" : "off", a.liveContext ? "on" : "off");
 }
 
+// Another copy of the plugin holds the game (instance.h): this one says so once and its script ends.
+void standAside(const char* when) {
+    g_aside = true;
+    logf("another copy of Vice Versa runs in this game (%s; this one is %s)%s: this one stands aside. %s", instance::holder().c_str(),
+         g_rank == instance::kViceHookCopy ? "a copy ViceHook made" : "loaded in place", when,
+         g_rank == instance::kInPlace ? "The game's mod loader loads the .asi itself as well as ViceHook: with larp-more-better, set "
+                                        "LARP_PLUGIN_HOST=ViceHook.dll so it leaves .asi plugins to ViceHook (docs/troubleshooting.md)."
+                                      : "");
+}
+
 void scriptMain() {
+    if (!instance::live(g_module)) return standAside("");
 #ifdef VICEVERSA_VERSION
     logf("Vice Versa started (version %s, ViceHook %06x, game build %u)", VICEVERSA_VERSION, getHookVersion(), getGameVersion());
 #else
@@ -291,12 +319,19 @@ void scriptMain() {
     chronicle::load(g_dir + L"\\ViceVersa.memory.txt");
     if (roster::g_settings.longTerm) roster::load(g_dir + L"\\ViceVersa.roster.jsonl");  // OFF unless long_term_memory=1: no file is read or made
     voices::load();
+    ambient::load();  // after voices::load, which reads its settings
+    gamelines::start(g_module);  // the game's own subtitles, and its conversations in the log (ViceHook 0.27 or later)
+    if (roster::g_settings.longTerm) roster::rekey(voices::speaker);  // records are found by speaker, made from their voice
     characters::load();
     vox::load();
     llm::configure({g_llmCfg.provider.baseUrl, ai::headers(g_llmCfg.provider, g_llmCfg.apiKey)},
                    g_llmCfg.timeoutMs);
     if (trace::runFileIsOurs()) trace::writeRunFile({"# Vice Versa: no trace running", "untrace"});  // a launch reruns the file
     for (;;) {
+        if (!instance::live(g_module)) {  // a better copy was loaded after this one started (ViceHook loaded its plugins late)
+            audio::shutdown();
+            return standAside(", loaded after this one had started");
+        }
         tick();
         WAIT(0);
     }
@@ -306,7 +341,8 @@ void scriptMain() {
 // fiber). U is push to talk, held; it counts only while an NPC is locked on (tick). O starts a trace. Both are keys the loader
 // maps to nothing.
 void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
-    if (key == VK_INSERT && !isUp) audio::shutdown();  // ViceHook is about to reload: our audio threads must be gone
+    if (g_aside) return;
+    if (key == VK_INSERT && !isUp) audio::shutdown(), ambient::shutdown();  // ViceHook is about to reload: our threads must stop
     if (key == kTalkKey) {
         g_keyTalk = !isUp;
         return;
@@ -325,7 +361,10 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         g_dir.resize(g_dir.find_last_of(L"\\/"));
         const migrate::Result moved = migrate::legacyFiles(g_dir);  // before anything is read: the files of the old name (SpeechWatch.*) become ours
         g_log = _wfsopen((g_dir + L"\\ViceVersa.log").c_str(), L"a", _SH_DENYNO);
-        logf("---- Vice Versa loaded");
+        g_module = module;
+        g_rank = instance::isViceHookCopy(module) ? instance::kViceHookCopy : instance::kInPlace;
+        instance::claim(module, g_rank);
+        logf("---- Vice Versa loaded (%s)", g_rank == instance::kViceHookCopy ? "a copy ViceHook made" : "in place");
         for (const std::string& m : moved.moved) logf("migrated from the old name: %s", m.c_str());
         for (const std::string& m : moved.kept) logf("old file left alone: %s", m.c_str());
         if (moved.oldPlugin)
@@ -337,7 +376,9 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     } else if (reason == DLL_PROCESS_DETACH) {
         keyboardHandlerUnregister(onKey);
         scriptUnregister(module);
+        instance::release(module);  // a reload's next copy claims the game again
         audio::shutdown();
+        ambient::shutdown();
         llm::shutdown();
         if (g_log) fclose(g_log), g_log = nullptr;
     }

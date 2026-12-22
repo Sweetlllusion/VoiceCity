@@ -1,8 +1,10 @@
+// See characters.h.
 #include "characters.h"
 
 #include <fstream>
 #include <sstream>
 
+#include "charline.h"
 #include "game.h"
 #include "live.h"
 #include "log.h"
@@ -65,20 +67,40 @@ const Cast kCast[] = {
      "Lori Heder, Brian Heder's wife. She knows the Keys and who her husband's friends are, and says little of his business. Manner: practical, warm with people she trusts and politely closed to everyone else.",
      "She does not know {you} unless the scene shows it."},
 };
-std::vector<Character> g_cast;
+// kCast as Characters, made on first use.
+const std::vector<Character>& cast() {
+    static std::vector<Character> all;
+    if (all.empty())
+        for (const Cast& c : kCast) {
+            Character ch;
+            ch.model = c.model, ch.name = c.name, ch.persona = c.persona, ch.relation = c.relation;
+            all.push_back(ch);
+        }
+    return all;
+}
+
+// The file's character with this model (its "<models>" field), or null.
+const Character* byFileModel(const std::string& name) {
+    if (name.empty()) return nullptr;
+    const std::string low = lower(name);
+    for (const Character& c : g_all)
+        for (const std::string& m : c.models)
+            if (m == low) return &c;
+    return nullptr;
+}
 
 }  // namespace
+
+uint32_t voiceOfModel(uint64_t key) {
+    const Character* c = byFileModel(live::modelName(key));
+    return c ? c->voice : 0;
+}
 
 const Character* ofModel(uint64_t key) {
     const std::string& name = live::modelName(key);
     if (name.empty()) return nullptr;
-    if (g_cast.empty())
-        for (const Cast& c : kCast) {
-            Character ch;
-            ch.model = c.model, ch.name = c.name, ch.persona = c.persona, ch.relation = c.relation;
-            g_cast.push_back(ch);
-        }
-    for (const Character& c : g_cast)
+    if (const Character* c = byFileModel(name)) return c;
+    for (const Character& c : cast())
         if (c.model == name) return &c;
     return nullptr;
 }
@@ -86,34 +108,36 @@ const Character* ofModel(uint64_t key) {
 void load() {
     g_all.clear();
     // The protagonists: what is known of them, and nothing more than what the game shows (they are a couple on the run).
+    // Each field by name: a brace list here once filled them by position, the name into `model` and the persona into `name`.
+    auto protagonist = [](uint32_t v, const char* name, const char* persona, const char* relation) {
+        Character c;
+        c.voice = v, c.name = name, c.persona = persona, c.relation = relation;
+        g_all.push_back(c);
+    };
     if (uint32_t v = voices::playerVoice(true))
-        g_all.push_back({v, "Jason",
-                         "Jason, a man in his thirties: calm, practical and dry-humoured, a man of few words who says what he "
-                         "means; fiercely loyal to Lucia, tired of the trouble that keeps finding them.",
-                         "{you} is the person closest to him, his partner: they have been through a lot together and talk like it."});
+        protagonist(v, "Jason",
+                    "Jason, a man in his thirties: calm, practical and dry-humoured, a man of few words who says what he "
+                    "means; fiercely loyal to Lucia, tired of the trouble that keeps finding them.",
+                    "{you} is the person closest to him, his partner: they have been through a lot together and talk like it.");
     if (uint32_t v = voices::playerVoice(false))
-        g_all.push_back({v, "Lucia",
-                         "Lucia, a woman in her thirties: sharp, quick with a joke, stubborn and loyal; she does not suffer fools, "
-                         "and she is in this with Jason all the way.",
-                         "{you} is the person closest to her, her partner: they have been through a lot together and talk like it."});
+        protagonist(v, "Lucia",
+                    "Lucia, a woman in her thirties: sharp, quick with a joke, stubborn and loyal; she does not suffer fools, "
+                    "and she is in this with Jason all the way.",
+                    "{you} is the person closest to her, her partner: they have been through a lot together and talk like it.");
     std::istringstream in(readFile(g_dir + L"\\ViceVersa.characters.txt"));
     std::string line;
+    size_t withModels = 0;
     while (std::getline(in, line)) {
-        if (line.empty() || line[0] == '#') continue;
-        std::vector<std::string> f;
-        std::istringstream ls(line);
-        for (std::string part; std::getline(ls, part, '|');) f.push_back(part);
-        if (f.size() < 3) continue;
+        Line l;
+        if (!parseLine(line, l)) continue;
         Character c;
-        c.voice = static_cast<uint32_t>(strtoul(f[0].c_str(), nullptr, 16));
-        c.name = f[1], c.persona = f[2];
-        if (f.size() > 3) c.relation = f[3];
-        if (!c.voice || c.name.empty()) continue;
+        c.voice = l.voice, c.name = l.name, c.persona = l.persona, c.relation = l.relation, c.models = l.models;
+        withModels += c.models.empty() ? 0 : 1;
         for (auto& x : g_all)
             if (x.voice == c.voice) x = c, c.voice = 0;  // a line of the file replaces the built-in one
         if (c.voice) g_all.push_back(c);
     }
-    logf("characters: %zu known by voice (ViceVersa.characters.txt adds more)", g_all.size());
+    logf("characters: %zu known by voice, %zu of them by model too (ViceVersa.characters.txt)", g_all.size(), withModels);
 }
 
 const Character* of(uint32_t voice) {
@@ -125,7 +149,14 @@ const Character* of(uint32_t voice) {
 
 std::vector<std::string> vocabulary(const std::string& npcName) {
     std::vector<std::string> v;
-    for (const auto& c : g_all) v.push_back(c.name);
+    // Not every character: ViceVersa.characters.txt's "Kyle" and "Store Clerk" would let names::correct hear a name in
+    // every other word.
+    for (bool male : {true, false})
+        if (const Character* c = of(voices::playerVoice(male))) {
+            v.push_back(c->name);
+            const size_t sp = c->name.find(' ');
+            if (sp != std::string::npos) v.push_back(c->name.substr(0, sp));  // "Lucia" of "Lucia Caminos"
+        }
 
     if (!npcName.empty()) {
         v.push_back(npcName);

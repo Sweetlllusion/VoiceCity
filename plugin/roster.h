@@ -57,7 +57,7 @@ struct Record {
     uint32_t id = 0;
     long long created = 0, lastSeen = 0, lastRespawn = 0;
     uint64_t model = 0;
-    uint32_t voiceHash = 0, voice = 0;  // the game's speaker hash; the voice index's id (what identify() gave)
+    uint32_t speaker = 0, voice = 0;  // who the voice is, the key match() uses (voices::speaker); the voice identify() gave
     bool male = false;
     std::string persona, mood = "neutral";
     int scenes = 0, turns = 0, respawns = 0;
@@ -98,10 +98,16 @@ void clear();  // for tests: forgets everything in memory (the file is untouched
 const std::vector<Record>& records();
 Record* find(uint32_t id);
 // A new record for an NPC (an id no record has had).
-Record& open(uint64_t model, uint32_t voiceHash, uint32_t voice, bool male, const std::string& persona, long long now);
+Record& open(uint64_t model, uint32_t speaker, uint32_t voice, bool male, const std::string& persona, long long now);
+// Every record's speaker made again from its voice (voices::speaker, once the voice index is loaded): the files written
+// before it hold the number GET_AMBIENT_VOICE_NAME_HASH gave in that field, which never named anyone (natives.h).
+void rekey(uint32_t (*speakerOf)(uint32_t voice));
+// Whether a record could be found for a ped of this model standing at (x, y, z): match() but for the speaker, which costs
+// the ped's voice to know (a look first, before asking the game for it).
+bool anyNear(uint64_t model, float x, float y, float z);
 // The record of a ped standing at (x, y, z) with this model and speaker, if one was made within matchRadius of there and is not
 // already out in the world as a respawned ped; 0 when none. Both model and speaker must be known (non-zero) and equal.
-uint32_t match(uint64_t model, uint32_t voiceHash, float x, float y, float z);
+uint32_t match(uint64_t model, uint32_t speaker, float x, float y, float z);
 // A scene ended: the stats, the mood, the tags, the anchor, and a dated note (what happened, how it ended); the oldest and lightest
 // notes go when there are more than maxNotes.
 void closeScene(Record& r, const SceneSummary& s);

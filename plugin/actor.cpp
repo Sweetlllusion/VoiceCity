@@ -10,7 +10,9 @@
 #include "audio.h"
 #include "chronicle.h"
 #include "config.h"
+#include "convlog.h"
 #include "describe.h"
+#include "director.h"
 #include "live.h"
 #include "log.h"
 #include "mind.h"
@@ -34,6 +36,7 @@ constexpr float kLeaveDist = 18.f;         // you walked away this far: the scen
 struct Take {
     uint32_t ctx;
     int take, ms;
+    std::string name;  // the line's name ("greet_friendly"): the model's face is one, and its tone says which mood it fits
 };
 
 struct Stage {
@@ -51,6 +54,11 @@ struct Stage {
     std::vector<Take> takes;       // its recorded lines, for the mouth
     bool takesBuilt = false, lipping = false;
     int lastTake = -1;
+    std::string face, faceMood;    // the line the model chose for the words now playing, and their mood (setFace)
+    int faceTurn = -1;             // the turn they belong to
+    bool faceShown = false;        // the face line has played once for those words (then any line of the mood may)
+    int mouthLogged = -1;          // the last turn whose mouth went to the conversation log, and how many takes of it
+    int mouthTakes = 0;
     bool volumeQuiet = false;      // its voice volume is 0 now (so that it is given back)
     bool aimed = false, shot = false;  // you pointed a weapon at it / fired during the scene
     uint32_t aimedWith = 0;
@@ -115,27 +123,46 @@ void buildTakes(Stage& s, const npc::Watch& w) {
         uint32_t ctx = speech::contextOf(s.e, name.c_str());
         if (!ts || !ctx) continue;
         for (const voices::Take& t : *ts)
-            if (t.ms >= 400 && t.ms <= 9000) s.takes.push_back({ctx, t.take, t.ms});
+            if (t.ms >= 400 && t.ms <= 9000) s.takes.push_back({ctx, t.take, t.ms, name});
     }
     std::sort(s.takes.begin(), s.takes.end(), [](const Take& a, const Take& b) { return a.ms < b.ms; });
     logf("actor: NPC #%d has %zu takes for its mouth", s.number, s.takes.size());
 }
 
-// Which take to play while `left` ms of our audio remain: the longest that fits, else the shortest; never the same one twice running.
-const Take* pickTake(Stage& s, ULONGLONG left) {
-    const Take* best = nullptr;
-    for (const Take& t : s.takes) {
-        if (static_cast<int>(s.lastTake) == t.take * 1000 + static_cast<int>(t.ctx & 0xFF) && s.takes.size() > 1) continue;
-        if (static_cast<ULONGLONG>(t.ms) <= left + 250) best = &t;  // sorted by length: the last that fits
+int takeKey(const Take& t) { return t.take * 1000 + static_cast<int>(t.ctx & 0xFF); }
+
+// Which take to play while `left` ms of our audio remain, and why it was chosen. First the face the model chose for these words
+// (once), then the lines whose tone is the mood's, then those that will do; never one that does not fit the mood. Among them the
+// longest that fits the time left, else the shortest (it is stopped when our audio ends); not the same take twice running when
+// there is another.
+const Take* pickTake(Stage& s, ULONGLONG left, const std::string& mood, const char*& why) {
+    auto choose = [&](auto&& ok) -> const Take* {
+        size_t n = 0;
+        for (const Take& t : s.takes) n += ok(t) ? 1 : 0;
+        const Take *fit = nullptr, *shortest = nullptr;
+        for (const Take& t : s.takes) {
+            if (!ok(t) || (n > 1 && takeKey(t) == s.lastTake)) continue;
+            if (!shortest) shortest = &t;
+            if (static_cast<ULONGLONG>(t.ms) <= left + 250) fit = &t;  // sorted by length: the last that fits
+        }
+        return fit ? fit : shortest;
+    };
+    const Take* t = nullptr;
+    if (!s.face.empty() && !s.faceShown && (t = choose([&](const Take& k) { return k.name == s.face; }))) {
+        s.faceShown = true;
+        why = "the model's face";
+        return t;
     }
-    if (!best) {
-        for (const Take& t : s.takes)
-            if (static_cast<int>(s.lastTake) != t.take * 1000 + static_cast<int>(t.ctx & 0xFF)) {
-                best = &t;
-                break;
-            }
+    if ((t = choose([&](const Take& k) { return k.name == s.face || dlg::toneFit(k.name, mood) == 0; }))) {
+        why = "its tone is the mood's";
+        return t;
     }
-    return best;
+    if ((t = choose([&](const Take& k) { return dlg::toneFit(k.name, mood) == 1; }))) {
+        why = "its tone will do for the mood";
+        return t;
+    }
+    why = "no line of its fits the mood";
+    return nullptr;
 }
 
 void stand(Stage& s, ULONGLONG ms) {
@@ -273,7 +300,7 @@ std::string perform(npc::Watch& w, const std::string& wanted, const std::string&
     std::string act = wanted;
     const bool cop = isCop(w);
     const bool threatened = snap.youArmed && snap.youAiming;
-    const bool friendly = mood == "friendly" || mood == "warm" || mood == "amused";
+    const bool friendly = dlg::kindMood(mood);
     const bool upset = mood == "angry" || mood == "annoyed";
     // What is believable (the model chose it; the game's facts have the last word).
     if (act == "fight") {
@@ -349,6 +376,12 @@ std::string perform(npc::Watch& w, const std::string& wanted, const std::string&
     return act;
 }
 
+void setFace(const Entity& e, const std::string& face, const std::string& mood, int turn) {
+    Stage* s = stageOf(e);
+    if (!s) return;
+    s->face = face, s->faceMood = mood, s->faceTurn = turn, s->faceShown = false;
+}
+
 void loud(const Entity& e, ULONGLONG ms, ULONGLONG now, bool first) {
     Stage* s = stageOf(e);
     if (!s) return;
@@ -398,11 +431,29 @@ void tick(ULONGLONG now) {
             if (!s.takesBuilt) buildTakes(s, *w);
             s.lipping = true;
             if (!vh::invoke<bool>(N::IS_ANY_SPEECH_PLAYING, s.e) && now >= s.lipNext) {
-                if (const Take* t = pickTake(s, left)) {
+                // The words now playing are this turn's when setFace said so; else (pieces spoken while the model still wrote) the
+                // mood it had.
+                const bool current = s.faceTurn == w->turns;
+                if (!current) s.face.clear();
+                const std::string mood = current && !s.faceMood.empty() ? s.faceMood : w->mind.mood;
+                const char* why = "";
+                const Take* t = pickTake(s, left, mood, why);
+                s.lipNext = now + 150;
+                bool played = false;
+                if (t) {
                     vh::invoke<void>(N::SET_PED_VOICE_VOLUME, s.e, 0.0f);
                     s.volumeQuiet = true;
-                    if (speech::playForMouth(s.e, t->ctx, t->take)) s.lastTake = t->take * 1000 + static_cast<int>(t->ctx & 0xFF);
-                    s.lipNext = now + 150;
+                    played = speech::playForMouth(s.e, t->ctx, t->take);
+                    if (played) s.lastTake = takeKey(*t);
+                } else {
+                    s.lipNext = now + 1000;  // nothing fits: looked at again in a while (the mood may change), not every frame
+                }
+                if (convlog::on() && (played || s.mouthLogged != w->turns) && !(s.mouthLogged == w->turns && s.mouthTakes >= 6)) {
+                    if (s.mouthLogged != w->turns) s.mouthLogged = w->turns, s.mouthTakes = 0;
+                    s.mouthTakes++;
+                    convlog::write(convlog::Event("mouth").num("scene", w->sceneId).num("npc", w->number).num("turn", w->turns)
+                                       .str("line", played ? t->name : std::string()).num("take", played ? t->take : -1)
+                                       .num("ms", played ? t->ms : 0).str("mood", mood).str("face", s.face).str("why", why));
                 }
             }
         } else if (s.lipping) {

@@ -43,7 +43,24 @@ bool sayTake(const Entity& ped, const std::string& name, uint32_t ctx, const Ent
 
 }  // namespace
 
+namespace {
+struct Asked {
+    Entity ped;
+    ULONGLONG at;
+};
+Asked g_asked[16];  // the last peds the mod asked a line of, oldest overwritten
+size_t g_askedNext;
+constexpr ULONGLONG kAskedMs = 4000;  // a line starts within a second of the ask; the rest is the line itself
+}  // namespace
+
+bool askedRecently(const Entity& ped, ULONGLONG now) {
+    for (const Asked& a : g_asked)
+        if (a.ped == ped && now - a.at < kAskedMs) return true;
+    return false;
+}
+
 bool playSpeech(const Entity& ped, uint32_t context, uint32_t params, const Entity& listener, int variation) {
+    g_asked[g_askedNext++ % (sizeof(g_asked) / sizeof(g_asked[0]))] = {ped, GetTickCount64()};
     alignas(16) uint8_t p[0x80] = {};
     memcpy(p + 0x10, &context, 4);
     memcpy(p + 0x18, &variation, 4);

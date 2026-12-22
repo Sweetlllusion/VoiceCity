@@ -82,7 +82,7 @@ void bringBack(ULONGLONG now) {
         return;
     }
     // It is who the record says: its voice, its persona, its mood. It is not a scripted ped (it carries no options of its own).
-    const uint32_t voice = rec->voice ? rec->voice : rec->voiceHash;
+    const uint32_t voice = rec->voice;
     if (voice) {
         vh::invoke<void>(N::SET_AMBIENT_VOICE_NAME, out, static_cast<int>(voice));
         voices::assume(out, voice);
@@ -120,7 +120,7 @@ void onWatched(npc::Watch& w, ULONGLONG) {
     if (!w.recordId) w.recordId = npc::recordIdOf(w.e);  // a ped this mod brought back
     const Vector3 p = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, w.e, false);
     if (!w.recordId) {  // else: one standing where a record was made, with the same model and voice (a shopkeeper at his shop)
-        if (uint32_t id = roster::match(w.model, w.voiceHash, p.x, p.y, p.z)) {
+        if (uint32_t id = roster::match(w.model, w.speaker, p.x, p.y, p.z)) {
             w.recordId = id;
             npc::linkRecord(w.e, id);
             logf("roster: NPC #%d is taken for record %u (same model, voice and place)", w.number, id);

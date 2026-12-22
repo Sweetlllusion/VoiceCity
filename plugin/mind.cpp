@@ -8,9 +8,11 @@
 #include <vector>
 
 #include "actor.h"
+#include "ambient.h"
 #include "characters.h"
 #include "convlog.h"
 #include "chronicle.h"
+#include "gamelines.h"
 #include "describe.h"
 #include "live.h"
 #include "log.h"
@@ -62,57 +64,106 @@ void ensureMind(npc::Watch& w, ULONGLONG now) {
     // say about who it is), else from the game's word for the trade (a cop, a gang member: scene::Facts), else invented.
     if (mem.persona.empty() && rec) mem.persona = rec->persona;  // the same person as last time
     if (mem.persona.empty()) {
-        // The game's own voice hash is the speaker; the identified id is a repertoire of lines that several speakers
-        // can share. Ask for the speaker's persona first, then for the repertoire's, then invent one.
-        mem.persona = voices::personaOf(w.voiceHash);
-        if (mem.persona.empty()) mem.persona = voices::personaOf(w.voice);
+        // A voice whose every match is of the other sex is a wrong guess: its persona ("a dog walker in his forties") belongs to
+        // somebody else, and the model would play a woman as that man. One is invented for this ped instead.
+        if (!w.voiceOtherSex) mem.persona = voices::personaOf(w.voice);
         if (mem.persona.empty()) {
             // What the game files say of the ped's model (age, wealth, style) narrows the invention: a well-off tourist is not a retiree.
             describe::Model look = describe::model(live::modelName(w.model));
             const char* role = !w.facts.groupName.empty() ? w.facts.groupName.c_str() : (!look.trade.empty() ? look.trade.c_str() : nullptr);
             mem.persona = dlg::persona(w.e.a * 0x9E3779B97F4A7C15ull ^ w.e.b ^ w.model, w.male, role, look.age.c_str());
         }
-        // An invented persona knows nothing of the voice: add what was measured of it (its age decade, the trades its words show).
-        std::string facts = voices::factsOf(w.voiceHash ? w.voiceHash : w.voice);
-        if (!facts.empty() && mem.persona.find(facts) == std::string::npos) mem.persona += " (voice: " + facts + ")";
+        // What was measured of the voice (voices::factsOf: its age decade, the trades its words show) is not added: it was
+        // looked up by the number GET_AMBIENT_VOICE_NAME_HASH gave, which never named a voice (natives.h), so it was never
+        // in a game, and the measured age can contradict an invented one ("a tourist in her sixties (voice: in their 30s)").
     }
+    // A story character (Lucia beside Jason) is who the game says, not an invented passer-by: it knows its own name and what it
+    // is to you.
+    const characters::Character* character = characters::find(w.voice, w.model);
     // What sets this ped apart from the others that share its voice: how it talks and what is on its mind (drawn from the ped itself).
-    if (mem.persona.find("Manner:") == std::string::npos && !characters::of(w.voice) && !characters::ofModel(w.model))
+    if (mem.persona.find("Manner:") == std::string::npos && !character)
         mem.persona += " " + dlg::manner(w.e.a * 0x9E3779B97F4A7C15ull ^ w.e.b ^ w.model, w.male);
     dlg::Mind& m = w.mind;
     m = dlg::Mind();
-    // A story character (Lucia beside Jason) is who the game says, not an invented passer-by: it knows its own name and what it
-    // is to you.
-    const characters::Character* character = characters::of(w.voice);
-    if (!character) character = characters::ofModel(w.model);  // the rest of the cast, found by the model the game gives them
     if (character) {
         mem.persona = character->persona;
         m.relation = character->relation;
-        for (size_t p; (p = m.relation.find("{you}")) != std::string::npos;) m.relation.replace(p, 5, g_you.name);
+        for (std::string* s : {&mem.persona, &m.relation})  // a brief may name the player in either ("calls {you} Jay")
+            for (size_t p; (p = s->find("{you}")) != std::string::npos;) s->replace(p, 5, g_you.name);
     }
     m.persona = mem.persona, m.male = w.male, m.mood = mem.mood;
-    // The moment, and what it was saying before you spoke to it (context names: the words of an ambient take are not
-    // known, only the words of the lines the mod plays itself).
+    // The moment, and what it was saying before you spoke to it: its words when they are certain (ambient.h: its voice is
+    // known for sure and every take of that line says the same), else what kind of line it was, from the context's name.
     m.scene = scene::describe(w.facts, w.male);
     if (!character) m.job = describe::jobText(describe::model(live::modelName(w.model)));
+    // For the log: each context heard, by name (#hex when the mod does not know it), and its words when they are certain.
+    std::vector<std::string> heardNames;
+    for (uint32_t h : w.heard) {
+        auto it = g_ctx.find(h);
+        std::string e = it != g_ctx.end() ? it->second : "#" + hex(h);
+        if (voices::certain(voices::known(w.e)))
+            if (const ambient::Words x = ambient::words(w.voice, h, w.male); !x.text.empty()) e += ": \"" + x.text + "\"";
+        heardNames.push_back(e);
+    }
     if (!w.heard.empty()) {
         // What it said on its own before you spoke, in words (the last three, oldest first; the newest is what it said last):
         // it knows it said them, and may pick them up.
         std::vector<std::string> said;
+        bool quoted = false;
+        const bool sure = voices::certain(voices::known(w.e));
         for (size_t i = w.heard.size() > 3 ? w.heard.size() - 3 : 0; i < w.heard.size(); i++) {
             auto it = g_ctx.find(w.heard[i]);
             if (it == g_ctx.end()) continue;
+            if (m.job.empty() && !character) m.job = dlg::jobOfContext(it->second);  // "bartender_welcome": she tends this bar
             std::string words = dlg::sayingWords(it->second);
+            if (words.empty()) continue;  // a wordless sound
+            const ambient::Words exact = sure ? ambient::words(w.voice, w.heard[i], w.male) : ambient::Words();
+            if (!exact.text.empty()) words = "\"" + exact.text + "\"", quoted = true;
+            else words = "something like " + words;
             if (said.empty() || said.back() != words) said.push_back(words);
         }
         if (!said.empty()) {
             std::string list;
             for (size_t i = 0; i < said.size(); i++) list += (i ? ", then " : "") + said[i];
             m.scene += " Just before " + g_you.name + " spoke to " + (w.male ? "him" : "her") + ", " + (w.male ? "he" : "she") +
-                       " had been heard saying something like: " + list + (said.size() > 1 ? " (the last one just now)" : "") + ". " +
-                       (w.male ? "He" : "She") + " knows " + (w.male ? "he" : "she") + " said it.";
+                       " had been heard saying " + list + (said.size() > 1 ? " (the last one just now)" : "") + ". " +
+                       (w.male ? "He" : "She") + " knows " + (w.male ? "he" : "she") + " said " + (said.size() > 1 ? "them" : "it") +
+                       (quoted ? " in those words" : "") + ".";
         }
     }
+    // A conversation of the game's own (a mission's lines, a scripted exchange) in the last few minutes: its words are not known
+    // to the mod, but the model must not act as if they had never met when the player thanks them for what was said.
+    const long long gameTalkS = w.gameTalkAt && now >= w.gameTalkAt ? static_cast<long long>((now - w.gameTalkAt) / 1000) : -1;
+    // Its words, when the game showed them as subtitles (gamelines.h): the last of that exchange, who said each.
+    const std::vector<gamelines::Line> gameLines = gamelines::linesWith(w.e, now);
+    std::vector<std::string> gameLinesLog;
+    for (const gamelines::Line& l : gameLines)
+        gameLinesLog.push_back((l.speaker == w.e ? std::string("them") : l.you ? g_you.name : l.name.empty() ? "someone" : l.name) + ": " + l.text);
+    if (!gameLines.empty()) {
+        const char* he_ = w.male ? "he" : "she";
+        const ULONGLONG ago = now - gameLines.back().at;
+        std::string said;
+        for (size_t i = gameLines.size() > 8 ? gameLines.size() - 8 : 0; i < gameLines.size(); i++) {
+            const gamelines::Line& l = gameLines[i];
+            said += std::string(" ") + (l.speaker == w.e ? (w.male ? "He" : "She") : l.you ? g_you.name : l.name.empty() ? "Someone else" : l.name) +
+                    ": \"" + l.text + "\"";
+        }
+        m.scene += std::string(" ") + (ago < 60000 ? "Just before" : "A few minutes before") + ", " + he_ +
+                   " was in an exchange that was part of something going on here. Its last words, as they were said:" + said + " " +
+                   (w.male ? "He" : "She") + " remembers all of it and does not contradict it.";
+    } else if (gameTalkS >= 0 && gameTalkS <= 300) {
+        const bool withYou = std::find(w.prior.begin(), w.prior.end(), std::string("SpokeToPlayer")) != w.prior.end();
+        const char* he_ = w.male ? "he" : "she";
+        m.scene += std::string(" ") + (gameTalkS < 60 ? "Just before" : "A few minutes before") + ", " + he_ + " was talking" +
+                   (withYou ? " with " + g_you.name : std::string()) +
+                   ", in an exchange that was part of something going on here (the words are not known to you). If " + g_you.name +
+                   " refers to it, go along with it naturally: " + he_ + " remembers saying it, and you do not invent what it was.";
+    }
+    // Its voice's own lines say its job when nothing else did: only a dancer's voice has "dancer_farewell", only a bartender's
+    // "bartender_welcome". A persona drawn from a shared or misread voice can say otherwise (a dog walker tending the bar).
+    if (m.job.empty() && !character)
+        for (int i = 0; i < dlg::kJobProbeCount && m.job.empty(); i++)
+            if (speech::contextOf(w.e, dlg::kJobProbes[i])) m.job = dlg::jobOfContext(dlg::kJobProbes[i]);
     actor::observe(w, now);  // what it is doing right now, and what is around, as it was before it is touched
     const char* other = g_you.male ? "_female" : "_male";
     for (int i = 0; i < dlg::kNpcLineCount; i++) {
@@ -155,8 +206,8 @@ void ensureMind(npc::Watch& w, ULONGLONG now) {
         for (auto& x : w.prior) p += (p.empty() ? "" : ", ") + x;
         m.notes.push_back("The game's own memory of " + g_you.name + " in the last 10 minutes: " + p + ".");
     }
-    logf("language model: NPC #%d is \"%s\" (mood %s, %zu lines). %s", w.number, m.persona.c_str(), m.mood.c_str(), m.lines.size(),
-         m.scene.c_str());
+    logf("language model: NPC #%d is \"%s\" (mood %s, %zu lines)%s. %s", w.number, m.persona.c_str(), m.mood.c_str(), m.lines.size(),
+         m.job.empty() ? "" : (", job: " + m.job).c_str(), m.scene.c_str());
     w.sceneId = convlog::nextScene(), w.sceneStartedAt = now;
     w.sceneTurns0 = w.turns;
     if (exists(w.e)) {
@@ -172,9 +223,10 @@ void ensureMind(npc::Watch& w, ULONGLONG now) {
                            .str("you", g_you.name)
                            .str("npc_sex", w.male ? "male" : "female")
                            .str("persona", m.persona)
+                           .str("job", m.job)
                            .str("story_character", character ? character->name : std::string())
                            .str("ped_model", live::modelName(w.model))
-                           .str("voice", hex(w.voiceHash))
+                           .str("voice", hex(w.voice))
                            .flag("scripted_menu", w.special)
                            .str("clock", scene::clock(w.facts.hour, w.facts.minute))
                            .str("street", w.facts.street)
@@ -184,7 +236,14 @@ void ensureMind(npc::Watch& w, ULONGLONG now) {
                            .str("context", m.scene)
                            .str("relation", m.relation)
                            .list("remembers", m.notes)
-                           .num("lines", static_cast<long long>(m.lines.size())));
+                           .list("heard", heardNames)
+                           .num("game_talk_s_ago", gameTalkS)
+                           .list("game_lines", gameLinesLog)
+                           .num("lines", static_cast<long long>(m.lines.size()))
+                           .list("acts_offered", std::vector<std::string>(dlg::kActs, dlg::kActs + dlg::kActCount))
+                           .str("acts", !actor::g_settings.acts ? "off (acts=0): it only faces you"
+                                        : w.special ? "never done: the game scripts this NPC"
+                                                    : "done in the game (unless the guards refuse one)"));
 }
 
 static void logSceneEnd(npc::Watch* w, const std::string& gist, const char* why) {
@@ -219,7 +278,7 @@ void endScene(const Entity& npc) {
         const long long t = static_cast<long long>(time(nullptr));
         roster::Record* rec = roster::find(w->recordId);
         if (!rec) {
-            rec = &roster::open(w->model, w->voiceHash, w->voice, w->male, mem.persona, t);
+            rec = &roster::open(w->model, w->speaker, w->voice, w->male, mem.persona, t);
             w->recordId = rec->id;
             npc::linkRecord(npc, rec->id);
             logf("roster: NPC #%d is now record %u (%s)", w->number, rec->id, mem.persona.c_str());
@@ -235,8 +294,7 @@ void endScene(const Entity& npc) {
     }
     if (mem.scenes.size() > 4) mem.scenes.erase(mem.scenes.begin());
     // What lasts beyond this session: a story character keeps what passed between you; the street hears of a gun.
-    const characters::Character* c = characters::of(w->voice);
-    if (!c) c = characters::ofModel(w->model);
+    const characters::Character* c = characters::find(w->voice, w->model);
     if (c && !gist.empty()) chronicle::noteCharacter(c->name, g_you.name + " talked with " + (w->male ? "him" : "her") + ": " + gist);
     if (std::string inc = actor::incident(npc, g_you.male); !inc.empty() && !c) {
         chronicle::noteStreet(w->facts.street, inc, w->sceneX, w->sceneY, w->sceneX != 0 || w->sceneY != 0);

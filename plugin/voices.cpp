@@ -10,10 +10,15 @@
 #include <sstream>
 #include <unordered_map>
 
+#include "ambient.h"
+#include "characters.h"
+#include "gamelines.h"
 #include "json.h"
 #include "log.h"
 #include "natives.h"
 #include "npc.h"
+#include "pedvoice.h"
+#include "subtitle.h"
 #include "text.h"
 
 #pragma intrinsic(__popcnt64)
@@ -30,6 +35,7 @@ struct VoiceMask {
 };
 std::vector<uint32_t> g_probes;
 std::vector<VoiceMask> g_masks;
+std::unordered_map<uint32_t, uint32_t> g_speaker;  // voice -> the lowest voice with the same mask (speaker())
 std::unordered_map<uint32_t, std::unordered_map<std::string, std::vector<Take>>> g_lines;
 std::map<std::pair<uint64_t, uint64_t>, Id> g_cache;
 uint32_t g_playerVoice[2];  // female, male
@@ -37,6 +43,9 @@ std::unordered_map<std::string, int> g_said;  // "voice/ctx" -> counter, so that
 // The sex of a voice, learned from peds it matched exactly (ViceVersa.voicegenders.txt keeps it between sessions): a
 // female voice on a male ped is the one mistake a wrong-voice guess must never make.
 std::unordered_map<uint32_t, bool> g_voiceMale;
+// The voices of the game's own conversations that have a clip (ViceVersa.refs\story\story.idx, from
+// tools/build-data/make_story_refs.py): voice -> the game's name for the character, or its hash when it has none.
+std::unordered_map<uint32_t, std::string> g_story;
 
 void rememberGender(uint32_t voice, bool male) {
     if (!voice) return;
@@ -141,8 +150,104 @@ void loadSettings() {
         std::string k = line.substr(0, eq), v = line.substr(eq + 1);
         while (!v.empty() && (v.back() == '\r' || v.back() == ' ')) v.pop_back();
         if (k == "subtitles") g_settings.subtitles = atoi(v.c_str()) != 0;
+        else if (k == "game_subtitles") subtitle::g_useGame = atoi(v.c_str()) != 0;
+        else if (k == "ambient_subtitles") ambient::g_settings.subtitles = atoi(v.c_str()) != 0;
+        else if (k == "ambient_range") ambient::g_settings.range = static_cast<float>(atof(v.c_str()));
         else if (k == "pin_voice") g_settings.pin = atoi(v.c_str()) != 0;
+        else if (k == "read_voice") g_settings.readVoice = atoi(v.c_str()) != 0;
     }
+}
+
+// --- The steps of identify(), in its order.
+
+using PedKey = std::pair<uint64_t, uint64_t>;
+
+const Id& keep(const PedKey& key, const Id& id) {
+    if (g_cache.size() > 400) g_cache.clear();
+    return g_cache[key] = id;
+}
+
+const VoiceMask* maskOf(uint32_t voice) {
+    for (const VoiceMask& m : g_masks)
+        if (m.id == voice) return &m;
+    return nullptr;
+}
+
+// 1. A voice of the game's own conversations (a mission's, a street encounter's), when the ped has one with a clip
+// (g_story): no ambient lines, but a clip of its own recordings (ViceVersa.refs\story, tools/build-data/make_story_refs.py),
+// so its free words are its own voice, and ViceVersa.characters.txt may say who it is. Returns the voice and how it is
+// known, or 0. The game's memory says it first, unless it also holds a voice of the index (indexVoiceHeld: the ambient
+// lines win). When the memory holds no name (another game build, read_voice=0, a ped not given a voice yet): the voice
+// name a mission gave the ped in one of its conversations (gamelines.cpp), then the model of a story character
+// (characters.cpp). A voice the memory names is never overruled by the other two.
+std::pair<uint32_t, std::string> storyVoice(const Entity& ped, const pedvoice::Held& held, bool indexVoiceHeld) {
+    if (!indexVoiceHeld)
+        for (uint32_t v : held.names)
+            if (g_story.count(v)) return {v, "holds voice " + hex(v)};
+    if (held.names.empty()) {
+        if (const uint32_t v = gamelines::voiceGiven(ped); v && g_story.count(v))
+            return {v, "was given voice " + hex(v) + " in one of the game's conversations"};
+        if (const uint32_t v = characters::voiceOfModel(vh::invoke<uint64_t>(N::GET_ENTITY_MODEL, ped)); v && g_story.count(v))
+            return {v, "has a story character's model (voice " + hex(v) + ")"};
+    }
+    return {0, std::string()};
+}
+
+// 2. The ped's repertoire: bit i set when it has lines for probe i.
+std::vector<uint64_t> repertoire(const Entity& ped) {
+    std::vector<uint64_t> seen((g_probes.size() + 63) / 64, 0);
+    for (size_t i = 0; i < g_probes.size(); i++)
+        if (vh::invoke<bool>(N::DOES_CONTEXT_EXIST_FOR_THIS_PED, ped, g_probes[i], false)) seen[i / 64] |= 1ull << (i % 64);
+    return seen;
+}
+
+// The probes a repertoire and a voice's mask differ in.
+int distance(const std::vector<uint64_t>& seen, const VoiceMask& m) {
+    int d = 0;
+    for (size_t w = 0; w < seen.size(); w++) d += static_cast<int>(__popcnt64(seen[w] ^ m.bits[w]));
+    return d;
+}
+
+// 4. A clone must not cross sexes: keeps the candidates whose sex is unknown or the ped's. False, and the candidates
+// left as they were, when every one of them is a known voice of the other sex.
+bool keepSameSex(std::vector<uint32_t>& cands, bool male) {
+    std::vector<uint32_t> fitting;
+    for (uint32_t v : cands) {
+        auto g = g_voiceMale.find(v);
+        if (g == g_voiceMale.end() || g->second == male) fitting.push_back(v);
+    }
+    if (fitting.empty()) return false;
+    cands = std::move(fitting);
+    return true;
+}
+
+// 5. Several voices share this repertoire (twins: different people). Keeps the ones that fit the ped: its relationship
+// group says a trade (a cop, a gang member) that the voice's own words show, and a civilian should not be given a cop's
+// voice.
+void preferGroup(const Entity& ped, std::vector<uint32_t>& cands) {
+    if (cands.size() < 2) return;
+    const uint32_t group = vh::invoke<uint32_t>(N::GET_PED_RELATIONSHIP_GROUP_HASH, ped);
+    const char* role = roleOfGroup(group);
+    std::vector<uint32_t> best;
+    int bestScore = -(1 << 30);
+    for (uint32_t v : cands) {
+        int score = 0;
+        if (role && hasRole(v, role)) score += 2;
+        if (!role && hasRole(v, "police officer")) score -= 2;
+        if (score > bestScore) bestScore = score, best.clear();
+        if (score == bestScore) best.push_back(v);
+    }
+    if (best.size() < cands.size()) {
+        logf("voices: %s: %zu of %zu twins fit its group (%s)", npc::tag(ped).c_str(), best.size(), cands.size(),
+             role ? role : "a civilian");
+        cands = std::move(best);
+    }
+}
+
+// Whether the ped should be given `id.voice` (SET_AMBIENT_VOICE_NAME) so that its words are known: the match is a
+// guess (several candidates, or probes off), not one the game said, and not of the other sex.
+bool wantsPin(const Id& id) {
+    return g_settings.pin && id.voice && !id.genderWrong && !id.read && (id.candidates > 1 || id.distance > 0);
 }
 
 }  // namespace
@@ -201,6 +306,12 @@ void load() {
                 g_masks.push_back(std::move(m));
             }
         }
+        std::map<std::vector<uint64_t>, uint32_t> lowest;  // a mask -> the lowest voice that has it
+        for (const VoiceMask& m : g_masks) {
+            auto [it, fresh] = lowest.emplace(m.bits, m.id);
+            if (!fresh && m.id < it->second) it->second = m.id;
+        }
+        for (const VoiceMask& m : g_masks) g_speaker[m.id] = lowest[m.bits];
     }
     size_t takesN = 0;
     {
@@ -226,93 +337,132 @@ void load() {
             }
         }
     }
-    logf("voices: %zu probes, %zu voices with a repertoire, %zu with lines (%zu takes); subtitles %s, voice pinning %s",
-         g_probes.size(), g_masks.size(), g_lines.size(), takesN, g_settings.subtitles ? "on" : "off",
+    {  // "<voice> <label> <seconds> <lines> <f0> <sex>"; seconds 0: no clip
+        std::istringstream in(readFile(g_dir + L"\\ViceVersa.refs\\story\\story.idx"));
+        std::string line;
+        while (std::getline(in, line)) {
+            char v[16] = "", label[96] = "";
+            float secs = 0;
+            if (sscanf_s(line.c_str(), "%15s %95s %f", v, unsigned(sizeof(v)), label, unsigned(sizeof(label)), &secs) == 3 && secs > 0)
+                g_story[static_cast<uint32_t>(strtoul(v, nullptr, 16))] = label;
+        }
+    }
+    logf("voices: %zu probes, %zu voices with a repertoire, %zu with lines (%zu takes), %zu voices of the game's conversations "
+         "with a clip; subtitles %s, voice pinning %s",
+         g_probes.size(), g_masks.size(), g_lines.size(), takesN, g_story.size(), g_settings.subtitles ? "on" : "off",
          g_settings.pin ? "on" : "off");
 }
 
 bool ready() { return !g_probes.empty() && !g_masks.empty(); }
 
+uint32_t speaker(uint32_t voice) {
+    auto it = g_speaker.find(voice);
+    return it == g_speaker.end() ? voice : it->second;
+}
+
+// The steps: 1 a story voice (storyVoice), else 2 the probes' nearest voices, 3 overruled by the voice the game's
+// memory holds when it is one of the index, 4 those of the ped's sex, 5 those that fit its group, 6 one of them by the
+// ped's handle, given to the ped when it is a guess (wantsPin).
 Id identify(const Entity& ped, bool pin) {
-    Id none;
-    if (!ready() || !ped.valid()) return none;
-    auto key = std::make_pair(ped.a, ped.b);
-    auto it = g_cache.find(key);
-    if (it != g_cache.end()) {
+    if (!ready() || !ped.valid()) return Id();
+    const PedKey key = std::make_pair(ped.a, ped.b);
+    if (auto it = g_cache.find(key); it != g_cache.end()) {
         // The first look is a plain one (npc.cpp asks without pinning, for the persona); a later one that wants the pin gives
         // it now, or the clone of an ambiguous voice would never be the ped's own.
         Id& c = it->second;
-        if (pin && g_settings.pin && !c.pinned && !c.genderWrong && c.voice && (c.candidates > 1 || c.distance > 0)) {
+        if (pin && !c.pinned && wantsPin(c)) {
             vh::invoke<void>(N::SET_AMBIENT_VOICE_NAME, ped, static_cast<int>(c.voice));
             c.pinned = true;
             logf("voices: %s given voice %08x", npc::tag(ped).c_str(), c.voice);
         }
         return c;
     }
+    const bool male = vh::invoke<bool>(N::IS_PED_MALE, ped);
 
-    std::vector<uint64_t> seen((g_probes.size() + 63) / 64, 0);
-    for (size_t i = 0; i < g_probes.size(); i++)
-        if (vh::invoke<bool>(N::DOES_CONTEXT_EXIST_FOR_THIS_PED, ped, g_probes[i], false)) seen[i / 64] |= 1ull << (i % 64);
+    pedvoice::Held held;
+    const VoiceMask* named = nullptr;  // a voice of the index that the game's memory holds for the ped
+    if (g_settings.readVoice) {
+        held = pedvoice::read(ped);
+        for (uint32_t v : held.names)
+            if (const VoiceMask* m = maskOf(v)) named = m;
+    }
+
+    // 1. A story voice.
+    if (auto [v, how] = storyVoice(ped, held, named != nullptr); v) {
+        Id sid;
+        sid.voice = v, sid.candidates = 1, sid.distance = 0, sid.read = true;
+        rememberGender(v, male);
+        logf("voices: %s %s, a voice of the game's conversations (%s) with a clip: it speaks in it", npc::tag(ped).c_str(),
+             how.c_str(), g_story.at(v).c_str());
+        return keep(key, sid);
+    }
+
+    // 2. The voices of the index nearest the ped's repertoire.
+    const std::vector<uint64_t> seen = repertoire(ped);
     int best = 1 << 30;
     std::vector<uint32_t> cands;
     for (const VoiceMask& m : g_masks) {
-        int d = 0;
-        for (size_t w = 0; w < seen.size(); w++) d += static_cast<int>(__popcnt64(seen[w] ^ m.bits[w]));
+        const int d = distance(seen, m);
         if (d < best) best = d, cands.clear();
         if (d == best) cands.push_back(m.id);
     }
     std::sort(cands.begin(), cands.end());
-    const bool male = vh::invoke<bool>(N::IS_PED_MALE, ped);
     Id id;
     id.distance = best;
+
+    // 3. The game's own record of the ped's voice settles twins, and wins over the probes whenever it names a voice of the
+    // index. First session with it (12 NPCs): it named the probes' voice in all 8 exact matches; where the probes'
+    // exact match was a woman's voice on a man, it named a man's voice 2 probes from it. A voice the index lacks (a
+    // mission character's without a clip) or no record (a ped not given a voice yet) leaves the probes' answer: the model
+    // needs the lines of an indexed voice.
+    const size_t twins = cands.size();
+    bool overProbes = false;
+    if (named) {
+        const int d = distance(seen, *named);
+        overProbes = !std::binary_search(cands.begin(), cands.end(), named->id);
+        if (overProbes)
+            logf("voices: %s: the game holds voice %08x, %d probe%s from its repertoire; the probes alone said %08x%s",
+                 npc::tag(ped).c_str(), named->id, d, d == 1 ? "" : "s", cands[0], twins > 1 ? " and its twins" : "");
+        cands.assign(1, named->id);
+        id.read = true;
+        id.distance = d;
+    } else if (held.asked) {
+        std::string what = !held.record ? "no voice record"
+                           : held.names.empty() ? "a record with no name (type " + hex(held.type) + ")"
+                                                : "voice " + hex(held.names[0]) + ", not one of the index";
+        logf("voices: %s: the game holds %s; the probes' answer stays (%zu voice%s, %d probe%s off)",
+             npc::tag(ped).c_str(), what.c_str(), twins, twins == 1 ? "" : "s", best, best == 1 ? "" : "s");
+    }
     // An exact match ties that voice to this ped, so its sex becomes known.
-    if (cands.size() == 1 && best == 0) rememberGender(cands[0], male);
-    // A clone must not cross sexes. Keep the candidates whose sex is unknown or this ped's; when every one of them is a
-    // known voice of the other sex, say so and pin nothing: the ped keeps its own voice and the turn uses a recorded
-    // line (the gate in model.cpp reads genderWrong), rather than speaking a man's words in a woman's voice.
-    std::vector<uint32_t> fitting;
-    for (uint32_t v : cands) {
-        auto g = g_voiceMale.find(v);
-        if (g == g_voiceMale.end() || g->second == male) fitting.push_back(v);
-    }
-    if (fitting.empty()) {
-        id.genderWrong = true;
-    } else {
-        cands = fitting;
-    }
-    // Several voices share this repertoire (twins: different people). Prefer the ones that fit the ped: its relationship group
-    // says a trade (a cop, a gang member) that the voice's own words show, and a civilian should not be given a cop's voice.
-    if (cands.size() > 1) {
-        const uint32_t group = vh::invoke<uint32_t>(N::GET_PED_RELATIONSHIP_GROUP_HASH, ped);
-        const char* role = roleOfGroup(group);
-        std::vector<uint32_t> best2;
-        int bestScore = -(1 << 30);
-        for (uint32_t v : cands) {
-            int score = 0;
-            if (role && hasRole(v, role)) score += 2;
-            if (!role && hasRole(v, "police officer")) score -= 2;
-            if (score > bestScore) bestScore = score, best2.clear();
-            if (score == bestScore) best2.push_back(v);
-        }
-        if (best2.size() < cands.size()) {
-            logf("voices: %s: %zu of %zu twins fit its group (%s)", npc::tag(ped).c_str(), best2.size(), cands.size(),
-                 role ? role : "a civilian");
-            cands = best2;
-        }
-    }
+    if (cands.size() == 1 && id.distance == 0) rememberGender(cands[0], male);
+
+    // 4. When every candidate is a known voice of the other sex, say so and pin nothing: the ped keeps its own voice and
+    // the turn uses a recorded line (the gate in model.cpp reads genderWrong), rather than speaking a man's words in a
+    // woman's voice.
+    id.genderWrong = !keepSameSex(cands, male);
+    // 5.
+    preferGroup(ped, cands);
+    // 6. Several voices left: one of them, the same one every time for this ped.
     id.candidates = static_cast<int>(cands.size());
-    // Several voices with this repertoire: one of them, the same one every time for this ped.
     id.voice = cands[(ped.a ^ (ped.b * 0x9E3779B97F4A7C15ull)) % cands.size()];
-    if (pin && g_settings.pin && !id.genderWrong && (id.candidates > 1 || id.distance > 0)) {
+    if (pin && wantsPin(id)) {
         vh::invoke<void>(N::SET_AMBIENT_VOICE_NAME, ped, static_cast<int>(id.voice));
         id.pinned = true;
     }
-    logf("voices: %s is voice %08x (%d candidate%s, %d probe%s differ%s%s)", npc::tag(ped).c_str(), id.voice, id.candidates,
-         id.candidates == 1 ? "" : "s", id.distance, id.distance == 1 ? "" : "s", id.pinned ? ", given to it" : "",
+    char readNote[64] = "";
+    if (overProbes) snprintf(readNote, sizeof(readNote), ", read from the game over the probes");
+    else if (id.read) snprintf(readNote, sizeof(readNote), ", read from the game (%zu twin%s)", twins, twins == 1 ? "" : "s");
+    logf("voices: %s is voice %08x (%d candidate%s, %d probe%s differ%s%s%s)", npc::tag(ped).c_str(), id.voice, id.candidates,
+         id.candidates == 1 ? "" : "s", id.distance, id.distance == 1 ? "" : "s", readNote, id.pinned ? ", given to it" : "",
          id.genderWrong ? ", every match is the other sex" : "");
-    if (g_cache.size() > 400) g_cache.clear();
-    g_cache[key] = id;
-    return id;
+    return keep(key, id);
+}
+
+void forget(const Entity& ped) { g_cache.erase(std::make_pair(ped.a, ped.b)); }
+
+std::string storyLabel(uint32_t voice) {
+    auto it = g_story.find(voice);
+    return it == g_story.end() ? std::string() : it->second;
 }
 
 Id known(const Entity& ped) {

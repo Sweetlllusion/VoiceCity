@@ -101,6 +101,80 @@ test('conv: scenes are grouped, an unfinished one is open, a cut line is ignored
   assert.deepStrictEqual([st.scenes, st.turns, st.model, st.spoken, st.meanMs], [2, 2, 2, 1, 850]);
 });
 
+test('conv: a log written twice (two copies of the plugin in one game) shows each scene and turn once, the first copy', () => {
+  const lines = SAMPLE.split('\n').filter((l) => !l.startsWith('{"broken'));
+  const doubled = lines.flatMap((l) => [l, l.replace('"Sorry, I quit."', '"generic_greet"').replace('"gist":"g"', '"gist":"other"')]);
+  const g = conv.group(conv.parseEvents(doubled.join('\n')));
+  assert.strictEqual(g.sessions.length, 1);
+  assert.strictEqual(g.scenes.length, 2);
+  const s = conv.summarize(g.scenes[0]);
+  assert.strictEqual(s.turns.length, 1);
+  assert.strictEqual(s.turns[0].npc, 'Sorry, I quit.');
+  assert.strictEqual(s.end.gist, 'g');
+  assert.strictEqual(conv.summarize(g.scenes[1]).turns.length, 1);
+  const st = conv.stats(g.scenes);
+  assert.deepStrictEqual([st.scenes, st.turns], [2, 2]);
+});
+
+test('conv: a recorded line with no subtitle shows as one, not as its bare name', () => {
+  const turn = (said, line) => conv.summarize({ start: null, acts: [], end: null, turns: [{ turn: 1, npc_said: said, npc_line: line }] }).turns[0].npc;
+  assert.strictEqual(turn('generic_greet', 'generic_greet'), '(a recorded line: generic greet)');
+  assert.strictEqual(turn('Hi, baby.', 'greet_friendly'), 'Hi, baby.');
+  assert.strictEqual(turn('Doug? Never heard of him.', ''), 'Doug? Never heard of him.');
+  assert.strictEqual(turn('', ''), '');
+});
+
+test('conv: a turn carries its act, its face and mouth, the next choices and its pass', () => {
+  const lines = [
+    '{"t":"2026-12-21T20:00:00.000","session":"S2","event":"scene_start","scene":1,"npc":3,"persona":"Ana","acts_offered":["stay","follow"],"acts":"done in the game"}',
+    '{"t":"2026-12-21T20:00:05.000","session":"S2","event":"turn","scene":1,"npc":3,"turn":1,"mode":"spoken","you_said":"Come with me?","npc_said":"Sure, lead the way.","source":"model","mood":"friendly","act":"follow","face":"agree_friendly","pass":7,"next_a":"Chat","next_a_line":"generic_interested","next_x":"Tease","next_x_line":"vocal_fx_mock"}',
+    '{"t":"2026-12-21T20:00:06.000","session":"S2","event":"mouth","scene":1,"npc":3,"turn":1,"line":"agree_friendly","take":2,"ms":1800,"mood":"friendly","face":"agree_friendly","why":"the model\'s face"}',
+    '{"t":"2026-12-21T20:00:08.000","session":"S2","event":"act","scene":1,"npc":3,"turn":1,"asked":"follow","done":"stay","why_not":"it is sitting","mood":"friendly"}',
+    '{"t":"2026-12-21T20:00:09.000","session":"S2","event":"act","scene":1,"npc":3,"asked":"dance","done":"dance","why_not":"","mood":"friendly"}',
+  ].join('\n');
+  const s = conv.summarize(conv.group(conv.parseEvents(lines)).scenes[0]);
+  assert.deepStrictEqual(s.actsOffered, ['stay', 'follow']);
+  const t = s.turns[0];
+  assert.deepStrictEqual([t.face, t.pass, t.nextALine, t.nextXLine], ['agree_friendly', 7, 'generic_interested', 'vocal_fx_mock']);
+  assert.deepStrictEqual(t.actDone, { asked: 'follow', done: 'stay', why: 'it is sitting', t: '2026-12-21T20:00:08.000' });
+  assert.strictEqual(t.mouth[0].line, 'agree_friendly');
+  assert.deepStrictEqual(s.acts.map((a) => a.asked), ['dance']);  // an act with no turn (an older plugin) stays with the scene
+});
+
+test('conv.findPass: the pass of a turn, with its late answer, from the pass log', () => {
+  const req = { model: 'deepseek-chat', messages: [{ role: 'system', content: 'You direct...' }, { role: 'user', content: 'A new scene.' }, { role: 'user', content: 'Jason said aloud: "hi"' }], temperature: 0.7 };
+  const text = [
+    `{"t":"x","session":"20261221-200000","event":"pass","id":7,"scene":1,"npc":3,"turn":1,"provider":"deepseek","model":"deepseek-chat","back":false,"status":0,"ms":0.0,"error":"","reply":"","used":false,"why_not":"no answer 2500 ms after your line","request":${JSON.stringify(req)},"response":""}`,
+    '{"t":"x","session":"20261221-200000","event":"pass","id":17,"scene":1,"npc":3,"turn":2,"back":true,"request":{},"response":"{}"}',
+    '{"t":"x","session":"20261221-190000","event":"pass","id":7,"scene":1,"npc":3,"turn":1,"back":true,"request":{},"response":"{}"}',
+    '{"t":"y","session":"20261221-200000","event":"pass_late","id":7,"status":200,"ms":3100.0,"error":"","response":"{\\"choices\\":[]}"}',
+  ].join('\n');
+  const p = conv.findPass(text, '20261221-200000', 7);
+  assert.ok(p && p.turn === 1 && p.late && p.late.ms === 3100);
+  const d = conv.describePass(p);
+  assert.deepStrictEqual(d.messages.map((m) => m.role), ['system', 'user', 'user']);
+  assert.deepStrictEqual(d.params, { model: 'deepseek-chat', temperature: 0.7 });
+  assert.strictEqual(d.whyNot, 'no answer 2500 ms after your line');
+  assert.ok(d.late.response.includes('"choices": []'));  // pretty-printed
+  assert.strictEqual(conv.findPass(text, '20261221-200000', 8), null);
+  assert.strictEqual(conv.findPass(text, '20261221-190000', 7).back, true);
+});
+
+test('conv.summarize: what it was heard saying before, and a conversation of the game\'s own (none in an older log)', () => {
+  const lines = [
+    '{"t":"a","session":"s1","event":"scene_start","scene":1,"npc":5,"heard":["generic_hi: \\"Hey.\\"","#a1b2c3d4"],"game_talk_s_ago":40,' +
+      '"game_lines":["them: Got a light, friend?","Jason: Nah."]}',
+    '{"t":"b","session":"s1","event":"scene_start","scene":2,"npc":6}',
+  ].join('\n');
+  const [a, b] = conv.group(conv.parseEvents(lines)).scenes.map(conv.summarize);
+  assert.deepStrictEqual(a.heard, ['generic_hi: "Hey."', '#a1b2c3d4']);
+  assert.strictEqual(a.gameTalkSAgo, 40);
+  assert.deepStrictEqual(a.gameLines, ['them: Got a light, friend?', 'Jason: Nah.']);
+  assert.deepStrictEqual(b.heard, []);
+  assert.strictEqual(b.gameTalkSAgo, -1);
+  assert.deepStrictEqual(b.gameLines, []);
+});
+
 test('conv.tail: starts at a line boundary', () => {
   const t = conv.tail('aaaa\nbbbb\ncccc\n', 8);
   assert.strictEqual(t, 'cccc\n');

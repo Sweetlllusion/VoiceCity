@@ -92,15 +92,16 @@ static void run(const std::string& line, ULONGLONG now) {
         unsigned v = static_cast<unsigned>(strtoul(rest.c_str(), nullptr, 16));
         if (who.valid()) vh::invoke<void>(N::SET_AMBIENT_VOICE_NAME, who, static_cast<int>(v)), voices::assume(who, v);
         logf("remote: voice %08x for %s", v, who.valid() ? npc::tag(who).c_str() : "nobody");
-    } else if (cmd == "tts") {  // tts <who>|<text>: the free-text path, in the target NPC's voice
+    } else if (cmd == "tts") {  // tts <who>|<text>[|<mood>]: the free-text path, in the target NPC's voice (in a mood's clip)
         size_t bar = rest.find('|');
         std::string who = bar == std::string::npos ? "NPC" : rest.substr(0, bar);
-        std::string text = bar == std::string::npos ? rest : rest.substr(bar + 1);
+        std::string text = bar == std::string::npos ? rest : rest.substr(bar + 1), mood;
+        if (size_t bar2 = text.find('|'); bar2 != std::string::npos) mood = text.substr(bar2 + 1), text.resize(bar2);
         Entity e = targetNpc();
         voices::Id id = e.valid() ? voices::identify(e, false) : voices::Id();
         bool male = e.valid() && vh::invoke<bool>(N::IS_PED_MALE, e);
-        bool ok = vox::speak(who, text, id.voice, male);
-        logf("remote: tts %s -> %s", text.c_str(), ok ? "asked" : "not set up");
+        bool ok = vox::speak(who, text, id.voice, male, 0, mood);
+        logf("remote: tts %s%s -> %s", text.c_str(), mood.empty() ? "" : (" (" + mood + ")").c_str(), ok ? "asked" : "not set up");
     } else if (cmd == "talk") {  // talk <ms>: push to talk for that long, as if the key were held
         g_talkUntil = now + static_cast<ULONGLONG>(rest.empty() ? 3000 : atoi(rest.c_str()));
         vox::talkDown();

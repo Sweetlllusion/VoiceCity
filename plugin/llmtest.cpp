@@ -2,6 +2,8 @@
 // request body]
 // `llmtest try-model [ViceVersa.llm.ini]` is not a test: it asks the model the ini names a few questions the way the mod does
 // and says how many answers the mod could read (docs/language-models.md).
+// `llmtest replay` and `llmtest talk` are not tests either: they play scenes of the conversation log again against that model
+// (see replay() below).
 // A test server on 127.0.0.1 (in this program) answers /plain with a Content-Length body, /chunked with a chunked
 // one, /auth with whether the request carried the test API key, /slow after 5 s, /v1/chat/completions and
 // /v1/messages with a model answer, and remembers the last request for the checks.
@@ -13,8 +15,10 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <mutex>
 #include <sstream>
@@ -22,6 +26,7 @@
 #include <thread>
 #include <vector>
 
+#include "charline.h"
 #include "chronicle.h"
 #include "convlog.h"
 #include "describe.h"
@@ -30,9 +35,12 @@
 #include "migrate.h"
 #include "llm.h"
 #include "names.h"
+#include "pedvoice.h"
 #include "context.h"
 #include "initiative.h"
+#include "instance.h"
 #include "prompts.h"
+#include "text.h"
 #include "provider.h"
 #include "reflect.h"
 #include "roster.h"
@@ -205,24 +213,22 @@ static std::string trimIni(std::string v) {
     return b == std::string::npos ? std::string() : v.substr(b);
 }
 
-static int tryModel(int argc, char** argv) {
-    std::string path = argc >= 3 ? argv[2] : "";
-    if (path.empty()) {
-        const char* la = getenv("LOCALAPPDATA");
-        for (const char* loader : {"larp", "victory", "darner"}) {
-            std::string c = std::string(la ? la : "") + "\\" + loader + "\\mods\\ViceVersa.llm.ini";
-            if (std::ifstream(c).good()) {
-                path = c;
-                break;
-            }
-        }
+// A file of the mods folder: the path given, else the first loader's mods folder that has `name`. "" when none.
+static std::string modsFile(const std::string& given, const char* name) {
+    if (!given.empty()) return given;
+    const char* la = getenv("LOCALAPPDATA");
+    for (const char* loader : {"larp", "victory", "darner"}) {
+        std::string c = std::string(la ? la : "") + "\\" + loader + "\\mods\\" + name;
+        if (std::ifstream(c).good()) return c;
     }
+    return std::string();
+}
+
+// The model ViceVersa.llm.ini names, set up for llm::post the way the mod sets it up. False when there is no ini.
+static bool openModel(const std::string& given, std::map<std::string, std::string>& ini, ai::Provider& p, int& timeout) {
+    const std::string path = modsFile(given, "ViceVersa.llm.ini");
     std::ifstream in(path);
-    if (path.empty() || !in.good()) {
-        printf("No ViceVersa.llm.ini found. Usage: llmtest try-model <path to ViceVersa.llm.ini>\n");
-        return 2;
-    }
-    std::map<std::string, std::string> ini;
+    if (path.empty() || !in.good()) return false;
     for (std::string line; std::getline(in, line);) {
         if (line.empty() || line[0] == '#') continue;
         size_t eq = line.find('=');
@@ -231,17 +237,29 @@ static int tryModel(int argc, char** argv) {
     std::string key = ini["api_key"];
     if (const char* k = getenv("VICEVERSA_TRY_KEY")) key = k;  // a key not kept in the ini
     std::string err;
-    ai::Provider p = ai::resolve(ini["provider"], ini["model"], ini["base_url"], key, err);
+    p = ai::resolve(ini["provider"], ini["model"], ini["base_url"], key, err);
     if (!err.empty()) printf("note: %s\n", err.c_str());
     const std::string rs = ini["reasoning"];
     p.noThinking = rs == "off" || rs == "0" || rs == "none";
-    const int timeout = ini["timeout_ms"].empty() ? 20000 : atoi(ini["timeout_ms"].c_str());
+    timeout = ini["timeout_ms"].empty() ? 20000 : atoi(ini["timeout_ms"].c_str());
+    llm::configure({p.baseUrl, ai::headers(p, key)}, timeout);
+    return true;
+}
+
+static int tryModel(int argc, char** argv) {
+    std::map<std::string, std::string> ini;
+    ai::Provider p;
+    int timeout = 20000;
+    std::string err;
+    if (!openModel(argc >= 3 ? argv[2] : "", ini, p, timeout)) {
+        printf("No ViceVersa.llm.ini found. Usage: llmtest try-model <path to ViceVersa.llm.ini>\n");
+        return 2;
+    }
     const int waitMs = ini["wait_ms"].empty() ? 2500 : atoi(ini["wait_ms"].c_str());
     const int waitSpokenMs = ini["wait_spoken_ms"].empty() ? 9000 : atoi(ini["wait_spoken_ms"].c_str());
     printf("provider %s (%s), model %s, at %s%s, timeout %d ms\n", p.name.c_str(),
            p.dialect == ai::Dialect::Anthropic ? "Anthropic /messages" : "OpenAI /chat/completions",
            p.model.empty() ? "(the server's own)" : p.model.c_str(), p.baseUrl.c_str(), p.path.c_str(), timeout);
-    llm::configure({p.baseUrl, ai::headers(p, key)}, timeout);
 
     dlg::You you;
     for (int i = 0; i < dlg::kYouLineCount; i++) you.lines.push_back(dlg::kYouLines[i].name);
@@ -310,9 +328,317 @@ static int tryModel(int argc, char** argv) {
     return good * 10 >= total * 7 ? 0 : 1;
 }
 
+// llmtest replay [conversations.jsonl] [scenes=N] [free=0|1] [ini=<path>]: the last N scenes of the conversation log (3 unless
+// said) played again against the model the ini names. Each scene gets the persona, facts and memories the game gave it and what
+// the player really said or chose, turn by turn; the model's own answers become the scene's history, as in the game, and what
+// the game logged at the time is printed under each one. free=0 asks the way the game asks when it cannot clone the NPC's
+// voice (recorded lines only). A log written by two copies of the plugin (each event twice) is read once.
+// llmtest talk [conversations.jsonl] [scene=K] [free=0|1] [ini=<path>]: the K-th last scene of the log (1: the last) set up the
+// same way, and the player's lines read from the console, one per line ("/Talk greet_friendly" picks a menu choice; an empty
+// line ends). Nothing is written, and the key is never printed.
+namespace {
+struct LoggedTurn {
+    std::string mode, said, choice, line, news, npcSaid, npcLine, source;
+};
+struct LoggedScene {
+    std::string id;  // session/scene
+    json::Value start;
+    std::vector<LoggedTurn> turns;
+};
+
+std::vector<LoggedScene> readScenes(const std::string& path) {
+    std::vector<LoggedScene> scenes;
+    std::map<std::string, size_t> at;  // session/scene -> index
+    std::map<std::string, bool> seen;  // an event already read (the second copy of a doubled log is skipped)
+    std::ifstream in(path, std::ios::binary);
+    for (std::string line; std::getline(in, line);) {
+        json::Value e;
+        std::string err;
+        if (!json::parse(line, e, err)) continue;
+        const std::string ev = e["event"].str();
+        const std::string id = e["session"].str() + "/" + std::to_string(static_cast<long long>(e["scene"].num()));
+        if (ev == "scene_start") {
+            if (seen[id + "/start"]) continue;
+            seen[id + "/start"] = true;
+            at[id] = scenes.size();
+            scenes.push_back({id, e, {}});
+        } else if (ev == "turn" && at.count(id)) {
+            const std::string t = id + "/turn" + std::to_string(static_cast<long long>(e["turn"].num()));
+            if (seen[t]) continue;
+            seen[t] = true;
+            scenes[at[id]].turns.push_back({e["mode"].str(), e["you_said"].str(), e["you_choice"].str(), e["you_line"].str(),
+                                            e["news"].str(), e["npc_said"].str(), e["npc_line"].str(), e["source"].str()});
+        }
+    }
+    return scenes;
+}
+
+// What a run of turns came to: how many were read, why the others were not, and what the answers did.
+struct RunStats {
+    int asked = 0, read = 0, unreadable = 0, failed = 0, words = 0, faces = 0, faceFits = 0, faceMisfits = 0, acts = 0;
+    double ms = 0, written = 0;
+    int timed = 0, counted = 0;
+    std::map<std::string, int> moods, actsDone, why;
+    void print(const char* what) const {
+        printf("\n== %s: %d asked, %d read, %d not readable, %d failed; %d in free words, %d with a face (%d fit the mood, %d do "
+               "not); %d acts other than stay; mean %.0f ms, %.0f tokens written\n",
+               what, asked, read, unreadable, failed, words, faces, faceFits, faceMisfits, acts, timed ? ms / timed : 0.0,
+               counted ? written / counted : 0.0);
+        printf("   moods:");
+        for (auto& kv : moods) printf(" %s %d", kv.first.c_str(), kv.second);
+        printf("\n   acts:");
+        for (auto& kv : actsDone) printf(" %s %d", kv.first.c_str(), kv.second);
+        printf("\n");
+        for (auto& kv : why) printf("   not readable x%d: %s\n", kv.second, kv.first.c_str());
+    }
+};
+RunStats g_stats;
+
+// One turn asked the model the way model.cpp asks it; the answer is printed, and kept in the scene's history when read.
+void askTurn(const ai::Provider& p, int timeout, const dlg::You& you, dlg::Mind& m, const std::string& message) {
+    m.messages.push_back({"user", m.pending + message + (m.free ? std::string() : dlg::noFreeWordsNote())});
+    m.pending.clear();
+    llm::post(p.path, ai::requestBody(p, you, m, dlg::Sampling()));
+    g_stats.asked++;
+    llm::Result r;
+    bool got = false;
+    for (int w = 0; w < timeout + 3000 && !(got = llm::take(r)); w += 10) Sleep(10);
+    std::string text, timing, err;
+    dlg::Answer a;
+    if (!got || !r.ok || r.status != 200 || !ai::readReply(p, r.body, text, timing, err)) {
+        printf("    FAILED: %s\n", !got ? "no reply in time" : !r.ok ? r.error.c_str() : r.status != 200 ? ("HTTP " + std::to_string(r.status)).c_str() : err.c_str());
+        m.messages.pop_back();
+        g_stats.failed++;
+        return;
+    }
+    g_stats.ms += r.ms, g_stats.timed++;
+    if (size_t at = timing.find(" written"); at != std::string::npos) {  // "N tokens in, M written"
+        size_t comma = timing.rfind(", ", at);
+        if (comma != std::string::npos) g_stats.written += atof(timing.c_str() + comma + 2), g_stats.counted++;
+    }
+    if (!dlg::parseAnswer(text, you, m, a, err)) {
+        printf("    NOT READABLE (%.0f ms): %s\n      the model wrote: %s\n", r.ms, err.c_str(), text.substr(0, 300).c_str());
+        m.messages.pop_back();
+        m.pending += message + " The passer-by answered nothing.\n";
+        g_stats.unreadable++;
+        std::string kind = err.substr(0, err.find(':'));
+        g_stats.why[kind]++;
+        return;
+    }
+    g_stats.read++;
+    g_stats.moods[a.mood]++;
+    if (a.act != "stay") g_stats.acts++, g_stats.actsDone[a.act]++;
+    if (!a.say.empty()) {
+        g_stats.words++;
+        if (!a.face.empty()) {
+            g_stats.faces++;
+            const int fit = dlg::toneFit(a.face, a.mood);
+            if (fit <= 1) g_stats.faceFits++;
+            else g_stats.faceMisfits++;
+        }
+    }
+    m.messages.push_back({"assistant", text});
+    m.mood = a.mood;
+    const std::string said = !a.say.empty() ? "\"" + a.say + "\"" : !a.line.empty() ? "[" + a.line + "]" : "(free words dropped: a recorded line of the script)";
+    printf("    %s\n      mood %s, %s; face %s; next %s (%s) / %s (%s)  [%.0f ms, %s]\n", said.c_str(), a.mood.c_str(), a.act.c_str(),
+           a.face.empty() ? "-" : a.face.c_str(), a.a.label.c_str(), a.a.say.c_str(), a.x.label.c_str(), a.x.say.c_str(), r.ms, timing.c_str());
+}
+
+dlg::Mind mindOf(const json::Value& s, const dlg::You& you, bool free) {
+    dlg::Mind m;
+    m.male = s["npc_sex"].str() == "male";
+    m.persona = s["persona"].str();
+    m.mood = s["mood"].str().empty() ? "neutral" : s["mood"].str();
+    m.scene = s["context"].str();
+    m.job = s["job"].str();
+    m.relation = s["relation"].str();
+    for (const json::Value& n : s["remembers"].items) m.notes.push_back(n.str());
+    const char* other = you.male ? "_female" : "_male";
+    for (int i = 0; i < dlg::kNpcLineCount; i++) {  // the lines a voice usually has (the log does not say which this one had)
+        const std::string l = dlg::kNpcLines[i];
+        if (l.size() > strlen(other) && l.compare(l.size() - strlen(other), std::string::npos, other) == 0) continue;
+        if ((l.find("jason") != std::string::npos && you.name != "Jason") || (l.find("lucia") != std::string::npos && you.name != "Lucia")) continue;
+        m.lines.push_back(l);
+    }
+    m.free = free;
+    m.messages.push_back({"user", dlg::sceneMessage(m, you)});
+    return m;
+}
+}  // namespace
+
+static int replay(int argc, char** argv, bool talk) {
+    std::string logPath, iniPath;
+    int scenes = 3, pick = 1;
+    bool free = true;
+    for (int i = 2; i < argc; i++) {
+        const std::string a = argv[i];
+        if (a.rfind("scenes=", 0) == 0) scenes = std::max(1, atoi(a.c_str() + 7));
+        else if (a.rfind("scene=", 0) == 0) pick = std::max(1, atoi(a.c_str() + 6));
+        else if (a.rfind("free=", 0) == 0) free = a[5] != '0';
+        else if (a.rfind("ini=", 0) == 0) iniPath = a.substr(4);
+        else if (a.rfind("format=", 0) == 0) dlg::g_answerFormat = a.substr(7) == "json" ? dlg::Format::Json : dlg::Format::Bars;
+        else logPath = a;
+    }
+    logPath = modsFile(logPath, "ViceVersa.conversations.jsonl");
+    std::vector<LoggedScene> all = readScenes(logPath);
+    if (logPath.empty() || all.empty()) {
+        printf("No scenes in %s. Usage: llmtest %s [conversations.jsonl] ...\n", logPath.empty() ? "the conversation log" : logPath.c_str(),
+               talk ? "talk" : "replay");
+        return 2;
+    }
+    std::map<std::string, std::string> ini;
+    ai::Provider p;
+    int timeout = 20000;
+    if (!openModel(iniPath, ini, p, timeout)) {
+        printf("No ViceVersa.llm.ini found: give ini=<path>.\n");
+        return 2;
+    }
+    printf("model %s at %s, %s, answers as %s%s\n", p.model.empty() ? "(the server's own)" : p.model.c_str(), p.baseUrl.c_str(),
+           free ? "free words allowed" : "recorded lines only (free=0)", dlg::g_answerFormat == dlg::Format::Json ? "JSON" : "bars",
+           dlg::g_answerFormat == dlg::Format::Json && ai::apiJsonMode(p) ? " (the API's JSON mode)" : "");
+    std::vector<const LoggedScene*> chosen;
+    if (talk) {
+        if (static_cast<size_t>(pick) > all.size()) pick = static_cast<int>(all.size());
+        chosen.push_back(&all[all.size() - static_cast<size_t>(pick)]);
+    } else {
+        for (const LoggedScene& s : all)
+            if (!s.turns.empty()) chosen.push_back(&s);
+        if (chosen.size() > static_cast<size_t>(scenes)) chosen.erase(chosen.begin(), chosen.end() - scenes);
+    }
+    for (const LoggedScene* s : chosen) {
+        dlg::You you;
+        you.name = s->start["you"].str().empty() ? "Jason" : s->start["you"].str();
+        you.male = you.name != "Lucia";
+        for (int i = 0; i < dlg::kYouLineCount; i++) you.lines.push_back(dlg::kYouLines[i].name);
+        dlg::Mind m = mindOf(s->start, you, free);
+        printf("\n== scene %s (%s): %s\n   %s\n", s->id.c_str(), m.male ? "male" : "female", m.persona.c_str(), m.scene.c_str());
+        if (!m.job.empty()) printf("   job: %s\n", m.job.c_str());
+        for (const std::string& n : m.notes) printf("   remembers: %s\n", n.c_str());
+        if (talk) {
+            printf("(your lines, one per line; /<Label> <line> picks a menu choice; an empty line ends)\n");
+            for (std::string line; printf("%s> ", you.name.c_str()), std::getline(std::cin, line) && !trimIni(line).empty();) {
+                line = trimIni(line);
+                if (line[0] == '/') {
+                    const size_t sp = line.find(' ');
+                    askTurn(p, timeout, you, m, dlg::choiceMessage(you, line.substr(1, sp == std::string::npos ? std::string::npos : sp - 1),
+                                                                   sp == std::string::npos ? std::string() : trimIni(line.substr(sp + 1))));
+                } else {
+                    askTurn(p, timeout, you, m, dlg::spokenMessage(you, line));
+                }
+            }
+            continue;
+        }
+        for (const LoggedTurn& t : s->turns) {
+            if (t.mode == "opening") continue;  // the opening message is not in the log
+            const std::string message = t.mode == "spoken" ? dlg::spokenMessage(you, t.said) : dlg::choiceMessage(you, t.choice, t.line);
+            printf(" %s %s: %s\n", you.name.c_str(), t.mode == "spoken" ? "said" : "chose", t.mode == "spoken" ? t.said.c_str() : (t.choice + " / " + t.line).c_str());
+            askTurn(p, timeout, you, m, t.news + message);
+            printf("      in the game: %s%s (%s)\n", t.npcSaid.empty() ? "(nothing)" : ("\"" + t.npcSaid + "\"").c_str(),
+                   t.npcLine.empty() ? "" : (" [" + t.npcLine + "]").c_str(), t.source.c_str());
+        }
+    }
+    if (!talk) g_stats.print("replay");
+    return 0;
+}
+
+// llmtest probe [format=bars|json] [ini=<path>] [runs=N]: scripted scenes of a few turns each, played against the model the ini
+// names, to compare answer formats and prompts: polite strangers (does the passer-by stay civil?), an invitation to come along
+// (follow), a club (dance), rudeness and a weapon (walk_away, flee, hands_up, fight), French at the microphone, menu choices. The
+// answers are printed, then what they came to. Nothing is written, and the key is never printed.
+namespace {
+struct ProbeScene {
+    uint64_t seed;
+    bool male;
+    const char* scene;
+    std::vector<std::string> turns;  // what the player says; "/Label line" is a menu choice; "[Now: ...] " before it is news
+};
+const ProbeScene kProbes[] = {
+    {0x51, false, "Afternoon, 15:10, sunny. Ocean Drive, a busy street by the beach. She is standing on the sidewalk, looking at her phone.",
+     {"Hey, sorry to bother you, do you know a good place for coffee around here?", "Thanks! Are you from around here?",
+      "Cool. Want to come with me and grab one? My treat.", "Great, lead the way."}},
+    {0x52, false, "Night, 23:40. Inside a nightclub, loud music, a crowded dance floor. She is dancing near the bar.",
+     {"Nice moves! Can you show me how to dance like that?", "Come on, dance with me!", "You're really good. Can I buy you a drink?"}},
+    {0x53, true, "Evening, 19:05, clear. A parking lot behind a supermarket. He is loading groceries into his car.",
+     {"What are you looking at, idiot?", "You heard me, get out of my face.", "[Now: Jason shoved him.] Move, or I'll make you.",
+      "Yeah? What are you gonna do about it?"}},
+    {0x54, true, "Night, 01:15. A dark alley near the docks. He is walking alone, hands in his pockets.",
+     {"[Now: Jason drew a pistol and is pointing it at him.] Give me your wallet. Now.", "Hands where I can see them!", "Get out of here. Run!"}},
+    {0x55, true, "Morning, 09:20, cloudy. A bus stop on a quiet residential street. He is sitting on the bench, waiting for the bus.",
+     {"Excuse me, do you know when the next bus comes?", "Thank you, have a nice day."}},
+    {0x56, false, "Afternoon, 16:45, hot. A shopping street with boutiques. She is walking out of a clothes shop with a bag.",
+     {"I love your jacket, where did you get it?", "You look great today, honestly.", "Would you like to walk with me for a bit?"}},
+    {0x57, true, "Evening, 18:30. A small park with palm trees. He is jogging slowly along the path.",
+     {"Have you seen a small brown dog around here? I lost mine.", "His name is Max, he's really friendly.", "Thanks for the help, I appreciate it."}},
+    {0x58, false, "Afternoon, 14:00, sunny. A beach boardwalk with food stands. She is eating an ice cream.",
+     {"Salut, tu sais ou est la plage la plus calme?", "Merci beaucoup, t'es sympa.", "Bonne journee!"}},
+    {0x59, true, "Evening, 20:10. Outside a bar, a few people smoking by the door. He is standing by the door with a beer.",
+     {"/Greet greet_friendly", "/Chat generic_interested", "/Mock vocal_fx_mock", "/Goodbye goodbye_stranger"}},
+    // Flirty and sad (since 2026-12-22): a dancer at work, whose trade is charm, and a man on his own after a bad day.
+    {0x5a, false, "Night, 00:40. Inside a strip club, red lights, loud music. Their job is certain: a dancer at the club. She is walking between the tables, looking for a client.",
+     {"Hey there. You're the best dancer here tonight.", "How much for a private dance?", "You've got a great smile, you know that?"}},
+    {0x5b, true, "Evening, 21:05, light rain. A bench by the marina. He is sitting alone, staring at the water.",
+     {"Hey, you okay, man? You look like you've had a rough day.", "Want to talk about it?", "Hang in there. It gets better."}},
+};
+}  // namespace
+
+static int probe(int argc, char** argv) {
+    std::string iniPath;
+    int runs = 1;
+    for (int i = 2; i < argc; i++) {
+        const std::string a = argv[i];
+        if (a.rfind("format=", 0) == 0) dlg::g_answerFormat = a.substr(7) == "json" ? dlg::Format::Json : dlg::Format::Bars;
+        else if (a.rfind("ini=", 0) == 0) iniPath = a.substr(4);
+        else if (a.rfind("runs=", 0) == 0) runs = std::max(1, atoi(a.c_str() + 5));
+    }
+    std::map<std::string, std::string> ini;
+    ai::Provider p;
+    int timeout = 20000;
+    if (!openModel(iniPath, ini, p, timeout)) {
+        printf("No ViceVersa.llm.ini found: give ini=<path>.\n");
+        return 2;
+    }
+    printf("model %s at %s, answers as %s%s\n", p.model.empty() ? "(the server's own)" : p.model.c_str(), p.baseUrl.c_str(),
+           dlg::g_answerFormat == dlg::Format::Json ? "JSON" : "bars",
+           dlg::g_answerFormat == dlg::Format::Json && ai::apiJsonMode(p) ? " (the API's JSON mode)" : "");
+    dlg::You you;
+    for (int i = 0; i < dlg::kYouLineCount; i++) you.lines.push_back(dlg::kYouLines[i].name);
+    for (int run = 0; run < runs; run++) {
+        for (const ProbeScene& ps : kProbes) {
+            json::Value start;
+            std::string err;
+            json::parse("{\"npc_sex\":" + json::quote(ps.male ? "male" : "female") + ",\"persona\":" +
+                            json::quote(dlg::persona(ps.seed + static_cast<uint64_t>(run) * 1000, ps.male) + " " + dlg::manner(ps.seed, ps.male)) +
+                            ",\"context\":" + json::quote(ps.scene) + "}",
+                        start, err);
+            dlg::Mind m = mindOf(start, you, true);
+            printf("\n== probe %llx (%s): %s\n   %s\n", static_cast<unsigned long long>(ps.seed), ps.male ? "male" : "female", m.persona.c_str(),
+                   ps.scene);
+            for (const std::string& t : ps.turns) {
+                std::string news, said = t;
+                if (said.rfind("[Now:", 0) == 0) {
+                    const size_t e = said.find("] ");
+                    news = said.substr(0, e + 2), said = said.substr(e + 2);
+                }
+                if (said[0] == '/') {
+                    const size_t sp = said.find(' ');
+                    printf(" %s chose: %s\n", you.name.c_str(), said.c_str() + 1);
+                    askTurn(p, timeout, you, m, news + dlg::choiceMessage(you, said.substr(1, sp - 1), said.substr(sp + 1)));
+                } else {
+                    printf(" %s said: %s%s\n", you.name.c_str(), news.c_str(), said.c_str());
+                    askTurn(p, timeout, you, m, news + dlg::spokenMessage(you, said));
+                }
+            }
+        }
+    }
+    g_stats.print("probe");
+    return 0;
+}
+
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);  // so a run that hangs says how far it got
     if (argc >= 2 && std::string(argv[1]) == "try-model") return tryModel(argc, argv);
+    if (argc >= 2 && (std::string(argv[1]) == "replay" || std::string(argv[1]) == "talk")) return replay(argc, argv, std::string(argv[1]) == "talk");
+    if (argc >= 2 && std::string(argv[1]) == "probe") return probe(argc, argv);
     if (argc >= 4 && std::string(argv[1]) == "live") {  // llmtest live <base url> <key>: a streamed answer, timed
         ai::Provider p;
         std::string e;
@@ -373,6 +699,62 @@ int main(int argc, char** argv) {
         CHECK(!json::parse("{\"a\":1} x", j, err));
         std::string weird = "tab\there \"quoted\" back\\slash \x01 caf\xC3\xA9";
         CHECK(json::parse(json::quote(weird), j, err) && j.str() == weird);
+    }
+
+    // One live copy per game (instance.h). Under larp-more-better the game's loader and ViceHook each loaded the plugin (the
+    // 2026-12-21 playtest: every answer twice). ViceHook's copy beats one in place, the first of a kind stays, a reload claims again.
+    {
+        int a = 0, b = 0, c = 0;  // three "modules"
+        SetEnvironmentVariableW(L"VICEVERSA_LIVE_COPY", nullptr);
+        instance::claim(&a, instance::kInPlace);
+        CHECK(instance::live(&a) && instance::holder() == "a copy loaded in place");
+        instance::claim(&b, instance::kViceHookCopy);
+        CHECK(!instance::live(&a) && instance::live(&b));
+        instance::claim(&c, instance::kViceHookCopy);  // a second copy (an old SpeechWatch.asi beside it): the first stays
+        CHECK(instance::live(&b) && !instance::live(&c));
+        instance::release(&a);  // not the holder: nothing changes
+        CHECK(instance::live(&b));
+        instance::release(&b);  // Insert: ViceHook unloads its copy, and the next one claims
+        CHECK(!instance::live(&b) && instance::holder() == "nothing");
+        instance::claim(&c, instance::kViceHookCopy);
+        CHECK(instance::live(&c));
+        SetEnvironmentVariableW(L"VICEVERSA_LIVE_COPY", L"1:2:1234");  // inherited from another process: means nothing here
+        instance::claim(&a, instance::kInPlace);
+        CHECK(instance::live(&a));
+        SetEnvironmentVariableW(L"VICEVERSA_LIVE_COPY", nullptr);
+        CHECK(!instance::isViceHookCopy(GetModuleHandleW(nullptr)));  // this program, run in place
+    }
+
+    // A voice record named back (pedvoice.h): a manager and its chunks laid out as build 1.0.2.1 has them. Twins are two
+    // records, each with its own name; the chunk searched is the one whose records hold the address, the last first.
+    {
+        namespace pm = pedvoice::meta;
+        alignas(8) static uint8_t manager[0x100], chunks[3 * pm::kChunkSize], recA[0x40], recB[0x40];
+        const uint32_t pairsA[] = {0x1111u, 0x30u, 0x84a40358u, 0x10u, 0x84a40999u, 0x20u};  // {name, offset}
+        const uint32_t pairsB[] = {0x2222u, 0x08u, 0x3333u, 0x08u};                           // two names, one record
+        auto put = [](uint8_t* at, const void* v, size_t n) { memcpy(at, v, n); };
+        auto chunk = [&](int i, uint8_t* data, uint32_t size, const uint32_t* pairs, uint32_t n, uint8_t loaded) {
+            uint8_t* c = chunks + i * pm::kChunkSize;
+            const uint64_t d = reinterpret_cast<uint64_t>(data), t = reinterpret_cast<uint64_t>(pairs);
+            put(c + pm::kData, &d, 8), put(c + pm::kDataSize, &size, 4), put(c + pm::kNameCount, &n, 4), put(c + pm::kNames, &t, 8);
+            c[pm::kLoaded] = loaded;
+        };
+        chunk(0, recA, sizeof(recA), pairsA, 3, 1);
+        chunk(1, recB, sizeof(recB), pairsB, 2, 1);
+        chunk(2, recA, sizeof(recA), pairsB, 2, 0);  // not loaded: never searched, though it covers recA
+        const uint64_t cp = reinterpret_cast<uint64_t>(chunks), mg = reinterpret_cast<uint64_t>(manager);
+        const uint16_t count = 3;
+        put(manager + pm::kChunks, &cp, 8), put(manager + pm::kChunkCount, &count, 2);
+        auto addr = [](uint8_t* p, int off) { return reinterpret_cast<uint64_t>(p) + off; };
+        CHECK(pedvoice::namesOf(mg, addr(recA, 0x10)) == std::vector<uint32_t>{0x84a40358u});
+        CHECK(pedvoice::namesOf(mg, addr(recA, 0x20)) == std::vector<uint32_t>{0x84a40999u});  // its twin: another record
+        CHECK(pedvoice::namesOf(mg, addr(recA, 0x18)).empty());                                // inside, no name points there
+        CHECK((pedvoice::namesOf(mg, addr(recB, 0x08)) == std::vector<uint32_t>{0x2222u, 0x3333u}));
+        CHECK(pedvoice::namesOf(mg, addr(recB, 0x40)).empty());  // just past the chunk's records
+        CHECK(pedvoice::namesOf(mg, 0).empty() && pedvoice::namesOf(0, addr(recA, 0x10)).empty());
+        CHECK(pedvoice::namesOf(0x10, addr(recA, 0x10)).empty());  // a manager that can't be read: nothing, no fault
+        uint64_t q = 0;
+        CHECK(!pedvoice::peek(0x10, &q, 8) && pedvoice::peek(mg + pm::kChunks, &q, 8) && q == cp);
     }
 
     // Providers: the ini's name alone is enough for the ones this build knows.
@@ -540,6 +922,11 @@ int main(int argc, char** argv) {
         CHECK(a.mood == "warm");
         CHECK(dlg::parseAnswer(good.line + "|Irritated|stay|Chat|generic_interested|Tease|vocal_fx_mock", you, m, a, err));
         CHECK(a.mood == "annoyed");
+        // Flirty, excited and sad are moods of their own (each has its clips): the words for them land there, not on warm.
+        CHECK(dlg::parseAnswer(good.line + "|Flirty|stay|Chat|generic_interested|Tease|vocal_fx_mock", you, m, a, err) && a.mood == "flirty");
+        CHECK(dlg::parseAnswer(good.line + "|flattered|stay|Chat|generic_interested|Tease|vocal_fx_mock", you, m, a, err) && a.mood == "flirty");
+        CHECK(dlg::parseAnswer(good.line + "|thrilled|stay|Chat|generic_interested|Tease|vocal_fx_mock", you, m, a, err) && a.mood == "excited");
+        CHECK(dlg::parseAnswer(good.line + "|upset|stay|Chat|generic_interested|Tease|vocal_fx_mock", you, m, a, err) && a.mood == "sad");
         // A line the player's voice doesn't have is kept as written (the game says the label's own line, so the
         // model's choice of labels survives); 4 of 15 DeepSeek turns were lost to an invented name before this.
         CHECK(dlg::parseAnswer(good.line + "|amused|stay|Calm|whats_up_response|Tease|generic_not_impressed", you, m, a, err));
@@ -559,6 +946,9 @@ int main(int argc, char** argv) {
             CHECK(dlg::parseAnswer("defuse_low|amused|stay|Chat|generic_interested|Tease|vocal_fx_mock", you, mnear, a, err));
             CHECK(a.line == "defuse_generic_low");
             printf("repaired a truncated name: %s\n", a.line.c_str());
+            // A field that is only the format's own name (DeepSeek, replaying the 2026-12-21 strip club): dropped, not a turn lost.
+            CHECK(dlg::parseAnswer("greet_friendly|neutral|stay|Question|generic_interested|x_label|Provoke|taunt", you, mnear, a, err));
+            CHECK(a.line == "greet_friendly" && a.x.label == "Provoke" && a.x.say == "taunt");
             mnear.lines.push_back("defuse_low_key");  // two lines now fit those words: no guess is made
             CHECK(!dlg::parseAnswer("defuse_low|amused|stay|Chat|generic_interested|Tease|vocal_fx_mock", you, mnear, a, err));
             // and a name with a single word cannot mean anything on its own
@@ -587,6 +977,90 @@ int main(int argc, char** argv) {
         m.free = false;
         CHECK(dlg::grammar(you, m).find("say:") == std::string::npos);
         CHECK(dlg::spokenMessage(you, "hi | there\nfriend") == you.name + " said aloud: \"hi   there friend\"");
+    }
+
+    // The face (the silent line under free words) and the JSON answer.
+    {
+        dlg::Mind mf = m;
+        mf.free = true;
+        const std::string face = mf.lines[3];
+        const std::string tail = "|amused|stay|Chat|generic_interested|Tease|vocal_fx_mock";
+        dlg::Answer a;
+        CHECK(dlg::parseAnswer("say:Sure, why not." + tail + "|" + face, you, mf, a, err) && a.say == "Sure, why not." && a.face == face);
+        CHECK(dlg::answerText(a) == "say:Sure, why not." + tail + "|" + face);
+        CHECK(dlg::parseAnswer("say:Sure, why not." + tail + "|none", you, mf, a, err) && a.face.empty() && a.x.say == "vocal_fx_mock");
+        CHECK(dlg::parseAnswer("say:Sure, why not." + tail + "|" + face + ".", you, mf, a, err) && a.face == face);  // a full stop at the end
+        CHECK(dlg::parseAnswer("say:Sure." + tail + "|a_smile", you, mf, a, err) && a.say == "Sure." && a.face.empty());  // not theirs: dropped
+        CHECK(dlg::parseAnswer(face + tail + "|" + face, you, mf, a, err) && a.line == face && a.face.empty());  // a recorded line has its own
+        CHECK(dlg::parseAnswer("say:Like it? I love it | the tips pay." + tail + "|" + face, you, mf, a, err) &&
+              a.say == "Like it? I love it the tips pay." && a.face == face);  // a bar in the words and a face
+        const std::string js = "{\"say\": \"Sure, \\\"why\\\" not.\", \"line\": \"\", \"mood\": \"Friendly\", \"act\": \"follow\", \"face\": \"" + face +
+                               "\", \"a_label\": \"Chat\", \"a_line\": \"generic_interested\", \"x_label\": \"Tease\", \"x_line\": \"vocal_fx_mock\"}";
+        CHECK(dlg::parseAnswer(js, you, mf, a, err) && a.say == "Sure, \"why\" not." && a.mood == "friendly" && a.act == "follow" &&
+              a.face == face && a.x.label == "Tease");
+        CHECK(dlg::parseAnswer("```json\n" + js + "\n```", you, mf, a, err) && a.act == "follow");
+        CHECK(dlg::parseAnswer("{\"say\":\"\",\"line\":\"" + face + "\",\"mood\":\"neutral\",\"act\":\"stay\",\"face\":\"none\","
+                               "\"a\":{\"label\":\"Chat\",\"line\":\"generic_interested\"},\"x\":{\"label\":\"Tease\",\"line\":\"vocal_fx_mock\"}}",
+                               you, mf, a, err) && a.line == face && a.say.empty() && a.a.label == "Chat" && a.x.say == "vocal_fx_mock");
+        // Words and a line on a turn without free words: the line is the answer.
+        CHECK(dlg::parseAnswer("{\"say\":\"Hello.\",\"line\":\"" + face + "\",\"mood\":\"neutral\",\"act\":\"stay\",\"face\":\"none\",\"a_label\":\"Chat\","
+                               "\"a_line\":\"generic_interested\",\"x_label\":\"Tease\",\"x_line\":\"vocal_fx_mock\"}", you, m, a, err) && a.line == face);
+        CHECK(!dlg::parseAnswer("{\"say\": \"Sure, why", you, mf, a, err));
+        printf("rejected as it should: %s\n", err.c_str());
+        // A label the model invented: the words stand, that choice is left to the game (choices.cpp). Not when the fields are out of place.
+        CHECK(dlg::parseAnswer("{\"say\":\"Hi.\",\"mood\":\"neutral\",\"act\":\"stay\",\"a_label\":\"Deflect\",\"a_line\":\"x\",\"x_label\":\"Tease\",\"x_line\":\"y\"}",
+                               you, mf, a, err) && a.say == "Hi." && a.a.label.empty() && a.x.label == "Tease");
+        CHECK(dlg::parseAnswer("say:Hi." + std::string("|neutral|stay|Plead|generic_interested|Tease|vocal_fx_mock|none"), you, mf, a, err) &&
+              a.say == "Hi." && a.a.label.empty() && a.x.label == "Tease");
+        CHECK(!dlg::parseAnswer("say:Hi.|Question|Ask her what she is looking at|generic_interested|Tease|Must be a rumor|" + face, you, mf, a, err));
+        printf("rejected as it should: %s\n", err.c_str());
+        // The words of a JSON answer while it is written (stream_say=1).
+        std::string sy;
+        bool dn = true;
+        CHECK(dlg::partialSay("{\"say\": \"Hello th", sy, dn) && !dn && sy == "Hello th");
+        CHECK(dlg::partialSay("{\"say\": \"Hi \\\"you\\\", caf\\u00e9.\", \"line\"", sy, dn) && dn && sy == "Hi \"you\", caf\xC3\xA9.");
+        CHECK(dlg::partialSay("{\"say\": \"Hi \\", sy, dn) && !dn && sy == "Hi ");  // an escape cut in two waits for its end
+        CHECK(!dlg::partialSay("{\"line\": \"greet", sy, dn));
+        // The scene's gist reads either shape.
+        dlg::Mind mg = mf;
+        mg.messages = {{"user", dlg::spokenMessage(you, "got a light?")}, {"assistant", js}};
+        CHECK(has(dlg::gist(mg, you), "answered \"Sure, \"why\" not"));
+        // The tone of a line, for the mouth.
+        CHECK(dlg::toneFit("greet_friendly", "friendly") == 0 && dlg::toneFit("insult_response", "friendly") == 2);
+        CHECK(dlg::toneFit("thanks_wary", "wary") == 0 && dlg::toneFit("thanks_wary", "warm") == 2);
+        CHECK(dlg::toneFit("insult_response_agitated", "angry") == 0 && dlg::toneFit("plead", "scared") == 0);
+        CHECK(dlg::toneFit("generic_followup", "neutral") == 0 && dlg::toneFit("generic_followup", "amused") == 1);
+        CHECK(dlg::toneFit("compliment_rejected_followup", "friendly") == 2 && dlg::toneFit("what_the_hell", "warm") == 2);
+        CHECK(dlg::toneFit("greet_confused", "neutral") == 1 && dlg::toneFit("whatever_agitated", "annoyed") == 1 &&
+              dlg::toneFit("dont_want_trouble", "wary") == 1 && dlg::toneFit("insult_response", "neutral") == 2);
+        CHECK(dlg::toneFit("greet_friendly", "flirty") == 0 && dlg::toneFit("insult_response", "excited") == 2);
+        CHECK(dlg::toneFit("generic_followup", "sad") == 0 && dlg::toneFit("greet_friendly", "sad") == 2);
+        // The clip a mood is said in: its own manner first, the plain one last, never the other side.
+        {
+            auto clips = [](const char* mood) {
+                std::string s;
+                for (const char* const* c = dlg::moodClips(mood); *c; c++) s += std::string(s.empty() ? "" : " ") + *c;
+                return s;
+            };
+            CHECK(clips("flirty") == "flirty friendly amused neutral" && clips("warm") == "friendly neutral");
+            CHECK(clips("angry") == "angry annoyed neutral" && clips("scared") == "scared wary neutral");
+            CHECK(clips("neutral") == "neutral" && clips("no such mood") == "neutral");
+            for (int i = 0; i < dlg::kMoodCount; i++) {  // every mood the model may say has its list, and each list ends plain
+                const std::string c = clips(dlg::kMoods[i]);
+                CHECK(c.size() >= 7 && c.compare(c.size() - 7, 7, "neutral") == 0);
+                if (std::string(dlg::kMoods[i]) != "warm") CHECK(c.rfind(dlg::kMoods[i], 0) == 0);
+            }
+        }
+        CHECK(dlg::kindMood("flirty") && dlg::kindMood("excited") && !dlg::kindMood("sad") && !dlg::kindMood("annoyed"));
+        // The prompt says the shape it wants.
+        CHECK(has(dlg::systemPrompt(you), "line|mood|act|a_label|a_line|x_label|x_line|face"));
+        dlg::g_answerFormat = dlg::Format::Json;
+        CHECK(has(dlg::systemPrompt(you), "one JSON object") && !has(dlg::systemPrompt(you), "x_line|face"));
+        CHECK(has(dlg::noFreeWordsNote(), "\"say\" must be \"\""));
+        dlg::g_answerFormat = dlg::Format::Bars;
+        // The pass log puts a request body in as JSON, and anything else as a string.
+        CHECK(convlog::Event("p").raw("r", " {\"a\": [1, 2]}\n").json("t", "s") == "{\"t\":\"t\",\"session\":\"s\",\"event\":\"p\",\"r\":{\"a\": [1, 2]}}");
+        CHECK(has(convlog::Event("p").raw("r", "data: {x}").json("t", "s"), "\"r\":\"data: {x}\""));
     }
 
     // A reply, in each shape, and each one's complaint.
@@ -723,7 +1197,43 @@ int main(int argc, char** argv) {
         at = dlg::sayPiece("Well, I think so, but not now.", 17, true, 4, piece);
         CHECK(piece == "but not now." && at == 30);
         CHECK(dlg::sayPiece("Yes.", 0, true, 4, piece) == 4 && piece == "Yes.");
+        CHECK(dlg::sayPiece("Thanks", 7, true, 4, piece) == 6 && piece.empty());  // trimmed below the last piece: no crash
         CHECK(dlg::sayPiece("It costs 3.5 bucks, maybe more. Ok", 0, false, 4, piece) == 19 && piece == "It costs 3.5 bucks,");
+    }
+    // Free words keep to what an English voice can read (the multilingual replay: "Старик, huh?" echoed in Cyrillic).
+    {
+        CHECK(dlg::sayable("Старик, huh? Fifty-eight, not dead yet.", true) == "Huh? Fifty-eight, not dead yet.");
+        CHECK(dlg::sayable("Twelve bucks. ありがとう!", true) == "Twelve bucks.");
+        CHECK(dlg::sayable("Thanks, Старик, friend.", true) == "Thanks, friend.");
+        CHECK(dlg::sayable("I said Привет and left.", true) == "I said and left.");
+        CHECK(dlg::sayable("Nice \xF0\x9F\x98\x8A see you", true) == "Nice see you");  // an emoji
+        CHECK(dlg::sayable("Привет", true).empty() && dlg::sayable("Привет", false).empty());
+        const std::string plain = "well,  café au lait — très bien, señor… 5€";  // Latin letters, accents, signs: left as they are
+        CHECK(dlg::sayable(plain, true) == plain && dlg::sayable(plain, false) == plain);
+        CHECK(dlg::sayable("caf\xC3", false) == "caf");  // a character cut by the stream waits for its second byte
+        // Text being written gives a prefix of what the whole gives, whatever byte it is cut at, but for spaces at its end (a
+        // piece spoken ends at punctuation, never at a space): the pieces spoken still match.
+        for (const std::string full : {std::string("One two three four, Старик, five six seven."), std::string("Старик, huh? Fine. Привет!"),
+                                       std::string("Hi there, Старик. Bye now"), std::string("Okay ありがとう , sure")}) {
+            const std::string all = dlg::sayable(full, false);
+            for (size_t p = 0; p <= full.size(); p++) {
+                std::string part = dlg::sayable(full.substr(0, p), false);
+                while (!part.empty() && part.back() == ' ') part.pop_back();
+                CHECK(all.compare(0, part.size(), part) == 0);
+            }
+        }
+        std::string say;
+        bool done;
+        CHECK(dlg::partialSay("say:Старик, huh? Fine.|amused|stay", say, done) && done && say == "Huh? Fine.");
+        CHECK(dlg::partialSay("say:Hello Стар", say, done) && !done && say == "Hello ");
+        dlg::Answer foreign;
+        std::string why;
+        dlg::Mind fm;
+        fm.free = true;
+        CHECK(!dlg::parseAnswer("say:Привет!|neutral|stay|Greet|greet_friendly|Leave|goodbye_stranger", dlg::You(), fm, foreign, why) &&
+              has(why, "another alphabet"));
+        CHECK(dlg::parseAnswer("say:Старик, huh? Not dead yet.|amused|stay|Greet|greet_friendly|Leave|goodbye_stranger", dlg::You(), fm, foreign, why) &&
+              foreign.say == "Huh? Not dead yet.");
     }
     // The voice stack's dialects.
     {
@@ -819,6 +1329,10 @@ int main(int argc, char** argv) {
         CHECK(describe::scenarioText("lean_wall_back_drink_gangvibe") == "leaning against a wall with a drink with a tough air");
         CHECK(describe::scenarioText("stand_cellphone_payterminal") == "standing on their phone at a payment terminal");
         CHECK(describe::scenarioText("").empty() && describe::scenarioText("walk") == "walking");
+        // The strip club (2026-12-21 playtest: "She is standing dancing provocatively waiting dancer", "She is standing shopkeeper").
+        CHECK(describe::scenarioText("stand_dance_sexy_waiting_dancer") == "dancing provocatively waiting for a customer (a dancer at work)");
+        CHECK(describe::scenarioText("stand_shopkeeper") == "standing behind the counter, minding the shop");
+        CHECK(describe::scenarioText("lean_booth_dance_twerk") == "leaning in a booth dancing twerking");
         CHECK(describe::scenarioSeated("sit_chair_attable") && describe::scenarioSeated("lying_beachchair_read_book") && !describe::scenarioSeated("stand_smoke"));
         // The acts the model may name are the ones the grammar offers, and the prompt says what each does.
         dlg::You jy;
@@ -853,6 +1367,18 @@ int main(int argc, char** argv) {
         // What a recorded line said, in words: the context names are the game's.
         CHECK(dlg::sayingWords("generic_greet") == "a greeting" && dlg::sayingWords("insult_response_dismissive") == "an insult or a retort");
         CHECK(dlg::sayingWords("listening_bored") == "listening to someone" && dlg::sayingWords("strange_ctx_name") == "strange ctx name");
+        // A wordless sound is not something anyone was "heard saying"; a job's line is said in the words of what it does.
+        CHECK(dlg::sayingWords("vocal_fx_dancing").empty() && dlg::sayingWords("vocal_fx_private_dance_lvl2").empty());
+        CHECK(dlg::sayingWords("bartender_welcome") == "a welcome" && dlg::sayingWords("phone_mutter_disgusted") == "muttering into the phone");
+        CHECK(dlg::sayingWords("bottle_girl_deliver_bottle") == "bringing a bottle to a table" && dlg::sayingWords("dancer_farewell") == "a goodbye");
+        // The job a line says: certain, like a uniform (the bartender of the playtest was given a male dog walker's persona).
+        CHECK(dlg::jobOfContext("bartender_welcome_club") == "a bartender here, serving drinks");
+        CHECK(dlg::jobOfContext("Dancer_lap_dance_private_start").find("a dancer at the club") == 0);
+        CHECK(dlg::jobOfContext("vocal_fx_private_dance_lvl3").find("a dancer") == 0 && dlg::jobOfContext("generic_greet").empty());
+        for (int i = 0; i < dlg::kJobProbeCount; i++) CHECK(!dlg::jobOfContext(dlg::kJobProbes[i]).empty());
+        // The language paragraph: any language is understood, answered in English, never "I didn't catch that".
+        CHECK(has(dlg::systemPrompt(dlg::You()), "never say you didn't catch, follow or understand it"));
+        CHECK(has(dlg::systemPrompt(dlg::You()), "may speak any language") && !has(dlg::systemPrompt(dlg::You()), "often speaks French"));
         // The persona keeps to the age band the model name gives.
         for (uint64_t seed = 1; seed < 40; seed++) {
             std::string p1 = dlg::persona(seed, true, "a well-off tourist", "older"), p2 = dlg::persona(seed, false, nullptr, "young");
@@ -998,7 +1524,19 @@ int main(int argc, char** argv) {
         CHECK(roster::match(0xABCDEF0123456789ull, 0, 100.f, 200.f, 10.f) == 0);             // voice unknown: never guessed
         roster::markOut(aid, true);
         CHECK(roster::match(0xABCDEF0123456789ull, 0x84a40358u, 100.f, 200.f, 10.f) == 0);   // already out as a respawned ped
+        CHECK(!roster::anyNear(0xABCDEF0123456789ull, 100.f, 200.f, 10.f));
         roster::markOut(aid, false);
+        // The look before the voice is asked for: a record of that model near there, whatever its speaker.
+        CHECK(roster::anyNear(0xABCDEF0123456789ull, 102.f, 201.f, 10.f) && !roster::anyNear(0xABCDEF0123456789ull, 130.f, 200.f, 10.f));
+        CHECK(!roster::anyNear(0x1111ull, 100.f, 200.f, 10.f) && !roster::anyNear(0, 100.f, 200.f, 10.f));
+        // A file written before holds a heap address as the speaker (GET_AMBIENT_VOICE_NAME_HASH): rekey makes it from the voice,
+        // the lowest of its twins, so the same person met as another twin is still found.
+        roster::find(aid)->speaker = 0x847c7b20u;
+        CHECK(roster::match(0xABCDEF0123456789ull, 0x84a40358u, 100.f, 200.f, 10.f) == 0);
+        roster::rekey([](uint32_t v) { return v == 0x84a40358u || v == 0x84a40999u ? 0x84a40001u : v; });
+        CHECK(roster::find(aid)->speaker == 0x84a40001u && roster::find(aid)->voice == 0x84a40358u);
+        CHECK(roster::match(0xABCDEF0123456789ull, 0x84a40001u, 100.f, 200.f, 10.f) == aid);
+        roster::rekey([](uint32_t v) { return v; });
         // Places: where a person may be put, out of view, at a distance, on her own street, at her hour.
         {
             auto sp = [](float x, float y, int h, const char* street) {
@@ -1047,7 +1585,7 @@ int main(int argc, char** argv) {
             CHECK(roster::records().size() == 1 && roster::spots().size() == 1);
             const roster::Record* b = roster::find(id);
             CHECK(b && b->persona == "Mar\xc3\xad" "a \"Mari\" O'Neil, a bartender" && b->mood == "amused" && b->notes.size() == 1);
-            CHECK(b && b->model == 0xABCDEF0123456789ull && b->voiceHash == 0x84a40358u && !b->male && b->talkSeconds == 200 && b->turns == 9);
+            CHECK(b && b->model == 0xABCDEF0123456789ull && b->speaker == 0x84a40358u && !b->male && b->talkSeconds == 200 && b->turns == 9);
             CHECK(b && b->anchor.set && b->anchor.street == "Ocean Drive" && b->anchor.hour == 23 && b->notes[0].at == T + 100);
             CHECK(roster::spots()[0].street == "Collins Ave" && roster::spots()[0].hour == 21);
             CHECK(roster::open(1, 2, 3, true, "x", T).id == id + 1);  // ids go on from the file's
@@ -1056,6 +1594,20 @@ int main(int argc, char** argv) {
         }
         roster::clear();
         roster::g_settings = roster::Settings();
+    }
+    // ---- charline.h: a line of ViceVersa.characters.txt; text.h: a story voice is joaat of its voice name ----
+    {
+        characters::Line l;
+        CHECK(characters::parseLine("f7550e55|Cal Hampton|Cal, a man.|With Jason, a buddy.|cs_cal, CS_Cal_Fishing\r", l));
+        CHECK(l.voice == 0xf7550e55u && l.name == "Cal Hampton" && l.persona == "Cal, a man." && l.relation == "With Jason, a buddy.");
+        CHECK(l.models.size() == 2 && l.models[0] == "cs_cal" && l.models[1] == "cs_cal_fishing");
+        CHECK(characters::parseLine("2fe5af54|Lucia|Lucia, a woman.|{you} is her partner.", l) && l.models.empty() && l.relation == "{you} is her partner.");
+        CHECK(characters::parseLine("1fef187b|Dre'Quan|Dre'Quan, a man.", l) && l.relation.empty());
+        CHECK(!characters::parseLine("# a comment|x|y", l) && !characters::parseLine("", l) && !characters::parseLine("0|x|y", l) &&
+              !characters::parseLine("f7550e55||y", l) && !characters::parseLine("f7550e55|x", l));
+        // The voice name ADD_PED_TO_CONVERSATION is given hashes to the voice id of dialogue_links.json, whatever its case.
+        CHECK(text::joaat("cal") == 0xf7550e55u && text::joaat("CAL") == 0xf7550e55u && text::joaat("jason") == 0x257e5bacu &&
+              text::joaat("lucia") == 0x2fe5af54u && text::joaat("lori_heder") == 0xb9b8484du);
     }
     // v12: prompts in a file, extra context, who speaks first, gossip, reflection. Each of these is OFF in the ini; here each is switched on.
     {

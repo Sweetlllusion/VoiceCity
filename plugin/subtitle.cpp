@@ -6,6 +6,7 @@
 #include <deque>
 
 #include "game.h"
+#include "log.h"
 #include "main.h"
 
 namespace subtitle {
@@ -16,6 +17,8 @@ struct Item {
     std::string who, text;
     uint32_t whoColor;
     ULONGLONG durMs, queuedAt;
+    bool ambient = false;  // a line of the game's own (ambient.h): the mod's lines go first
+    uint32_t handle = 0;   // the game's renderer shows it (hudSubtitle's handle): the overlay draws nothing
 };
 struct Waiting {
     std::function<bool()> started;
@@ -85,11 +88,63 @@ uint32_t withAlpha(uint32_t rgba, double k) {
     return (rgba & 0xFFFFFF00u) | a;
 }
 
+// The game's subtitle renderer, through ViceHook (0.14 and later; looked up, so an older ViceHook still loads the plugin).
+using HudSubtitleFn = uint32_t (*)(const char*, int);
+using HudSubtitleClearFn = BOOL (*)(uint32_t);
+HudSubtitleFn g_hudSubtitle;
+HudSubtitleClearFn g_hudSubtitleClear;
+thread_local bool g_sending;  // the renderer is called on this thread: a game thread's line at that moment is not ours
+bool g_gameFailedLogged;
+
+void lookUp() {
+    static bool done;
+    if (done) return;
+    done = true;
+    if (HMODULE vh = GetModuleHandleW(L"ViceHook.dll")) {
+        g_hudSubtitle = reinterpret_cast<HudSubtitleFn>(GetProcAddress(vh, "hudSubtitle"));
+        g_hudSubtitleClear = reinterpret_cast<HudSubtitleClearFn>(GetProcAddress(vh, "hudSubtitleClear"));
+    }
+    logf("subtitles: %s", !g_useGame ? "drawn by the mod (game_subtitles=0)"
+                          : g_hudSubtitle ? "through the game's own renderer"
+                                          : "drawn by the mod (this ViceHook has no hudSubtitle: 0.14 or later has)");
+}
+
+// The line as the game's renderer takes it: "Who: text", no control characters, at most 511 bytes (cut at a character).
+std::string forGame(const Item& it) {
+    std::string s = it.who.empty() ? it.text : it.who + ": " + it.text;
+    for (char& c : s)
+        if (static_cast<unsigned char>(c) < 0x20) c = ' ';
+    if (s.size() > 511) {
+        size_t n = 508;
+        while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) n--;
+        s = s.substr(0, n) + "...";
+    }
+    return s;
+}
+
+void stopCur() {
+    if (g_has && g_cur.handle && g_hudSubtitleClear) g_hudSubtitleClear(g_cur.handle);
+    g_cur.handle = 0;
+}
+
 void start(const Item& it, ULONGLONG now) {
+    stopCur();
     g_cur = it, g_has = true, g_since = now;
+    lookUp();
+    if (g_useGame && g_hudSubtitle) {
+        g_sending = true;
+        g_cur.handle = g_hudSubtitle(forGame(it).c_str(), static_cast<int>(std::min<ULONGLONG>(it.durMs, 30000)));
+        g_sending = false;
+        if (!g_cur.handle && !g_gameFailedLogged) {
+            g_gameFailedLogged = true;
+            logf("subtitles: the game's renderer took no line (ViceHook.log says why): drawn by the mod when it doesn't");
+        }
+    }
 }
 
 }  // namespace
+
+bool sendingOwn() { return g_sending; }
 
 double measure(const std::string& utf8, double px) {
     static HDC dc;
@@ -151,6 +206,17 @@ void sayWhen(std::function<bool()> started, const std::string& who, const std::s
     g_waiting.push_back({std::move(started), {who, text, whoColor ? whoColor : 0xFFD479FF, durMs, now}, now});
 }
 
+void ambient(const std::string& who, const std::string& text, ULONGLONG now, ULONGLONG durMs) {
+    if (text.empty() || !g_waiting.empty()) return;
+    if (g_has && !g_cur.ambient && now - g_since < g_cur.durMs) return;  // the mod's line goes on
+    for (const Item& q : g_queue)
+        if (!q.ambient) return;
+    g_queue.erase(std::remove_if(g_queue.begin(), g_queue.end(), [](const Item& q) { return q.ambient; }), g_queue.end());
+    Item it{who, text, 0xC8C8C8FF, std::clamp<ULONGLONG>(durMs, 1500, 9000), now};
+    it.ambient = true;
+    g_queue.push_back(it);
+}
+
 bool showing() { return g_has; }
 
 void draw(ULONGLONG now) {
@@ -167,18 +233,24 @@ void draw(ULONGLONG now) {
         }
     }
     // Advance: the current one ends after its time; a waiting one that has waited too long is dropped.
-    if (g_has && now - g_since >= g_cur.durMs + kFadeMs) g_has = false;
+    if (g_has && now - g_since >= g_cur.durMs + kFadeMs) g_has = false, g_cur.handle = 0;  // the game took its own down
     while (!g_queue.empty() && now - g_queue.front().queuedAt > kMaxWaitMs && g_queue.size() > 1) g_queue.pop_front();
+    // A line of the game's own waits for nothing: it goes when one of the mod's is waiting behind it, and is dropped when
+    // it could not show soon after it was said.
+    while (!g_queue.empty() && g_queue.front().ambient && (g_queue.size() > 1 || now - g_queue.front().queuedAt > 1500))
+        g_queue.pop_front();
     if (!g_has && !g_queue.empty()) {
         start(g_queue.front(), now);
         g_queue.pop_front();
     }
-    // A line that arrives while another shows replaces it once the other has been readable for a moment.
-    if (g_has && !g_queue.empty() && now - g_since >= std::min<ULONGLONG>(g_cur.durMs, 1400)) {
+    // A line that arrives while another shows replaces it once the other has been readable for a moment (at once when the
+    // one showing is a line of the game's own and the new one is the mod's).
+    if (g_has && !g_queue.empty() &&
+        (now - g_since >= std::min<ULONGLONG>(g_cur.durMs, 1400) || (g_cur.ambient && !g_queue.front().ambient))) {
         start(g_queue.front(), now);
         g_queue.pop_front();
     }
-    if (!g_has) return;
+    if (!g_has || g_cur.handle) return;  // nothing, or the game's renderer shows it
 
     ULONGLONG t = now - g_since;
     double k = 1.0;

@@ -86,12 +86,13 @@ const std::vector<Builtin>& builtins() {
          "What the model is told when an NPC speaks first (speak_first, arrival). {you} is the player's name.",
          {"The passer-by speaks first, unprompted: {you} has not said anything yet. Give a short opening line, about 15 words at most, "
           "in character: a greeting, a remark about the moment, or (if the passer-by knows {you} from before) a pick-up of what you "
-          "remember of each other. Never explain why they started talking. Answer in the same seven fields as always."}},
+          "remember of each other. Never explain why they started talking. Answer in the same format as always."}},
         {kFallback,
          "Said in the NPC's voice when the model has failed and the scripted lines have run out (fallback_lines=1): \"mood|words\", or "
          "\"any|words\" for every mood.",
          {"any|Hm.", "any|Yeah... I don't know.", "any|Sorry, what was that?", "friendly|Ha, yeah, fair enough.",
-          "warm|Mm, I hear you.", "amused|Ha! Okay, okay.", "neutral|Hm. If you say so.", "bored|Yeah. Sure.",
+          "warm|Mm, I hear you.", "flirty|Well, aren't you sweet.", "amused|Ha! Okay, okay.", "excited|Oh, yes! Totally!",
+          "neutral|Hm. If you say so.", "bored|Yeah. Sure.", "sad|Yeah... it's been a long day.",
           "wary|I don't know about that.", "annoyed|Look, whatever.", "angry|Back off.", "scared|Please, just leave me alone."}},
     };
     return b;

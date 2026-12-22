@@ -88,6 +88,12 @@ std::string timingOf(const json::Value& r) {
     return "no timings";
 }
 
+// The answer's token budget: a JSON answer spells out nine keys, ~40 tokens more than the same answer in bars, and an answer
+// cut by the budget is lost whole.
+int maxTokensOf(const dlg::Sampling& s) { return dlg::g_answerFormat == dlg::Format::Json ? s.maxTokens + 80 : s.maxTokens; }
+
+bool jsonMode(const Provider& p) { return dlg::g_answerFormat == dlg::Format::Json && apiJsonMode(p); }
+
 // A text block of a reply, which some APIs send as an array of parts.
 void parts(const json::Value& v, std::string& o) {
     if (v.isString()) {
@@ -98,6 +104,11 @@ void parts(const json::Value& v, std::string& o) {
 }
 
 }  // namespace
+
+bool apiJsonMode(const Provider& p) {
+    if (p.dialect != Dialect::OpenAi || p.grammar) return false;
+    return p.name == "deepseek" || p.name == "openai" || p.name == "groq" || p.name == "mistral";
+}
 
 std::string names() {
     std::string o;
@@ -156,17 +167,18 @@ std::string requestBody(const Provider& p, const dlg::You& you, const dlg::Mind&
     if (p.dialect == Dialect::Anthropic) {
         // The system prompt is a field of its own here, and max_tokens is required.
         snprintf(num, sizeof(num), "\"temperature\":%.3f,\"top_p\":%.3f,\"max_tokens\":%d", s.temperature, s.topP,
-                 readAhead ? 1 : s.maxTokens);
+                 readAhead ? 1 : maxTokensOf(s));
         return "{\"model\":" + json::quote(p.model) + ",\"system\":" + json::quote(dlg::systemPrompt(you)) +
                ",\"messages\":" + messages(you, m, false) + "," + num + (stream ? ",\"stream\":true" : "") + "}";
     }
     snprintf(num, sizeof(num), "\"temperature\":%.3f,\"top_p\":%.3f,\"presence_penalty\":%.3f,\"max_tokens\":%d",
-             s.temperature, s.topP, s.presencePenalty, readAhead ? 1 : s.maxTokens);
+             s.temperature, s.topP, s.presencePenalty, readAhead ? 1 : maxTokensOf(s));
     // A local llama-server names no model: naming one could only be a name it doesn't know.
     std::string body = std::string("{") + (p.model.empty() ? "" : "\"model\":" + json::quote(p.model) + ",") +
                        (stream ? "\"stream\":true,\"stream_options\":{\"include_usage\":true}," : "\"stream\":false,") +
                        "\"messages\":" + messages(you, m, true) + "," + num;
     if (p.noThinking) body += ",\"chat_template_kwargs\":{\"enable_thinking\":false}";
+    if (jsonMode(p) && !readAhead) body += ",\"response_format\":{\"type\":\"json_object\"}";
     if (p.grammar) {  // llama-server alone: it reads the prompt ahead, and holds the answer to a grammar
         char llama[96];
         snprintf(llama, sizeof(llama), ",\"top_k\":%d,\"cache_prompt\":true", s.topK);

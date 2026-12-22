@@ -18,7 +18,8 @@ struct LlmConfig {
     int waitMs = 2500;                   // how long the NPC waits for the model once you stop speaking
     int waitSpokenMs = 9000;             // the same when you spoke into the microphone: free words take longer to write
     std::vector<uint64_t> specialModels; // models (hex in the ini) whose NPC keeps the game's own LT menu, as the scripted ones do
-    bool streamSay = true;               // free words are spoken piece by piece as the model writes them
+    std::string answerFormat = "auto";   // how the model answers: auto (JSON where the API has a JSON mode, else bars), json, bars
+    bool streamSay = false;             // free words are spoken piece by piece as the model writes them (off: the whole answer at once, read as one sentence)
     // What the NPC does as a body while you talk (actor.h); each can be switched off in the ini.
     bool acts = true, lipSync = true, hush = true, positional = true, liveContext = true;
     int memoryMinutes = 10;              // how long an NPC remembers you once you stop talking to it (ini: memory_minutes)

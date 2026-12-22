@@ -77,8 +77,8 @@ Every NPC of a sex then shares the same voice. That is the honest limit of level
 
 This is what makes each NPC sound like *themselves*. It cannot be shipped: it is made from your game files, on your PC.
 [`tools/build-data/README.md`](../tools/build-data/README.md) walks through it: extract the game's speech with
-[SixNG](https://github.com/holdmysocks/SixNG), index which voice says what, transcribe the lines with your speech server, and
-cut one reference clip per voice. It takes hours of mostly unattended processing and tens of GB of scratch space. Everything it
+[SixNG](https://github.com/holdmysocks/SixNG), index which voice says what, take the words of the lines from the game's own
+text tables where it has them and transcribe the rest with your speech server, and cut one reference clip per voice. It takes hours of mostly unattended processing and tens of GB of scratch space. Everything it
 makes stays on your PC; nothing in it may be published.
 
 You can do it partly: `voices.txt` alone already gives each ped a voice identity and a persona per voice; the clips and lines

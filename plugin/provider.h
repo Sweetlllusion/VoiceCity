@@ -39,6 +39,10 @@ Provider resolve(const std::string& name, const std::string& model, const std::s
                  const std::string& apiKey, std::string& err);
 // The names of the presets, for a log line or an error: "llama, ollama, lmstudio, openai, deepseek, ...".
 std::string names();
+// The provider's API has a JSON mode (response_format json_object), which holds the answer to one valid JSON object: DeepSeek,
+// OpenAI, Groq, Mistral. When the answer format is JSON (dlg::g_answerFormat), their requests ask for it; other providers (a local
+// server, ollama, lmstudio, openrouter's many models, custom) get the prompt's word for it.
+bool apiJsonMode(const Provider& p);
 
 // The headers every request carries: the key where this provider wants it, and the version header its API wants.
 std::vector<llm::Header> headers(const Provider& p, const std::string& apiKey);

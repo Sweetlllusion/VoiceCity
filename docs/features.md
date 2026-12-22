@@ -18,6 +18,9 @@ describes each). **Checked** says how far a feature has been proven:
 | The NPC's own voice: free words spoken by a cloned TTS (`say:`) | `stream_say`, `ViceVersa.voice.ini` | on | game |
 | **Generic voices**: with no data from your game, free words in a generic voice, or as subtitles | `generic_voices` | on | game (a clean install: free words in two default voices, then subtitles only) |
 | Lip sync, face you, hush the crowd, positional voice, body acts (walk off, flee, follow, hands up...) | `lipsync`, `hush`, `positional`, `acts` | on | game |
+| **Face**: the model picks one of the NPC's recorded lines to play silently under its words, checked against the mood | `lipsync` | on | unit, and offline against DeepSeek; not yet in game |
+| The answer as one JSON object (DeepSeek, OpenAI, Groq, Mistral) or a line of bars | `answer_format` | auto | offline against DeepSeek (99 of 99 read as JSON) |
+| **Pass log**: every request to the model and its response, whole, shown in the launcher's Live tab | `conversation_log` | on | unit (plugin and launcher); not yet in game |
 | The moment in words: time, weather, place, who is near | `live_context` | on | game |
 | Ten-minute memory per NPC, a manner of speaking per ped, six emotes (smoke, drink, dance, phone, cheer, stretch) | `memory_minutes` | 10 | unit |
 | Conversation log | `conversation_log` | on | unit |
@@ -32,6 +35,11 @@ describes each). **Checked** says how far a feature has been proven:
 | **Editable personas**: who each voice is | `ViceVersa.personas.txt` | file absent = invented personas | unit (launcher), played (plugin side) |
 | **Editable prompts**: talk styles, on-mind lines, traits, **names**, **trades with ages**, house rules, opening rules, fallback lines | `prompts_file` | on (file absent = built-in text) | unit |
 | Subtitles, push to talk, free-text speech with names repaired in what the recogniser heard | `ViceVersa.voice.ini` | on | game |
+| Subtitles through the game's own renderer (ViceHook 0.14 or later), else drawn by the mod | `game_subtitles` | on | build only; not yet in game |
+| **Ambient subtitles**: the words of what passers-by say by themselves, when certain; quoted to the model too | `ambient_subtitles`, `ambient_range`, `ViceVersa.ambient.txt` | on | build only; not yet in game |
+| **Mood clips**: an answer cloned from the voice's own takes of its mood (flirty, excited, sad, angry...), or of the nearest one it has | `mood_voices`, `ViceVersa.refs\moods` | on | clips made offline; not yet in game |
+| **Story voices**: a mission or encounter NPC whose voice the index lacks speaks in a clip of its own recordings | `ViceVersa.refs\story` | on (with the clips) | clips made offline; not yet in game |
+| **Game lines**: the game's own subtitles read as they show (ViceHook 0.27), given to the speaker, told to the model | none | on | build only; not yet in game |
 
 ## Not checked in the game at all
 
@@ -43,6 +51,13 @@ button, reading the subtitles on screen, a wrong API key, and any long session. 
 Scripted NPCs (a mission's, a shop's, the story cast) keep the game's own LT menu; the mod's replies never replace it. They are
 talked to with the same button. The mod knows the main cast by name and gives each a short persona and relation to you
 (see [credits.md](credits.md)); `special_models=` lists more models to leave alone.
+
+What a mission NPC says in the game's own conversation reaches the mod through the game's subtitles (ViceHook 0.27 or later):
+each line is given to the ped speaking when it shows, and the model is told the words of that exchange. Without them (an older
+ViceHook, or a line the game showed no subtitle for), when the game reports that the NPC was in such a conversation in the last
+five minutes, the model is told that it happened, not what was said. A mission NPC whose voice is in no index speaks in its own
+voice when `ViceVersa.refs\story` has a clip of it ([voice.md](voice.md#mission-and-story-voices)); without one, and with no
+recorded line the mod knows, it cannot be voiced and answers nothing.
 
 ## Opinionated defaults
 

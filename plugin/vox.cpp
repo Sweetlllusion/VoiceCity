@@ -12,6 +12,7 @@
 #include <unordered_map>
 
 #include "audio.h"
+#include "director.h"
 #include "json.h"
 #include "llm.h"
 #include "log.h"
@@ -109,6 +110,7 @@ void loadIni() {
         else if (k == "warm_up") s.warmUp = atoi(v.c_str()) != 0;
         else if (k == "tts_hedge_ms") s.hedgeMs = atoi(v.c_str());
         else if (k == "tts_stale_ms") s.staleMs = atoi(v.c_str());
+        else if (k == "mood_voices") s.moodVoices = atoi(v.c_str()) != 0;
         else if (k == "language") s.stt.language = v;
         else if (k == "stt_hint") s.stt.hint = atoi(v.c_str()) != 0;
         else if (k == "stt_provider") s.stt.provider = v;
@@ -164,11 +166,30 @@ bool referenceFor(uint32_t voice, bool male, std::string& wav, std::string& text
     if (voice) {
         snprintf(name, sizeof(name), "%08x", voice);
         if (load(name)) return true;
+        if (load(std::string("story\\") + name)) return true;  // a voice of the game's conversations (make_story_refs.py)
     }
     return load(male ? "default_male" : "default_female");
 }
 
+// A voice of the game's own conversations has a clip in ViceVersa.refs\story (a mission's or a street encounter's person,
+// whose voice the ambient index lacks): the server's library never holds it, so the clip goes with each line.
+bool storyClip(uint32_t voice) {
+    static std::unordered_map<uint32_t, bool> known;
+    auto it = known.find(voice);
+    if (it != known.end()) return it->second;
+    char hex[16];
+    snprintf(hex, sizeof(hex), "%08x", voice);
+    const std::wstring w(hex, hex + strlen(hex));
+    const bool has = voice && GetFileAttributesW((g_dir + L"\\ViceVersa.refs\\story\\" + w + L".wav").c_str()) != INVALID_FILE_ATTRIBUTES;
+    known[voice] = has;
+    return has;
+}
+
 bool libraryWanted() { return lowerOf(g_settings.tts.provider) == "audiocpp" && lowerOf(g_settings.tts.library) != "off"; }
+
+// The server keeps voices by name. One that answered with an empty list (the LuxTTS server, scripts/luxtts-server.py) has no
+// library at all: every line carries its voice's reference recording, as with tts_library=off.
+bool libraryInUse() { return libraryWanted() && g_libraryKnown && !g_library.empty(); }
 
 // What a line of `voice` (a hash; 0: none) is said with, for the text-to-speech provider in use.
 speechapi::Voice voiceFor(uint32_t voice, bool male) {
@@ -180,7 +201,7 @@ speechapi::Voice voiceFor(uint32_t voice, bool male) {
     if (provider == "audiocpp") {
         // The server's voice library: the voice by its name (nothing to send), else the gender's default there.
         bool ask = libraryWanted() && (g_libraryKnown || lowerOf(g_settings.tts.library) == "on");
-        if (ask) {
+        if (ask && !(voice && !g_library.count(hex) && storyClip(voice))) {
             const char* dflt = male ? "default_male" : "default_female";
             bool known = g_libraryKnown;
             if (voice && (!known || g_library.count(hex))) return v.name = hex, v;
@@ -197,6 +218,47 @@ speechapi::Voice voiceFor(uint32_t voice, bool male) {
         if (referenceFor(voice, male, wav, text)) v.refB64 = speechapi::base64(wav), v.refText = text;
     }
     return v;
+}
+
+// mood_voices=1: the voice's clip of the manner `mood` is spoken in, else of the nearest manner it has (dlg::moodClips),
+// sent along with the line in place of its usual reference. A server's library holds one clip per voice
+// (start-voice-server.ps1 reads ViceVersa.refs and not its moods folder), so the clip always goes inline. Nothing changes
+// for a voice with no clip near that mood, or a provider that takes no reference (openai's named voices).
+void withMood(speechapi::Voice& v, uint32_t voice, const std::string& mood) {
+    if (!g_settings.moodVoices || !voice || mood.empty()) return;
+    const std::string provider = lowerOf(g_settings.tts.provider);
+    if (provider != "audiocpp" && !(provider == "custom" && g_settings.tts.body.find("{ref_b64}") != std::string::npos)) return;
+    char key[64];
+    snprintf(key, sizeof(key), "%08x.%s", voice, mood.c_str());
+    struct Clip {
+        std::string b64, text, manner;
+    };
+    static std::unordered_map<std::string, Clip> cache;  // a miss is kept too (empty), so missing files are looked for once
+    auto it = cache.find(key);
+    if (it == cache.end()) {
+        if (cache.size() > 64) cache.clear();
+        Clip c;
+        const std::wstring dir = g_dir + L"\\ViceVersa.refs\\moods\\";
+        for (const char* const* m = dlg::moodClips(mood); *m && c.b64.empty(); m++) {
+            char base[48];
+            snprintf(base, sizeof(base), "%08x.%s", voice, *m);
+            const std::wstring w(base, base + strlen(base));
+            const std::string wav = readFile(dir + w + L".wav");
+            if (wav.empty() || wav.size() >= 5u * 1024 * 1024) continue;
+            c.b64 = speechapi::base64(wav), c.manner = *m;
+            c.text = trimmed(readFile(dir + w + L".txt"));
+            while (!c.text.empty() && (c.text.back() == '\n' || c.text.back() == '\r')) c.text.pop_back();
+        }
+        static std::set<std::string> told;
+        if (told.insert(key).second) {
+            if (c.b64.empty()) logf("voice: %08x in mood %s: no clip near that mood, its usual reference", voice, mood.c_str());
+            else logf("voice: %08x in mood %s: its own takes said %s%s", voice, mood.c_str(), c.manner.c_str(), c.manner == mood ? "" : " (the nearest it has)");
+        }
+        it = cache.emplace(key, std::move(c)).first;
+    }
+    if (it->second.b64.empty()) return;
+    v.name.clear();
+    v.refB64 = it->second.b64, v.refText = it->second.text;
 }
 
 llm::Channel* openChannel(llm::Channel*& ch, const std::string& baseUrl, const std::string& apiKey, int timeoutMs) {
@@ -323,7 +385,8 @@ void onVoices(const llm::Result& r, ULONGLONG now) {
     if (!r.ok || r.status != 200) return;  // the server is not up (yet): asked again in a while
     for (auto& v : speechapi::parseVoices(r.body)) g_library.insert(v);
     g_libraryKnown = true;
-    logf("voice: the server's voice library has %zu voices", g_library.size());
+    if (g_library.empty()) logf("voice: the server has no voice library: each line is sent with its voice's recording (ViceVersa.refs)");
+    else logf("voice: the server's voice library has %zu voices", g_library.size());
     if (g_settings.warmUp && !g_warmed && g_settings.ttsOn) {  // one short line, unheard: the model's first request is slow
         g_warmed = true;
         Pending p;
@@ -366,7 +429,8 @@ bool canVoice(uint32_t voice, bool male) {
     if (provider != "audiocpp") return true;
     char hex[16];
     snprintf(hex, sizeof(hex), "%08x", voice);
-    if (libraryWanted() && g_libraryKnown) return g_library.count(hex) > 0;
+    if (storyClip(voice)) return true;  // sent with each line, library or not
+    if (libraryInUse()) return g_library.count(hex) > 0;
     std::wstring name(hex, hex + strlen(hex));
     return !readFile(g_dir + L"\\ViceVersa.refs\\" + name + L".wav").empty();
 }
@@ -443,11 +507,15 @@ void tick(ULONGLONG now) {
     std::set<uint64_t> inFlight;
     for (auto& kv : g_pending)
         if (kv.second.kind == Pending::Tts) inFlight.insert(kv.second.seq);
+    // How long ago `t` was. speak() stamps a line with the clock of the moment, which can be later than this frame's
+    // `now`: unguarded, the difference wrapped to 2^64 ms, so a line asked for this very frame was "asked for
+    // 18446744073709551 s ago", dropped as stale the moment a second piece queued behind it, and asked for again.
+    auto ago = [now](ULONGLONG t) { return now > t ? now - t : 0; };
     if (g_settings.hedgeMs > 0 && inFlight.size() <= 1) {  // a line still not back: asked again on the other connection, and the first to answer wins
         std::vector<Pending> again;
         for (auto& kv : g_pending) {
             Pending& p = kv.second;
-            if (p.kind == Pending::Tts && !p.hedged && now - p.sentAt > static_cast<ULONGLONG>(g_settings.hedgeMs)) {
+            if (p.kind == Pending::Tts && !p.hedged && ago(p.sentAt) > static_cast<ULONGLONG>(g_settings.hedgeMs)) {
                 p.hedged = true;
                 again.push_back(p);
             }
@@ -468,7 +536,7 @@ void tick(ULONGLONG now) {
         std::vector<std::pair<uint64_t, Pending>> old;
         for (auto& kv : g_pending)
             if (kv.second.kind == Pending::Tts && kv.second.seq < newest && !g_done.count(kv.second.seq) &&
-                now - kv.second.firstSentAt > static_cast<ULONGLONG>(g_settings.staleMs))
+                ago(kv.second.firstSentAt) > static_cast<ULONGLONG>(g_settings.staleMs))
                 old.emplace_back(kv.first, kv.second);
         for (auto& o : old) {
             const uint64_t seq = o.second.seq;
@@ -477,7 +545,7 @@ void tick(ULONGLONG now) {
                 it = (it->second.kind == Pending::Tts && it->second.seq == seq) ? g_pending.erase(it) : std::next(it);
             Done d;
             d.who = o.second.who, d.text = o.second.text, d.color = o.second.color, d.silent = true;
-            d.why = "asked for " + std::to_string((now - o.second.firstSentAt) / 1000) + " s ago and a later line is waiting";
+            d.why = "asked for " + std::to_string(ago(o.second.firstSentAt) / 1000) + " s ago and a later line is waiting";
             g_done[seq] = std::move(d);
         }
     }
@@ -525,9 +593,10 @@ std::string takeProblem() {
     return p;
 }
 
-bool speak(const std::string& who, const std::string& text, uint32_t voice, bool male, uint32_t whoColor) {
+bool speak(const std::string& who, const std::string& text, uint32_t voice, bool male, uint32_t whoColor, const std::string& mood) {
     if (!canSpeak() || text.empty()) return false;
     speechapi::Voice v = voiceFor(voice, male);
+    withMood(v, voice, mood);
     Pending p;
     p.kind = Pending::Tts, p.ch = g_tts, p.who = who, p.text = text, p.color = whoColor, p.seq = g_seqNext++;
     uint64_t id = send(p, speechapi::ttsRequest(g_settings.tts, text, v), GetTickCount64());

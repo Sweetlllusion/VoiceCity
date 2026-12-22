@@ -35,6 +35,7 @@ if(HAVE_VICEHOOK)
     add_library(ViceVersa SHARED
         viceversa.cpp
         actor.cpp
+        ambient.cpp
         approach.cpp
         audio.cpp
         chronicle.cpp
@@ -44,7 +45,9 @@ if(HAVE_VICEHOOK)
         context.cpp
         convlog.cpp
         director.cpp
+        gamelines.cpp
         initiative.cpp
+        instance.cpp
         json.cpp
         llm.cpp
         live.cpp
@@ -54,6 +57,7 @@ if(HAVE_VICEHOOK)
         mind.cpp
         model.cpp
         npc.cpp
+        pedvoice.cpp
         prompts.cpp
         provider.cpp
         reflect.cpp
@@ -70,7 +74,7 @@ if(HAVE_VICEHOOK)
         vox.cpp speechapi.cpp)
     set_target_properties(ViceVersa PROPERTIES SUFFIX ".asi")
     target_include_directories(ViceVersa PRIVATE "${VICEHOOK_INCLUDE}")
-    target_link_libraries(ViceVersa PRIVATE "${VICEHOOK_LIB}" winhttp ole32)
+    target_link_libraries(ViceVersa PRIVATE "${VICEHOOK_LIB}" winhttp ole32 psapi)
     target_compile_definitions(ViceVersa PRIVATE ${SW_DEFS})
     target_compile_options(ViceVersa PRIVATE /W4 /utf-8)
 endif()
@@ -78,7 +82,7 @@ endif()
 # Offline checks of the language-model link, the provider and the director (no game needed). ws2_32 is the test
 # server's, in llmtest.cpp; WinHTTP is the client's, in llm.cpp.
 add_executable(llmtest llmtest.cpp json.cpp llm.cpp director.cpp provider.cpp speechapi.cpp chronicle.cpp convlog.cpp roster.cpp
-    prompts.cpp context.cpp initiative.cpp reflect.cpp log.cpp migrate.cpp)
-target_link_libraries(llmtest PRIVATE ws2_32 winhttp)
+    prompts.cpp context.cpp initiative.cpp reflect.cpp log.cpp migrate.cpp instance.cpp)
+target_link_libraries(llmtest PRIVATE ws2_32 winhttp psapi)
 target_compile_definitions(llmtest PRIVATE ${SW_DEFS})
 target_compile_options(llmtest PRIVATE /W4 /utf-8)
