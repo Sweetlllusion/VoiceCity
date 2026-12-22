@@ -196,9 +196,9 @@ void npcFacts(const Snapshot& s, const Who& w, std::vector<Fact>& v) {
     if (s.inVehicle) {
         doing = std::string(he(nm)) + " is in a vehicle";
     } else if (!s.scenarioName.empty() || s.scenario) {
-        std::string what = describe::scenarioText(s.scenarioName);
+        const std::string what = describe::possessive(describe::scenarioText(s.scenarioName), his(nm));
         doing = std::string(he(nm)) + " is " + (what.empty() ? std::string("busy with something") : what);
-        if (s.phone) doing += ", on " + std::string(his(nm)) + " phone";
+        if (s.phone && what.find("phone") == std::string::npos) doing += ", on " + std::string(his(nm)) + " phone";
     } else if (s.phone) {
         doing = std::string(he(nm)) + " is on " + his(nm) + " phone";
     } else if (s.sprinting) {

@@ -267,6 +267,18 @@ inline std::string lookText(const Model& m) {
     return join(bits, ", ");
 }
 
+// The scenario words say "their" (a ped of either sex): `his` ("his", "her") in its place once the sex is known, so
+// "He is doing their makeup" doesn't read. A word on its own only: "theirs" stays.
+inline std::string possessive(std::string s, const std::string& his) {
+    size_t at = 0;
+    while ((at = s.find("their", at)) != std::string::npos) {
+        const bool word = (at == 0 || s[at - 1] == ' ') && (at + 5 == s.size() || s[at + 5] == ' ' || s[at + 5] == ',');
+        if (word) s.replace(at, 5, his);
+        at += word ? his.size() : 5;
+    }
+    return s;
+}
+
 // What a scenario name says the ped is doing: "sit_ground_smoke_pipe" -> "sitting on the ground, smoking a pipe".
 inline std::string scenarioText(const std::string& name) {
     if (name.empty()) return std::string();
@@ -284,7 +296,7 @@ inline std::string scenarioText(const std::string& name) {
         {"sit", "sitting"}, {"stand", "standing"}, {"lean", "leaning"}, {"lying", "lying down"}, {"walk", "walking"},
         {"dance", "dancing"}, {"carry", "carrying something"}, {"swim", "swimming"}, {"cower", "cowering"},
         {"kneel", "kneeling"}, {"itemuse", "using something"}, {"vehicle", "working on a vehicle"},
-        {"cellphone", "on their phone"}, {"smoke", "smoking"}, {"drink", "with a drink"}, {"eat", "eating"},
+        {"cellphone", "with their phone out"}, {"smoke", "smoking"}, {"drink", "with a drink"}, {"eat", "eating"},
         {"read", "reading"}, {"ground", "on the ground"}, {"bench", "on a bench"}, {"chair", "in a chair"},
         {"armchair", "in an armchair"}, {"barstool", "on a bar stool"}, {"atbar", "at the bar"}, {"bar", "at the bar"},
         {"sofa", "on a sofa"}, {"wall", "against a wall"}, {"railing", "on a railing"}, {"curb", "on the curb"},

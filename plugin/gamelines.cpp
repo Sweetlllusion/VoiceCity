@@ -91,7 +91,10 @@ size_t copyGuarded(const char* s, char* out, size_t cap) {
     return n;
 }
 
+std::atomic<bool> g_sawOwn{false};  // the hook saw one of the mod's own subtitles: it is in the path (tick logs it once)
+
 uint32_t addDetour(void* data, uint32_t ms, const char* utf8) {
+    if (utf8 && subtitle::sendingOwn()) g_sawOwn = true;
     if (utf8 && !subtitle::sendingOwn()) {
         char buf[1024];
         if (copyGuarded(utf8, buf, sizeof(buf))) {
@@ -278,6 +281,14 @@ void start(HMODULE module) {
 }
 
 void tick(const Entity& me, ULONGLONG now) {
+    // Up to 2026-12-22 no game line was ever taken: this says whether the hook is in the subtitles' path at all (then the
+    // game's conversations show theirs another way, or the game's subtitles are off).
+    static bool toldOwn = false;
+    if (!toldOwn && g_sawOwn) {
+        toldOwn = true;
+        logf("game lines: the subtitle hook works (it saw one of the mod's own subtitles); %zu of the game's own taken so far",
+             g_taken.load());
+    }
     std::deque<Raw> got;
     {
         std::lock_guard<std::mutex> lk(g_mu);

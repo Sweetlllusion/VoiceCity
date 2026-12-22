@@ -59,7 +59,8 @@ bool ready();  // the index was found: identify() can answer
 Id identify(const Entity& ped, bool pin);
 // Forgets what identify() found for this ped, so that the next call looks again (a mission has just named its voice).
 void forget(const Entity& ped);
-// The label of a voice of the game's conversations that has a clip ("cal"), or "".
+// The label of a voice of the game's conversations that has a clip ("cal"), or "". A voice the game files leave unnamed
+// (its clip labelled by its hash) gives the name ViceVersa.characters.txt gives it instead.
 std::string storyLabel(uint32_t voice);
 // Who a voice is, as a key that stays the same for one person from ped to ped: the lowest of the voices the probes
 // cannot tell from it (same repertoire mask). identify() gives an ambiguous ped one of those twins by its handle, so

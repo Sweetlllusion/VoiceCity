@@ -103,6 +103,12 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Changed
 
+- The log says more about what is not yet read from the game: whether the hook on the game's subtitles is in their path
+  at all (it says so the first time it sees one of the mod's own; no game line was ever taken in play), why an ambient
+  line got no subtitle (a context with no name, each named once; a voice with no takes; takes that differ), and a story
+  character the game files leave unnamed by the name `ViceVersa.characters.txt` gives it, not by its hash.
+- An NPC using a phone in a scenario is "standing with his phone out", not "standing on their phone" (read as standing on
+  it), and the scenario words' "their" says "his" or "her" once the NPC's sex is known.
 - **`lipsync` is now off by default**: the NPC's mouth moved by playing one of its own recorded lines with its voice at
   volume 0, and in play the game still plays that line aloud, under the cloned words. Turn it on again where the game
   honours the volume.

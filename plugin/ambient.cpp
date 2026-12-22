@@ -6,6 +6,7 @@
 #include <cmath>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "actor.h"
@@ -54,7 +55,11 @@ struct Seen {
     ULONGLONG at = 0;     // the last look
 };
 std::unordered_map<uint64_t, Seen> g_seen;  // by ped handle
-size_t g_shown, g_unsure, g_noWords;  // for the log: lines shown, voices not certain, no words
+// For the log: lines shown, voices not certain, and the lines with no certain words, by why: a context whose name the mod
+// lacks (logged once each), a voice with no takes in the file, or a voice whose takes of that line differ (which take the
+// game plays is not known) or that has none of it.
+size_t g_shown, g_unsure, g_noName, g_noVoice, g_differ;
+std::unordered_set<uint32_t> g_unnamed;
 
 }  // namespace
 
@@ -156,14 +161,24 @@ void tick(const Entity& me, ULONGLONG now) {
         const bool male = vh::invoke<bool>(N::IS_PED_MALE, e);
         const Words w = words(id.voice, ctx, male);
         if (w.text.empty()) {
-            g_noWords++;
+            if (!g_ctx.count(ctx)) {
+                g_noName++;
+                if (g_unnamed.size() < 40 && g_unnamed.insert(ctx).second)
+                    logf("ambient: context %08x is not a name the mod knows (its words can't be looked up)", ctx);
+            } else if (!(g_ready && g_table.hasVoice(id.voice)) && id.voice != voices::playerVoice(true) &&
+                       id.voice != voices::playerVoice(false)) {
+                g_noVoice++;
+            } else {
+                g_differ++;
+            }
             continue;
         }
         std::string who = isMe ? mind::g_you.name : npc::nameOf(e);
         subtitle::ambient(who, w.text, now, static_cast<ULONGLONG>(w.ms) + 500);
         if (++g_shown <= 20 || g_shown % 50 == 0)
-            logf("ambient: %s said \"%s\" (%s; %zu shown, %zu voices not certain, %zu with no certain words)", npc::tag(e).c_str(),
-                 w.text.c_str(), ctxName(ctx).c_str(), g_shown, g_unsure, g_noWords);
+            logf("ambient: %s said \"%s\" (%s; %zu shown, %zu voices not certain; no certain words: %zu of a context with no name, "
+                 "%zu of a voice with no takes, %zu whose takes differ or lack it)",
+                 npc::tag(e).c_str(), w.text.c_str(), ctxName(ctx).c_str(), g_shown, g_unsure, g_noName, g_noVoice, g_differ);
     }
     if (g_seen.size() > 300)  // peds out of the list for half a minute
         for (auto it = g_seen.begin(); it != g_seen.end();) it = now - it->second.at > 30000 ? g_seen.erase(it) : std::next(it);

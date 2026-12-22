@@ -1377,7 +1377,10 @@ static void testSceneWords() {
     CHECK(has(describe::lookText(a), "well-off") && has(describe::lookText(a), "middle-aged"));
     CHECK(describe::scenarioText("sit_ground_smoke_pipe") == "sitting on the ground smoking a pipe");
     CHECK(describe::scenarioText("lean_wall_back_drink_gangvibe") == "leaning against a wall with a drink with a tough air");
-    CHECK(describe::scenarioText("stand_cellphone_payterminal") == "standing on their phone at a payment terminal");
+    // "He is standing on their phone" (2026-12-22 playtest): read as standing on it, and "their" for a man.
+    CHECK(describe::scenarioText("stand_cellphone_payterminal") == "standing with their phone out at a payment terminal");
+    CHECK(describe::possessive(describe::scenarioText("stand_cellphone"), "his") == "standing with his phone out");
+    CHECK(describe::possessive("their makeup, their nails, theirs", "her") == "her makeup, her nails, theirs");
     CHECK(describe::scenarioText("").empty() && describe::scenarioText("walk") == "walking");
     // The strip club (2026-12-21 playtest: "She is standing dancing provocatively waiting dancer", "She is standing shopkeeper").
     CHECK(describe::scenarioText("stand_dance_sexy_waiting_dancer") == "dancing provocatively waiting for a customer (a dancer at work)");

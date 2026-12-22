@@ -449,7 +449,7 @@ Id identify(const Entity& ped, bool pin) {
         sid.voice = v, sid.candidates = 1, sid.distance = 0, sid.read = true;
         rememberGender(v, male);
         logf("voices: %s %s, a voice of the game's conversations (%s) with a clip: it speaks in it", npc::tag(ped).c_str(),
-             how.c_str(), g_story.at(v).c_str());
+             how.c_str(), storyLabel(v).c_str());
         return keep(key, sid);
     }
 
@@ -485,7 +485,12 @@ void forget(const Entity& ped) { g_cache.erase(std::make_pair(ped.a, ped.b)); }
 
 std::string storyLabel(uint32_t voice) {
     auto it = g_story.find(voice);
-    return it == g_story.end() ? std::string() : it->second;
+    if (it == g_story.end()) return std::string();
+    char h[9];
+    snprintf(h, sizeof(h), "%08x", voice);
+    if (it->second == h)  // a voice the game files leave unnamed: its clip is labelled by the hash
+        if (const characters::Character* c = characters::of(voice); c && !c->name.empty()) return c->name;
+    return it->second;
 }
 
 Id known(const Entity& ped) {
