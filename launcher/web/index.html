@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- The Live tab on a phone, served by launcher/live-web.js: the launcher's own tab (tabs/live.js) in a page of its own. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0121">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <title>Vice Versa · Live</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="web/phone.css">
+</head>
+<body class="phone">
+  <header class="top">
+    <div class="brand">
+      <div class="mark">VI</div>
+      <h1>LIVE</h1>
+      <span class="pulse" id="livePulse" title="A conversation is going on"></span>
+    </div>
+    <span class="conn" id="conn">connecting…</span>
+  </header>
+
+  <main>
+    <section class="pane on" id="pane-live">
+      <div class="bar">
+        <div class="stats" id="liveStats"></div>
+        <label class="switch small"><input type="checkbox" id="liveFollow" checked><span class="slider"></span><span class="txt">follow</span></label>
+      </div>
+      <div class="scroll" id="liveList"></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="ui.js"></script>
+  <script src="tabs/live.js"></script>
+  <script src="web/phone.js"></script>
+</body>
+</html>

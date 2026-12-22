@@ -58,6 +58,9 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - Builds against the ViceHook 0.27 SDK; the newer functions are looked up at run time, so ViceHook 0.3.4 still loads it.
 - Voice engine choice in the launcher: `omni` (audio.cpp, the default) or `LuxTTS` (a second voice out, `scripts/luxtts-server.py`,
   port 8092). See [docs/voice.md](docs/voice.md#luxtts-a-second-voice-out-chosen-in-the-launcher).
+- **The Live tab on your phone**: `scripts\start-live-web.ps1` serves it as a page made for a phone, read only, and with
+  Tailscale puts it on your own devices over HTTPS (never on the internet)
+  ([docs](docs/launcher.md#the-live-tab-on-your-phone)).
 - **`llmtest replay` and `llmtest talk`**: play the scenes of your conversation log again against a model, or type your own lines
   in one of them ([docs](docs/language-models.md#replay-your-own-conversations)).
 - An NPC's job from the game's own lines: a ped heard saying `bartender_welcome`, or whose voice has a dancer's or a bouncer's

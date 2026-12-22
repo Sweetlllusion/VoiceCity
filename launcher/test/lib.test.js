@@ -479,3 +479,54 @@ test('config: games, remote card, ports and process names come from the file; a 
   assert.deepStrictEqual(cfg2.cards.map((c) => c.id), ['local', 'deepseek']);
   fs.rmSync(dir, { recursive: true });
 });
+// ---- live-web.js: the Live tab on a phone --------------------------------------------------------------------------------------------
+const http = require('http');
+const liveWeb = require('../live-web');
+
+function request(port, p, { method = 'GET', host } = {}) {
+  return new Promise((resolve, reject) => {
+    const headers = host ? { host } : {};
+    const req = http.request({ host: '127.0.0.1', port, path: p, method, headers }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('live-web: the page and the log, read only, without file paths, to this PC\'s own names only', async () => {
+  const { dir, cfg } = fixture();
+  cfg.passes = [path.join(dir, 'passes.jsonl')];
+  fs.writeFileSync(cfg.conversations, SAMPLE + '\n');
+  fs.writeFileSync(cfg.passes[0], '{"t":"x","session":"20261221-200000","event":"pass","id":7,"back":true,"status":200,"request":{"messages":[]},"response":"{}"}\n');
+  const server = liveWeb.createServer(cfg);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  try {
+    let r = await request(port, '/');
+    assert.strictEqual(r.status, 200);
+    assert.match(r.headers['content-type'], /text\/html/);
+    assert.match(r.headers['content-security-policy'], /default-src 'self'/);
+    assert.match(r.body, /tabs\/live\.js/);
+    for (const f of ['/ui.js', '/tabs/live.js', '/web/phone.js', '/styles.css', '/web/phone.css']) assert.strictEqual((await request(port, f)).status, 200, f);
+    const live = JSON.parse((await request(port, '/api/live')).body);
+    assert.strictEqual(live.scenes.length, 2);
+    assert.strictEqual(live.file, undefined);  // no path of this PC in an answer
+    const pass = JSON.parse((await request(port, '/api/pass?session=20261221-200000&id=7')).body);
+    assert.ok(pass.ok && pass.pass && pass.pass.id === 7 && pass.file === undefined);
+    assert.strictEqual(JSON.parse((await request(port, '/api/pass?session=../x&id=7')).body).ok, false);
+    // Nothing but the list: no other file of the launcher, no way out of its folder.
+    for (const f of ['/main.js', '/config.js', '/../config.js', '/web/', '/%2e%2e/config.js', '/data.js']) assert.strictEqual((await request(port, f)).status, 404, f);
+    assert.strictEqual((await request(port, '/api/live', { method: 'POST' })).status, 405);
+    // A name of its own (DNS rebinding) is refused; localhost and a tailnet name are not.
+    assert.strictEqual((await request(port, '/api/live', { host: 'evil.example:8094' })).status, 403);
+    assert.strictEqual((await request(port, '/api/live', { host: 'pc.tail1234.ts.net' })).status, 200);
+    assert.ok(liveWeb.allowedHost('localhost:8094') && liveWeb.allowedHost('[::1]:8094') && !liveWeb.allowedHost('ts.net.evil.example'));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(dir, { recursive: true });
+  }
+});
