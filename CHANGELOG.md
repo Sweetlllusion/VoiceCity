@@ -164,6 +164,12 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- **Insert (reload the plugins) switched the mod off for the rest of the game**: the audio thread held the plugin until
+  told to stop, and only the plugin's unloading told it, so the old copy was never unloaded. It kept its claim to the game,
+  and every new copy stood aside ("another copy of Vice Versa runs in this game"). The mod now lets go in ViceHook's unload
+  handler, which runs before the reload; Insert never reached the mod's own key handler, as ViceHook keeps its keys. And a
+  reload's copy now beats a copy of an earlier load, so installing this build and pressing Insert works even in a game
+  that an older build had already switched off that way.
 - **The game froze for 2.5 s a dozen times in the first minutes of play**: to read which take of an ambient line the game
   plays, the mod searched the ped's memory two pointers deep, on the game's frame, for the first twelve lines heard. It
   found the take in no session. The search is gone.

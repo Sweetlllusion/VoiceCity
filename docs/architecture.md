@@ -93,7 +93,9 @@ that the same 600 invented personas are generated, bit for bit, so a change to t
 - The frame's cost is watched: when a tick took over 4 ms in the last minute, `ViceVersa.log` says so (`frame: ...`,
   `viceversa.cpp`). A frame at 30 fps is 33 ms.
 - A late answer is dropped for the turn it belonged to (`model`).
-- Audio runs on its own threads and is shut down before ViceHook reloads plugins (Insert).
+- A reload (Insert) runs the plugin's unload handler (ViceHook's `unloadHandlerRegister`, `viceversa.cpp`): the copy gives
+  up its claim to the game, so the next copy runs (`instance.h`), and tells its threads (audio, the model link, the ambient
+  read) to stop. Each of them holds the DLL until it ends (`instance::hold`), so no code is unmapped under one.
 - Files are opened with sharing allowed, so the launcher can read them while the game runs; the launcher refuses to *change*
   the plugin's own files (memory) while the game is open.
 - `plugin/CMakeLists.txt` links the runtime statically; the plugin has no dependencies beside Windows, ViceHook and miniaudio.

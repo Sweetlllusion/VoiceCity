@@ -9,6 +9,7 @@
 
 #include "actor.h"
 #include "ambientfile.h"
+#include "instance.h"
 #include "live.h"
 #include "log.h"
 #include "mind.h"
@@ -62,15 +63,16 @@ void load() {
         logf("ambient: ambient_subtitles=0, the game's own lines get no subtitles");
         return;
     }
-    // The thread holds a reference to this module and lets it go as it ends, so a reload (Insert) can't unmap the code it runs.
-    HMODULE self = nullptr;
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&load), &self)) return;
+    // The thread holds the DLL (instance::hold) and lets it go as it ends, so a reload (Insert) can't unmap the code it runs.
+    HMODULE self = instance::hold();
+    if (!self) return;
     g_path = g_dir + L"\\ViceVersa.ambient.txt";
     HANDLE t = CreateThread(
         nullptr, 0,
         [](LPVOID m) -> DWORD {
             read(g_path);
-            FreeLibraryAndExitThread(static_cast<HMODULE>(m), 0);
+            instance::letGo(static_cast<HMODULE>(m));
+            return 0;
         },
         self, 0, nullptr);
     if (t) CloseHandle(t);

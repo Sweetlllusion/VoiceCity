@@ -15,6 +15,8 @@
 #include <thread>
 #include <vector>
 
+#include "instance.h"
+
 // Only what we use: WASAPI, WAV decoding, the engine. No encoders, generators, other formats or backends.
 #define MA_ENABLE_ONLY_SPECIFIC_BACKENDS
 #define MA_ENABLE_WASAPI
@@ -42,7 +44,6 @@ std::deque<std::function<void()>> g_tasks;
 bool g_threadStarted = false;
 std::atomic<bool> g_ready{false}, g_stopWorker{false};
 bool g_shut = false;
-HMODULE g_self = nullptr;  // our own reference to this DLL, held by the worker thread until it ends
 
 ma_engine g_engine;
 bool g_engineOk = false;
@@ -91,10 +92,9 @@ void post(std::function<void()> f) {
         g_tasks.push_back(std::move(f));
         if (!g_threadStarted) {
             g_threadStarted = true;
-            // The thread holds the DLL: ViceHook's hot reload frees the plugin, and a thread still running its code
-            // would crash. It lets go with FreeLibraryAndExitThread, which runs nothing of ours afterwards.
-            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&openDevices), &g_self);
-            std::thread([] {
+            // The thread holds the DLL (instance::hold): a reload frees the plugin while this thread still closes the
+            // devices, and code unmapped under it would crash the game. shutdown (ViceHook's unload handler) ends it.
+            std::thread([held = instance::hold()] {
                 // COM for WASAPI, on the thread that touches the devices.
                 CoInitializeEx(nullptr, COINIT_MULTITHREADED);
                 for (;;) {
@@ -108,7 +108,7 @@ void post(std::function<void()> f) {
                     }
                     t();
                 }
-                if (g_self) FreeLibraryAndExitThread(g_self, 0);
+                instance::letGo(held);
             }).detach();
         }
     }

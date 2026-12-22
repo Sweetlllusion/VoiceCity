@@ -13,6 +13,8 @@
 #include <mutex>
 #include <thread>
 
+#include "instance.h"
+
 namespace llm {
 
 // ---------------------------------------------------------------------------
@@ -319,7 +321,12 @@ void Channel::configure(const Server& server, int timeoutMs) {
     p->server = server, p->timeoutMs = timeoutMs;
     if (!p->started && !g_stop) {
         p->started = true;
-        std::thread(worker, p).detach();  // never joined: a DLL can't wait for its threads while unloading
+        // Never joined (a DLL can't wait for its threads while unloading): the thread holds the DLL instead
+        // (instance::hold), as a reload may free the plugin while a request is on its way. It ends at the next stop.
+        std::thread([ch = p, held = instance::hold()] {
+            worker(ch);
+            instance::letGo(held);
+        }).detach();
     }
 }
 

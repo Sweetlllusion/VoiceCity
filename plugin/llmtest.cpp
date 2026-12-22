@@ -694,15 +694,34 @@ static void testOneLiveCopy() {
     CHECK(instance::live(&b) && !instance::live(&c));
     instance::release(&a);  // not the holder: nothing changes
     CHECK(instance::live(&b));
-    instance::release(&b);  // Insert: ViceHook unloads its copy, and the next one claims
+    instance::release(&b);  // Insert: the copy gives its claim up in ViceHook's unload handler, and the next one claims
     CHECK(!instance::live(&b) && instance::holder() == "nothing");
     instance::claim(&c, instance::kViceHookCopy);
     CHECK(instance::live(&c));
     SetEnvironmentVariableW(L"VICEVERSA_LIVE_COPY", L"1:2:1234");  // inherited from another process: means nothing here
     instance::claim(&a, instance::kInPlace);
     CHECK(instance::live(&a));
+    // A reload is a new load of ViceHook's: its copy beats one of an earlier load, whatever kept that one's claim (up to
+    // 2026-12-22 a thread kept the old copy mapped, and every reload's copy stood aside), and never the other way.
+    using instance::kInPlace, instance::kViceHookCopy;
+    CHECK(instance::beats(kViceHookCopy, 3, kViceHookCopy, 2) && !instance::beats(kViceHookCopy, 2, kViceHookCopy, 3));
+    CHECK(!instance::beats(kViceHookCopy, 2, kViceHookCopy, 2));  // the same load: the first stays
+    CHECK(!instance::beats(kInPlace, 5, kInPlace, 1) && instance::beats(kViceHookCopy, 0, kInPlace, 9));
+    wchar_t old[80];
+    swprintf(old, 80, L"%lu:2:%llx", GetCurrentProcessId(), static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(&a)));
+    SetEnvironmentVariableW(L"VICEVERSA_LIVE_COPY", old);  // written by a build before the load was kept: load 0
+    CHECK(instance::live(&a));
+    instance::claim(&b, kViceHookCopy, 1);
+    CHECK(instance::live(&b) && !instance::live(&a));
+    instance::claim(&c, kViceHookCopy, 1);
+    CHECK(instance::live(&b));
+    instance::claim(&c, kViceHookCopy, 2);
+    CHECK(instance::live(&c));
     SetEnvironmentVariableW(L"VICEVERSA_LIVE_COPY", nullptr);
     CHECK(!instance::isViceHookCopy(GetModuleHandleW(nullptr)));  // this program, run in place
+    CHECK(instance::viceHookLoad(GetModuleHandleW(nullptr)) == 0);
+    CHECK(instance::hold() == nullptr);  // a program is never unloaded: nothing for a thread to hold
+    instance::letGo(nullptr);            // returns, and the thread ends as usual
 }
 
 // A voice record named back (pedvoice.h): a manager and its chunks laid out as build 1.0.2.1 has them. Twins are two

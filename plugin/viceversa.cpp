@@ -410,13 +410,31 @@ void scriptMain() {
 // maps to nothing.
 void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
     if (g_aside) return;
-    if (key == VK_INSERT && !isUp) audio::shutdown(), ambient::shutdown();  // ViceHook is about to reload: our threads must stop
     if (key == kTalkKey) {
         g_keyTalk = !isUp;
         return;
     }
     if (isUp || wasDown) return;
     if (key == 'O') g_wantTrace = true;
+}
+
+// ViceHook's reload (Insert, the console's `reload`) runs this on the script thread just before it frees this copy and
+// loads the next (instance.h): the claim goes first, so the next copy runs; then our threads are told to stop. They hold
+// the DLL until they end (instance::hold), so it is unmapped once none runs our code. It can't wait: it only asks.
+void onUnload() {
+    if (instance::live(g_module)) logf("ViceHook is reloading the plugins: this copy lets the next one run");
+    instance::release(g_module);
+    audio::shutdown();
+    ambient::shutdown();
+    llm::shutdown();
+}
+
+// unloadHandlerRegister came with ViceHook 0.10.0: looked up, so an older one still loads the plugin.
+void registerUnload(HMODULE module) {
+    using UnloadHandlerRegisterFn = void (*)(HMODULE, void (*)());
+    HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+    auto reg = vh ? reinterpret_cast<UnloadHandlerRegisterFn>(GetProcAddress(vh, "unloadHandlerRegister")) : nullptr;
+    if (reg) reg(module, onUnload);
 }
 
 }  // namespace
@@ -431,8 +449,10 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         g_log = _wfsopen((g_dir + L"\\ViceVersa.log").c_str(), L"a", _SH_DENYNO);
         g_module = module;
         g_rank = instance::isViceHookCopy(module) ? instance::kViceHookCopy : instance::kInPlace;
-        instance::claim(module, g_rank);
-        logf("---- Vice Versa loaded (%s)", g_rank == instance::kViceHookCopy ? "a copy ViceHook made" : "in place");
+        const unsigned load = instance::viceHookLoad(module);
+        instance::claim(module, g_rank, load);
+        if (g_rank == instance::kViceHookCopy) logf("---- Vice Versa loaded (a copy ViceHook made, at its load %u)", load);
+        else logf("---- Vice Versa loaded (in place)");
         for (const std::string& m : moved.moved) logf("migrated from the old name: %s", m.c_str());
         for (const std::string& m : moved.kept) logf("old file left alone: %s", m.c_str());
         if (moved.oldPlugin)
@@ -441,10 +461,13 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         loadTrace();
         scriptRegister(module, scriptMain);
         keyboardHandlerRegister(onKey);
+        registerUnload(module);
     } else if (reason == DLL_PROCESS_DETACH) {
+        // After a reload this may come late, on the last of our threads to end (instance::hold): what it does is safe
+        // from any thread, and the claim it would give up went in onUnload already.
         keyboardHandlerUnregister(onKey);
         scriptUnregister(module);
-        instance::release(module);  // a reload's next copy claims the game again
+        instance::release(module);
         audio::shutdown();
         ambient::shutdown();
         llm::shutdown();
