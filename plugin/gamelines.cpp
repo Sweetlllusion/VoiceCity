@@ -47,6 +47,13 @@ constexpr uint64_t kCurrentLine = 0x76F3D6A5B7FCA811ull;  // GET_CURRENT_SCRIPTE
 // pattern subtitle_add, game+0x27F76F0), checked by hookInstall before it hooks anything.
 const uint8_t kAddBytes[] = {0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x4D, 0x89, 0xC6, 0x89, 0xD5, 0x48, 0x89, 0xCE,
                              0xB8, 0xFE, 0xFF, 0xFF, 0xFF, 0xBF, 0x01, 0x00, 0x00, 0x00, 0xF0, 0x0F, 0xC1, 0xBE, 0xB8, 0x00, 0x00, 0x00};
+// Its add with a speaker, u32(data, ms, const char* utf8, u32 speaker hash, u32 speaker colour) -> handle
+// (SubtitleData::AddSubtitleSpeaker, game+0x27F78E0 in build 1.0.2.1: 0x1F0 after the add; named in VISE, MIT,
+// core/include/vise/subtitle.hpp): push r15 r14 r12 rsi rdi rbp rbx; mov eax, 0x1830; call __chkstk. The game's own
+// conversations show their lines through this one, never through the add: up to 2026-12-22 only the add was hooked, and
+// no line of a mission was ever taken while the player saw them on screen.
+constexpr ptrdiff_t kAddSpeakerFromAdd = 0x1F0;
+const uint8_t kAddSpeakerBytes[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0xB8, 0x30, 0x18, 0x00, 0x00, 0xE8};
 
 // What the hook and the watchers hand the script fiber: they run on the game's threads, and only copy.
 enum class Kind {
@@ -62,6 +69,8 @@ struct Raw {
     ULONGLONG at;
     std::string voice;      // PedAdded: the voice name the script gave the ped ("CAL"), when it is a name
     uint32_t voiceHash = 0;  // PedAdded: else the voice as a hash, the low half of the cell (build 1.0.2.1 passes that)
+    uint32_t speaker = 0, colour = 0;  // Subtitle: the speaker and colour the game gave a line with a speaker
+    bool withSpeaker = false;
 };
 std::mutex g_mu;
 std::deque<Raw> g_raw;
@@ -75,6 +84,8 @@ void push(Raw r) {
 
 using AddFn = uint32_t (*)(void*, uint32_t, const char*);
 AddFn g_add;
+using AddSpeakerFn = uint32_t (*)(void*, uint32_t, const char*, uint32_t, uint32_t);
+AddSpeakerFn g_addSpeaker;
 
 // The game's string, as far as it can be read (structured exception handling: no C++ object may live here).
 size_t copyGuarded(const char* s, char* out, size_t cap) {
@@ -103,6 +114,20 @@ uint32_t addDetour(void* data, uint32_t ms, const char* utf8) {
         }
     }
     return g_add(data, ms, utf8);
+}
+
+uint32_t addSpeakerDetour(void* data, uint32_t ms, const char* utf8, uint32_t speaker, uint32_t colour) {
+    if (utf8 && subtitle::sendingOwn()) g_sawOwn = true;
+    if (utf8 && !subtitle::sendingOwn()) {
+        char buf[1024];
+        if (copyGuarded(utf8, buf, sizeof(buf))) {
+            Raw r{Kind::Subtitle, buf, ms, Entity(), GetTickCount64()};
+            r.speaker = speaker, r.colour = colour, r.withSpeaker = true;
+            push(std::move(r));
+            g_taken++;
+        }
+    }
+    return g_addSpeaker(data, ms, utf8, speaker, colour);
 }
 
 // Text at a pointer a script passed: a C string there, or at the pointer it holds (+0 or +8: a script string object).
@@ -161,6 +186,8 @@ void onCurrentLine(uint64_t, const uint64_t* args, int argc, const uint64_t* ret
 struct Pending {
     std::string text, name;
     ULONGLONG at;
+    uint32_t speaker = 0, colour = 0;  // a line with a speaker's (AddSubtitleSpeaker): what the game gave
+    bool withSpeaker = false;
 };
 std::deque<Pending> g_pending;
 std::deque<Line> g_lines;  // the last lines, oldest first
@@ -221,6 +248,24 @@ Entity speakerNow(const Entity& me, const std::string& name) {
     return best;
 }
 
+// The ped a line with a speaker is from, when the speaker is a voice: your character's, or the voice one of the game's
+// conversations gave a ped near you (g_given). Else none, and speakerNow guesses.
+Entity speakerByVoice(const Entity& me, uint32_t voice) {
+    if (!voice) return Entity();
+    if (voices::known(me).voice == voice) return me;
+    const Vector3 mp = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, me, false);
+    for (const auto& [key, v] : g_given) {
+        if (v != voice) continue;
+        Entity e;
+        e.a = key.first, e.b = key.second;
+        if (!exists(e)) continue;
+        const Vector3 p = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, e, false);
+        const float dx = p.x - mp.x, dy = p.y - mp.y, dz = p.z - mp.z;
+        if (dx * dx + dy * dy + dz * dz <= 60.f * 60.f) return e;
+    }
+    return Entity();
+}
+
 std::string heldVoice(const Entity& e) {
     const pedvoice::Held h = pedvoice::read(e);
     if (!h.asked) return "not read";
@@ -263,20 +308,27 @@ void start(HMODULE module) {
     auto nativeWatchFn = reinterpret_cast<NativeWatchFn>(GetProcAddress(vh, "nativeWatch"));
     g_memRead = reinterpret_cast<MemReadFn>(GetProcAddress(vh, "memRead"));
     void* add = gameFn ? gameFn("uilog.subtitle.add") : nullptr;
-    int hook = 0;
-    if (add && hookInstall)
+    int hook = 0, speakerHook = 0;
+    if (add && hookInstall) {
         hook = hookInstall(module, add, reinterpret_cast<void*>(&addDetour), reinterpret_cast<void**>(&g_add), kAddBytes,
                            static_cast<int>(sizeof(kAddBytes)));
+        void* addSpeaker = static_cast<uint8_t*>(add) + kAddSpeakerFromAdd;  // hooked only if its bytes are the studied build's
+        speakerHook = hookInstall(module, addSpeaker, reinterpret_cast<void*>(&addSpeakerDetour),
+                                  reinterpret_cast<void**>(&g_addSpeaker), kAddSpeakerBytes, static_cast<int>(sizeof(kAddSpeakerBytes)));
+    }
     int watched = 0;
     if (nativeWatchFn)
         for (auto [id, fn] : {std::pair<uint64_t, Watcher>{kCreateConversation, &onCreate}, {kAddPedToConversation, &onAddPed},
                               {kCurrentLine, &onCurrentLine}})
             watched += nativeWatchFn(id, fn) ? 1 : 0;
-    logf("game lines: %s; %d of 3 conversation natives watched",
+    logf("game lines: %s%s; %d of 3 conversation natives watched",
          hook ? "the game's subtitles are read as they show"
               : !gameFn ? "this ViceHook has no gameFn (0.20 or later has): the game's subtitles are not read"
               : !add    ? "this game build's subtitle renderer was not found: its subtitles are not read"
                         : "the subtitle renderer could not be hooked (ViceHook.log says why): its subtitles are not read",
+         !hook        ? ""
+         : speakerHook ? ", with a speaker's (the game's conversations) too"
+                       : ", but not those with a speaker's (its bytes differ from build 1.0.2.1's): the game's conversations are not read",
          watched);
 }
 
@@ -301,26 +353,41 @@ void tick(const Entity& me, ULONGLONG now) {
         case Kind::Subtitle: {
             Pending p;
             clean(r.text, p.text, p.name);
-            p.at = r.at;
-            if (!p.text.empty()) g_pending.push_back(p);
+            p.at = r.at, p.speaker = r.speaker, p.colour = r.colour, p.withSpeaker = r.withSpeaker;
+            // One line handed to both adds (if one calls the other) is one line.
+            const bool twice = !g_pending.empty() && g_pending.back().text == p.text && r.at - g_pending.back().at < 300;
+            if (!p.text.empty() && !twice) g_pending.push_back(p);
             break;
         }
         }
     }
-    // Each subtitle to the ped speaking when it showed; one with nobody speaking yet waits a moment for its voice.
+    // Each subtitle to its speaker: the ped whose voice the game named, else the ped speaking when it showed; one with
+    // nobody speaking yet waits a moment for its voice.
     for (auto it = g_pending.begin(); it != g_pending.end();) {
-        Entity who = me.valid() ? speakerNow(me, it->name) : Entity();
+        Entity who = me.valid() ? speakerByVoice(me, it->speaker) : Entity();
+        const bool byVoice = who.valid();
+        if (!who.valid() && me.valid()) who = speakerNow(me, it->name);
         if (!who.valid() && now - it->at < 1500) {
             ++it;
             continue;
         }
         Line l;
         l.text = it->text, l.name = it->name, l.speaker = who, l.you = who.valid() && who == me, l.at = it->at;
+        l.speakerHash = it->speaker;
         std::string voice;
         if (who.valid() && !l.you && g_toldVoice.insert(who.a ^ (who.b * 0x9E3779B97F4A7C15ull)).second)
             voice = ", voice held " + heldVoice(who);
-        logf("game line: %s%s%s: \"%s\"", !who.valid() ? "nobody speaking near" : l.you ? "you" : npc::tag(who).c_str(),
-             l.name.empty() ? "" : (" (\"" + l.name + "\")").c_str(), voice.c_str(), l.text.c_str());
+        std::string named;  // what the game said of the speaker, for the research: a voice of its conversations, or a hash
+        if (it->withSpeaker) {
+            const std::string story = voices::storyLabel(it->speaker);
+            char b[64];
+            snprintf(b, sizeof(b), "; speaker %08x%s%s%s, colour %08x", it->speaker, story.empty() ? "" : " (", story.c_str(),
+                     story.empty() ? "" : ")", it->colour);
+            named = b;
+            if (byVoice) named += ", found by its voice";
+        }
+        logf("game line: %s%s%s%s: \"%s\"", !who.valid() ? "nobody speaking near" : l.you ? "you" : npc::tag(who).c_str(),
+             l.name.empty() ? "" : (" (\"" + l.name + "\")").c_str(), voice.c_str(), named.c_str(), l.text.c_str());
         g_lines.push_back(std::move(l));
         it = g_pending.erase(it);
     }

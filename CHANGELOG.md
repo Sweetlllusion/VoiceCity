@@ -58,8 +58,11 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   the name). Their briefs read as their relation.
 - **The game's conversations, read** (ViceHook 0.27): the subtitles the game shows are read as it shows them and given to
   the ped speaking. When you talk to one of its people afterwards, the model is told the words of that exchange, and the
-  Live tab lists them. Not seen in play yet: no subtitle of the game's conversations was taken in the sessions so far
-  (the game's subtitles may have been off, or its conversations show theirs another way).
+  Live tab lists them. The game shows its conversations' lines through a second function of its renderer, the add with a
+  speaker (named in [VISE](https://github.com/letilav0/VISE), MIT), and the mod reads both: before, it read only the plain
+  add, and not one line of a mission was taken in play, with the game's subtitles on and the lines on screen. A line goes
+  to the ped whose voice the game names for it, when that is your character or a ped a conversation gave that voice, else
+  to the ped speaking when it showed. Not checked in play yet.
 - `make_refs.py`: the takes it picks spread over the voice's contexts, as they were meant to (they did not).
 - Builds against the ViceHook 0.27 SDK; the newer functions are looked up at run time, so ViceHook 0.3.4 still loads it.
 - Voice engine choice in the launcher: `omni` (audio.cpp, the default) or `LuxTTS` (a second voice out, `scripts/luxtts-server.py`,

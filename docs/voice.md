@@ -205,10 +205,12 @@ or all its takes say the same thing (about five lines in six), and the ped's voi
 words tell the model what an NPC said just before you spoke to it, in quotes, instead of the kind of line it was.
 
 **A conversation of the game's own** (a mission's, a story character's) is subtitled by the game. With ViceHook 0.27 or
-later the mod reads those subtitles as the game shows them, gives each to the ped speaking at that moment, and tells the
-model what was said in that exchange when you talk to one of its people afterwards (`game line:` in the log). No such line
-has been taken in play yet (the game's subtitles may have been off): the log's `game lines:` line at start says whether
-the reading is in place. The voice the mission gives each of its people (`ADD_PED_TO_CONVERSATION`, a hash in build
+later the mod reads those subtitles as the game shows them, gives each to its speaker, and tells the model what was said
+in that exchange when you talk to one of its people afterwards (`game line:` in the log). The game hands a conversation's
+line to its renderer with the speaker's hash (the renderer's add with a speaker, game+0x27F78E0 in build 1.0.2.1, named in
+[VISE](https://github.com/letilav0/VISE)): the line goes to the ped holding that voice near you, else to the ped speaking
+when it showed. The log's `game lines:` line at start says whether both adds are hooked ("with a speaker's ... too"). The
+voice the mission gives each of its people (`ADD_PED_TO_CONVERSATION`, a hash in build
 1.0.2.1) is what the mod speaks them in afterwards, with that voice's brief: the log says `voices: NPC #N now has voice ...`
 when a watched NPC takes it.
 

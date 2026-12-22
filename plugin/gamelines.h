@@ -1,10 +1,11 @@
 // What the game's own conversations say: the words of the subtitles the game shows (a mission's lines, a story
-// character's), taken as its subtitle renderer is handed them, each given to the ped that was speaking then. The model is
-// told what an NPC said in such an exchange, and with whom, instead of only that it had one.
+// character's), taken as its subtitle renderer is handed them, each given to its speaker: the ped whose voice the game names
+// for the line, else the ped speaking when it showed. The model is told what an NPC said in such an exchange, and with
+// whom, instead of only that it had one.
 //
 // Needs ViceHook 0.27 or later (gameFn "uilog.subtitle.add" and hookInstall, looked up so an older ViceHook still loads
-// the plugin): the hook is made only when the function's first bytes are those of the build studied. Lines the mod hands
-// the same renderer itself (subtitle.h) are not taken.
+// the plugin). Two functions are hooked, the add and the add with a speaker (0x1F0 after it), each only when its first
+// bytes are those of the build studied. Lines the mod hands the same renderer itself (subtitle.h) are not taken.
 //
 // The conversations the game's scripts set up are watched too (nativeWatch): CREATE_NEW_SCRIPTED_CONVERSATION and the
 // current line are logged for the research; ADD_PED_TO_CONVERSATION gives a ped a voice (a name, or in build 1.0.2.1 its
@@ -13,8 +14,9 @@
 // each speaker. The missions' start and end are not asked for: ViceHook's check for them stalls the game's frame
 // (gamelines.cpp).
 //
-// Up to 2026-12-22, no subtitle of the game's own conversations was taken in play (no "game line:" in ViceVersa.log): either
-// the game's subtitles were off, or its conversations show theirs through another function.
+// Up to 2026-12-22, no subtitle of the game's own conversations was taken in play (no "game line:" in ViceVersa.log), with
+// the game's subtitles on and a mission's lines on screen: they go through the renderer's add with a speaker
+// (AddSubtitleSpeaker), which is hooked too since then.
 #pragma once
 
 #include <windows.h>
@@ -32,6 +34,7 @@ struct Line {
     Entity speaker;        // the ped that was speaking when it showed; none when nobody near was
     bool you = false;      // the speaker was your character
     ULONGLONG at = 0;
+    uint32_t speakerHash = 0;  // the speaker the game gave a line of its conversations (AddSubtitleSpeaker), else 0
 };
 
 // The hook and the watchers, from the script fiber at start. `module`: this plugin, for hookInstall.
