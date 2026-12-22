@@ -12,7 +12,10 @@ namespace mind {
 inline dlg::You g_you;      // you, for the model
 inline Entity g_youFor;     // the character g_you was made for
 
+// g_you for your character: its name, and the lines of its voice the model may pick.
 void makeYou(const Ped& me);
+// At the start of a scene (once until endScene): w.mind gets who the NPC is, the moment and what it said before you
+// spoke, what it remembers, and the lines its voice has. The scene is numbered and written to the conversation log.
 void ensureMind(npc::Watch& w, ULONGLONG now);
 // A scene ends when the LT menu leaves the NPC: it goes to the NPC's memory, and the next one starts afresh.
 void endScene(const Entity& npc);
