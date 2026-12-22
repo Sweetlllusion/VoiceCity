@@ -196,6 +196,50 @@ int distance(const std::vector<uint64_t>& seen, const VoiceMask& m) {
     return d;
 }
 
+// The voices of the index nearest a repertoire, sorted; `best` is how many probes they differ from it in.
+std::vector<uint32_t> nearestVoices(const std::vector<uint64_t>& seen, int& best) {
+    best = 1 << 30;
+    std::vector<uint32_t> cands;
+    for (const VoiceMask& m : g_masks) {
+        const int d = distance(seen, m);
+        if (d < best) best = d, cands.clear();
+        if (d == best) cands.push_back(m.id);
+    }
+    std::sort(cands.begin(), cands.end());
+    return cands;
+}
+
+// 3. The game's own record of the ped's voice settles twins, and wins over the probes whenever it names a voice of the
+// index (`named`): the candidates become that one voice, read from the game. First session with it (12 NPCs): it named
+// the probes' voice in all 8 exact matches; where the probes' exact match was a woman's voice on a man, it named a man's
+// voice 2 probes from it. A voice the index lacks (a mission character's without a clip) or no record (a ped not given a
+// voice yet) leaves the probes' answer: the model needs the lines of an indexed voice. Returns whether the record
+// overruled the probes (it named a voice they did not).
+bool trustMemory(const Entity& ped, const VoiceMask* named, const pedvoice::Held& held, const std::vector<uint64_t>& seen,
+                 std::vector<uint32_t>& cands, Id& id) {
+    const size_t twins = cands.size();
+    if (named) {
+        const int d = distance(seen, *named);
+        const bool overProbes = !std::binary_search(cands.begin(), cands.end(), named->id);
+        if (overProbes)
+            logf("voices: %s: the game holds voice %08x, %d probe%s from its repertoire; the probes alone said %08x%s",
+                 npc::tag(ped).c_str(), named->id, d, d == 1 ? "" : "s", cands[0], twins > 1 ? " and its twins" : "");
+        cands.assign(1, named->id);
+        id.read = true;
+        id.distance = d;
+        return overProbes;
+    }
+    if (held.asked) {
+        const int best = id.distance;
+        std::string what = !held.record ? "no voice record"
+                           : held.names.empty() ? "a record with no name (type " + hex(held.type) + ")"
+                                                : "voice " + hex(held.names[0]) + ", not one of the index";
+        logf("voices: %s: the game holds %s; the probes' answer stays (%zu voice%s, %d probe%s off)",
+             npc::tag(ped).c_str(), what.c_str(), twins, twins == 1 ? "" : "s", best, best == 1 ? "" : "s");
+    }
+    return false;
+}
+
 // 4. A clone must not cross sexes: keeps the candidates whose sex is unknown or the ped's. False, and the candidates
 // left as they were, when every one of them is a known voice of the other sex.
 bool keepSameSex(std::vector<uint32_t>& cands, bool male) {
@@ -236,6 +280,16 @@ void preferGroup(const Entity& ped, std::vector<uint32_t>& cands) {
 // guess (several candidates, or probes off), not one the game said, and not of the other sex.
 bool wantsPin(const Id& id) {
     return g_settings.pin && id.voice && !id.genderWrong && !id.read && (id.candidates > 1 || id.distance > 0);
+}
+
+// The log line of a voice identify() settled on: how sure it is, and how it was found. `twins`: the probes' candidates.
+void logIdentity(const Entity& ped, const Id& id, size_t twins, bool overProbes) {
+    char readNote[64] = "";
+    if (overProbes) snprintf(readNote, sizeof(readNote), ", read from the game over the probes");
+    else if (id.read) snprintf(readNote, sizeof(readNote), ", read from the game (%zu twin%s)", twins, twins == 1 ? "" : "s");
+    logf("voices: %s is voice %08x (%d candidate%s, %d probe%s differ%s%s%s)", npc::tag(ped).c_str(), id.voice, id.candidates,
+         id.candidates == 1 ? "" : "s", id.distance, id.distance == 1 ? "" : "s", readNote, id.pinned ? ", given to it" : "",
+         id.genderWrong ? ", every match is the other sex" : "");
 }
 
 // --- The files load() reads, in its order.
@@ -401,40 +455,12 @@ Id identify(const Entity& ped, bool pin) {
 
     // 2. The voices of the index nearest the ped's repertoire.
     const std::vector<uint64_t> seen = repertoire(ped);
-    int best = 1 << 30;
-    std::vector<uint32_t> cands;
-    for (const VoiceMask& m : g_masks) {
-        const int d = distance(seen, m);
-        if (d < best) best = d, cands.clear();
-        if (d == best) cands.push_back(m.id);
-    }
-    std::sort(cands.begin(), cands.end());
     Id id;
-    id.distance = best;
-
-    // 3. The game's own record of the ped's voice settles twins, and wins over the probes whenever it names a voice of the
-    // index. First session with it (12 NPCs): it named the probes' voice in all 8 exact matches; where the probes'
-    // exact match was a woman's voice on a man, it named a man's voice 2 probes from it. A voice the index lacks (a
-    // mission character's without a clip) or no record (a ped not given a voice yet) leaves the probes' answer: the model
-    // needs the lines of an indexed voice.
+    std::vector<uint32_t> cands = nearestVoices(seen, id.distance);
     const size_t twins = cands.size();
-    bool overProbes = false;
-    if (named) {
-        const int d = distance(seen, *named);
-        overProbes = !std::binary_search(cands.begin(), cands.end(), named->id);
-        if (overProbes)
-            logf("voices: %s: the game holds voice %08x, %d probe%s from its repertoire; the probes alone said %08x%s",
-                 npc::tag(ped).c_str(), named->id, d, d == 1 ? "" : "s", cands[0], twins > 1 ? " and its twins" : "");
-        cands.assign(1, named->id);
-        id.read = true;
-        id.distance = d;
-    } else if (held.asked) {
-        std::string what = !held.record ? "no voice record"
-                           : held.names.empty() ? "a record with no name (type " + hex(held.type) + ")"
-                                                : "voice " + hex(held.names[0]) + ", not one of the index";
-        logf("voices: %s: the game holds %s; the probes' answer stays (%zu voice%s, %d probe%s off)",
-             npc::tag(ped).c_str(), what.c_str(), twins, twins == 1 ? "" : "s", best, best == 1 ? "" : "s");
-    }
+
+    // 3.
+    const bool overProbes = trustMemory(ped, named, held, seen, cands, id);
     // An exact match ties that voice to this ped, so its sex becomes known.
     if (cands.size() == 1 && id.distance == 0) rememberGender(cands[0], male);
 
@@ -451,12 +477,7 @@ Id identify(const Entity& ped, bool pin) {
         vh::invoke<void>(N::SET_AMBIENT_VOICE_NAME, ped, static_cast<int>(id.voice));
         id.pinned = true;
     }
-    char readNote[64] = "";
-    if (overProbes) snprintf(readNote, sizeof(readNote), ", read from the game over the probes");
-    else if (id.read) snprintf(readNote, sizeof(readNote), ", read from the game (%zu twin%s)", twins, twins == 1 ? "" : "s");
-    logf("voices: %s is voice %08x (%d candidate%s, %d probe%s differ%s%s%s)", npc::tag(ped).c_str(), id.voice, id.candidates,
-         id.candidates == 1 ? "" : "s", id.distance, id.distance == 1 ? "" : "s", readNote, id.pinned ? ", given to it" : "",
-         id.genderWrong ? ", every match is the other sex" : "");
+    logIdentity(ped, id, twins, overProbes);
     return keep(key, id);
 }
 
