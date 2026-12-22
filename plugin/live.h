@@ -51,8 +51,6 @@ struct Snapshot {
 Snapshot read(const Entity& ped, const Entity& me);
 // The peds the game lists around `me` (GET_PED_NEARBY_PEDS), whoever and however far; empty when the list cannot be read.
 std::vector<Entity> nearbyPeds(const Entity& me);
-// Fills `people`... for a ped (nearby people and cars): the game's own lists (GET_PED_NEARBY_PEDS), read with care.
-void readAround(const Entity& me, const Entity& ped, Snapshot& s);
 
 // Who the sentences are about: the player's name and sex, and the NPC's sex.
 struct Who {

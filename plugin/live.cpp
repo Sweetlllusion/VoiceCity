@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <sstream>
 #include <unordered_map>
 
 #include "describe.h"
@@ -13,6 +14,7 @@
 #include "natives.h"
 #include "scene.h"
 #include "text.h"
+#include "textfile.h"
 
 using namespace game;
 
@@ -23,19 +25,16 @@ namespace {
 const std::string kNone;
 
 template <typename K>
-void loadTable(const wchar_t* file, std::unordered_map<K, std::string>& into, const char* what, int hexDigits) {
-    FILE* f = _wfsopen((g_dir + L"\\" + file).c_str(), L"r", _SH_DENYNO);
-    if (!f) return;
-    char line[400];
-    while (fgets(line, sizeof(line), f)) {
-        if (line[0] == '#') continue;
+void loadTable(const wchar_t* file, std::unordered_map<K, std::string>& into, const char* what) {
+    std::istringstream in(textfile::readFile(g_dir + L"\\" + file));
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty() || line[0] == '#') continue;
         char h[40] = "", rest[340] = "";
-        if (sscanf_s(line, "%39s %339[^\r\n]", h, unsigned(sizeof(h)), rest, unsigned(sizeof(rest))) != 2) continue;
-        (void)hexDigits;
+        if (sscanf_s(line.c_str(), "%39s %339[^\r\n]", h, unsigned(sizeof(h)), rest, unsigned(sizeof(rest))) != 2) continue;
         unsigned long long k = strtoull(h, nullptr, 16);
         if (k && rest[0]) into[static_cast<K>(k)] = rest;
     }
-    fclose(f);
     logf("%s: %zu in %ls", what, into.size(), file);
 }
 
@@ -97,30 +96,58 @@ const char* He(bool male) { return male ? "He" : "She"; }
 const char* him(bool male) { return male ? "him" : "her"; }
 const char* his(bool male) { return male ? "his" : "her"; }
 
-}  // namespace
-
-const std::string& modelName(uint64_t key) {
-    static std::unordered_map<uint64_t, std::string> t;
-    static bool loaded = false;
-    if (!loaded) loaded = true, loadTable(L"ViceVersa.pednames.txt", t, "models named", 16);
-    auto it = t.find(key);
-    return it == t.end() ? kNone : it->second;
+// The weapon a ped holds (GET_CURRENT_PED_WEAPON), 0 when the game does not say.
+uint32_t weaponOf(const Entity& ped) {
+    uint64_t buf[2] = {};
+    return vh::invoke<bool>(N::GET_CURRENT_PED_WEAPON, ped, reinterpret_cast<uint64_t>(buf), 0, false) ? static_cast<uint32_t>(buf[0]) : 0;
 }
 
-const std::string& scenarioNameOf(uint32_t hash) {
-    static std::unordered_map<uint32_t, std::string> t;
-    static bool loaded = false;
-    if (!loaded) loaded = true, loadTable(L"ViceVersa.scenarios.txt", t, "scenarios named", 8);
-    auto it = t.find(hash);
-    return it == t.end() ? kNone : it->second;
+// --- read(), in its order: the NPC, the player, around them (readAround), then the SDK's extra natives.
+
+void readNpc(const Entity& ped, const Entity& me, Snapshot& s) {
+    s.inVehicle = vh::invoke<bool>(N::IS_PED_IN_ANY_VEHICLE, ped, false, false, false);
+    s.scenario = vh::invoke<bool>(N::IS_PED_USING_ANY_SCENARIO, ped, false);
+    if (s.scenario) {
+        s.scenarioHash = vh::invoke<uint32_t>(N::GET_SCENARIO_TYPE_PED_IS_USING, ped);
+        s.scenarioName = scenarioNameOf(s.scenarioHash);
+    }
+    s.phone = s.scenario ? vh::invoke<bool>(N::IS_PED_RUNNING_MOBILE_PHONE_TASK, ped, false) : false;
+    s.sprinting = vh::invoke<bool>(N::IS_PED_SPRINTING, ped);
+    s.running = !s.sprinting && vh::invoke<bool>(N::IS_PED_RUNNING, ped);
+    s.walking = !s.sprinting && !s.running && vh::invoke<bool>(N::IS_PED_WALKING, ped);
+    s.still = !s.sprinting && !s.running && !s.walking;
+    s.inCombat = vh::invoke<bool>(N::IS_PED_IN_COMBAT, ped, Entity());
+    s.fleeing = vh::invoke<bool>(N::IS_PED_FLEEING, ped);
+    s.ragdoll = vh::invoke<bool>(N::IS_PED_RAGDOLL, ped);
+    s.swimming = vh::invoke<bool>(N::IS_PED_SWIMMING, ped);
+    s.drunk = vh::invoke<bool>(N::IS_PED_DRUNK, ped);
+    s.ducking = vh::invoke<bool>(N::IS_PED_DUCKING, ped);
+    s.armed = vh::invoke<bool>(N::IS_PED_ARMED, ped, 0);
+    if (s.armed) s.weapon = weaponOf(ped);
+    s.dist = dist2d(vh::invoke<Vector3>(N::GET_ENTITY_COORDS, ped, false), vh::invoke<Vector3>(N::GET_ENTITY_COORDS, me, false));
+    s.facingYou = vh::invoke<bool>(N::IS_PED_FACING_PED, ped, me, 100.f);
 }
 
-std::vector<Entity> nearbyPeds(const Entity& me) {
-    std::vector<Entity> v;
-    nearby(N::GET_PED_NEARBY_PEDS, me, true, v);
-    return v;
+void readYou(const Entity& me, const Entity& ped, Snapshot& s) {
+    const int player = vh::invoke<int>(N::GET_PLAYER_INDEX);
+    s.youInVehicle = vh::invoke<bool>(N::IS_PED_IN_ANY_VEHICLE, me, false, false, false);
+    s.youSprinting = vh::invoke<bool>(N::IS_PED_SPRINTING, me);
+    s.youRunning = !s.youSprinting && vh::invoke<bool>(N::IS_PED_RUNNING, me);
+    s.youWalking = !s.youSprinting && !s.youRunning && vh::invoke<bool>(N::IS_PED_WALKING, me);
+    s.youSwimming = vh::invoke<bool>(N::IS_PED_SWIMMING, me);
+    s.youDucking = vh::invoke<bool>(N::IS_PED_DUCKING, me);
+    s.youDrunk = vh::invoke<bool>(N::IS_PED_DRUNK, me);
+    s.youShooting = vh::invoke<bool>(N::IS_PED_SHOOTING, me);
+    s.youArmed = vh::invoke<bool>(N::IS_PED_ARMED, me, 0);
+    if (s.youArmed) {
+        s.youWeapon = weaponOf(me);
+        s.youAiming = vh::invoke<bool>(N::IS_PLAYER_FREE_AIMING_AT_ENTITY, player, ped);
+    }
+    const int wanted = vh::invoke<int>(N::GET_PLAYER_WANTED_LEVEL, player);
+    s.wanted = wanted >= 0 && wanted <= 6 ? wanted : 0;
 }
 
+// The people and cars around the player, from the game's own lists (GET_PED_NEARBY_PEDS), read with care.
 void readAround(const Entity& me, const Entity& ped, Snapshot& s) {
     std::vector<Entity> peds, cars;
     nearby(N::GET_PED_NEARBY_PEDS, me, true, peds);
@@ -149,86 +176,30 @@ void readAround(const Entity& me, const Entity& ped, Snapshot& s) {
     }
 }
 
-Snapshot read(const Entity& ped, const Entity& me) {
-    Snapshot s;
-    s.hour = vh::invoke<int>(N::GET_CLOCK_HOURS);
-    s.minute = vh::invoke<int>(N::GET_CLOCK_MINUTES);
-    if (s.hour < 0 || s.hour > 23) s.hour = 12;
-    int player = vh::invoke<int>(N::GET_PLAYER_INDEX);
-
-    s.inVehicle = vh::invoke<bool>(N::IS_PED_IN_ANY_VEHICLE, ped, false, false, false);
-    s.scenario = vh::invoke<bool>(N::IS_PED_USING_ANY_SCENARIO, ped, false);
-    if (s.scenario) {
-        s.scenarioHash = vh::invoke<uint32_t>(N::GET_SCENARIO_TYPE_PED_IS_USING, ped);
-        s.scenarioName = scenarioNameOf(s.scenarioHash);
-    }
-    s.phone = s.scenario ? vh::invoke<bool>(N::IS_PED_RUNNING_MOBILE_PHONE_TASK, ped, false) : false;
-    s.sprinting = vh::invoke<bool>(N::IS_PED_SPRINTING, ped);
-    s.running = !s.sprinting && vh::invoke<bool>(N::IS_PED_RUNNING, ped);
-    s.walking = !s.sprinting && !s.running && vh::invoke<bool>(N::IS_PED_WALKING, ped);
-    s.still = !s.sprinting && !s.running && !s.walking;
-    s.inCombat = vh::invoke<bool>(N::IS_PED_IN_COMBAT, ped, Entity());
-    s.fleeing = vh::invoke<bool>(N::IS_PED_FLEEING, ped);
-    s.ragdoll = vh::invoke<bool>(N::IS_PED_RAGDOLL, ped);
-    s.swimming = vh::invoke<bool>(N::IS_PED_SWIMMING, ped);
-    s.drunk = vh::invoke<bool>(N::IS_PED_DRUNK, ped);
-    s.ducking = vh::invoke<bool>(N::IS_PED_DUCKING, ped);
-    s.armed = vh::invoke<bool>(N::IS_PED_ARMED, ped, 0);
-    if (s.armed) {
-        uint64_t buf[2] = {};
-        if (vh::invoke<bool>(N::GET_CURRENT_PED_WEAPON, ped, reinterpret_cast<uint64_t>(buf), 0, false)) s.weapon = static_cast<uint32_t>(buf[0]);
-    }
-    Vector3 pp = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, ped, false), mp = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, me, false);
-    s.dist = dist2d(pp, mp);
-    s.facingYou = vh::invoke<bool>(N::IS_PED_FACING_PED, ped, me, 100.f);
-
-    s.youInVehicle = vh::invoke<bool>(N::IS_PED_IN_ANY_VEHICLE, me, false, false, false);
-    s.youSprinting = vh::invoke<bool>(N::IS_PED_SPRINTING, me);
-    s.youRunning = !s.youSprinting && vh::invoke<bool>(N::IS_PED_RUNNING, me);
-    s.youWalking = !s.youSprinting && !s.youRunning && vh::invoke<bool>(N::IS_PED_WALKING, me);
-    s.youSwimming = vh::invoke<bool>(N::IS_PED_SWIMMING, me);
-    s.youDucking = vh::invoke<bool>(N::IS_PED_DUCKING, me);
-    s.youDrunk = vh::invoke<bool>(N::IS_PED_DRUNK, me);
-    s.youShooting = vh::invoke<bool>(N::IS_PED_SHOOTING, me);
-    s.youArmed = vh::invoke<bool>(N::IS_PED_ARMED, me, 0);
-    if (s.youArmed) {
-        uint64_t buf[2] = {};
-        if (vh::invoke<bool>(N::GET_CURRENT_PED_WEAPON, me, reinterpret_cast<uint64_t>(buf), 0, false)) s.youWeapon = static_cast<uint32_t>(buf[0]);
-        s.youAiming = vh::invoke<bool>(N::IS_PLAYER_FREE_AIMING_AT_ENTITY, player, ped);
-    }
-    int wanted = vh::invoke<int>(N::GET_PLAYER_WANTED_LEVEL, player);
-    s.wanted = wanted >= 0 && wanted <= 6 ? wanted : 0;
-
-    uint32_t w = vh::invoke<uint32_t>(N::GET_NEXT_WEATHER_TYPE_HASH_NAME);
-    if (!w) w = vh::invoke<uint32_t>(N::GET_PREV_WEATHER_TYPE_HASH_NAME);
-    s.weather = weatherWords(w);
-    readAround(me, ped, s);
-    if (g_extraContext) {  // v12: the ViceHook SDK's natives, not yet run in the game; each answer is bounded before it is believed
-        context::Extra& x = s.extra;
-        x.read = true, x.hour = s.hour;
-        const int wd = vh::invoke<int>(N::GET_CLOCK_DAY_OF_WEEK), mo = vh::invoke<int>(N::GET_CLOCK_MONTH);
-        x.weekday = wd >= 0 && wd <= 6 ? wd : -1, x.month = mo >= 0 && mo <= 11 ? mo : -1;
-        auto healthPct = [](const Entity& e) {
-            const int hp = vh::invoke<int>(N::GET_ENTITY_HEALTH, e), mx = vh::invoke<int>(N::GET_PED_MAX_HEALTH, e);
-            return mx > 0 && hp >= 0 ? (hp * 100) / mx : 100;
-        };
-        x.youHealthPct = healthPct(me), x.npcHealthPct = healthPct(ped);
-        x.youMelee = vh::invoke<bool>(N::IS_PED_IN_MELEE_COMBAT, me);
-        x.explosionNear = vh::invoke<bool>(N::IS_EXPLOSION_IN_SPHERE, -1, mp, 60.0f);
-    }
-    return s;
+// v12: the ViceHook SDK's natives, not yet run in the game; each answer is bounded before it is believed.
+void readExtra(const Entity& ped, const Entity& me, Snapshot& s) {
+    context::Extra& x = s.extra;
+    x.read = true, x.hour = s.hour;
+    const int wd = vh::invoke<int>(N::GET_CLOCK_DAY_OF_WEEK), mo = vh::invoke<int>(N::GET_CLOCK_MONTH);
+    x.weekday = wd >= 0 && wd <= 6 ? wd : -1, x.month = mo >= 0 && mo <= 11 ? mo : -1;
+    auto healthPct = [](const Entity& e) {
+        const int hp = vh::invoke<int>(N::GET_ENTITY_HEALTH, e), mx = vh::invoke<int>(N::GET_PED_MAX_HEALTH, e);
+        return mx > 0 && hp >= 0 ? (hp * 100) / mx : 100;
+    };
+    x.youHealthPct = healthPct(me), x.npcHealthPct = healthPct(ped);
+    x.youMelee = vh::invoke<bool>(N::IS_PED_IN_MELEE_COMBAT, me);
+    x.explosionNear = vh::invoke<bool>(N::IS_EXPLOSION_IN_SPHERE, -1, vh::invoke<Vector3>(N::GET_ENTITY_COORDS, me, false), 60.0f);
 }
 
-std::vector<Fact> facts(const Snapshot& s, const Who& w) {
-    std::vector<Fact> v;
-    const std::string& you = w.you;
-    const bool nm = w.male;
-    auto add = [&](const char* key, const std::string& text, const std::string& gone = std::string()) {
-        v.push_back({key, text, gone});
-    };
-    auto quiet = [&](const char* key, const std::string& text) { v.push_back({key, text, std::string(), true}); };
+// --- facts(), in the order the model reads them: the NPC, the player, around them.
 
-    // What the NPC is doing.
+void add(std::vector<Fact>& v, const char* key, const std::string& text, const std::string& gone = std::string()) {
+    v.push_back({key, text, gone});
+}
+
+// What the NPC is doing, how it is, and how it stands to the player.
+void npcFacts(const Snapshot& s, const Who& w, std::vector<Fact>& v) {
+    const bool nm = w.male;
     std::string doing;
     if (s.inVehicle) {
         doing = std::string(he(nm)) + " is in a vehicle";
@@ -248,70 +219,115 @@ std::vector<Fact> facts(const Snapshot& s, const Who& w) {
         doing = std::string(he(nm)) + " is standing around";
     }
     doing[0] = static_cast<char>(toupper(static_cast<unsigned char>(doing[0])));
-    add("npc.doing", doing + ".", std::string(He(nm)) + " is no longer doing that.");
-    if (s.fleeing) add("npc.flee", std::string(He(nm)) + " is running away from something.");
-    if (s.inCombat) add("npc.combat", std::string(He(nm)) + " is in a fight.");
-    if (s.ragdoll) add("npc.down", std::string(He(nm)) + " has just been knocked off " + his(nm) + " feet.");
-    if (s.drunk) add("npc.drunk", std::string(He(nm)) + " is visibly drunk.");
+    add(v, "npc.doing", doing + ".", std::string(He(nm)) + " is no longer doing that.");
+    if (s.fleeing) add(v, "npc.flee", std::string(He(nm)) + " is running away from something.");
+    if (s.inCombat) add(v, "npc.combat", std::string(He(nm)) + " is in a fight.");
+    if (s.ragdoll) add(v, "npc.down", std::string(He(nm)) + " has just been knocked off " + his(nm) + " feet.");
+    if (s.drunk) add(v, "npc.drunk", std::string(He(nm)) + " is visibly drunk.");
     if (s.armed) {
         std::string wp = scene::weaponWords(s.weapon);
-        add("npc.weapon", std::string(He(nm)) + " is holding " + (wp.empty() ? "a weapon" : wp) + ".",
+        add(v, "npc.weapon", std::string(He(nm)) + " is holding " + (wp.empty() ? "a weapon" : wp) + ".",
             std::string(He(nm)) + " put the weapon away.");
     }
-    // Where they stand to each other.
-    {
-        const char* fmt = s.dist < 2.8f ? "%s is right in front of %s." : s.dist < 6.f ? "%s is a few steps from %s." :
-                          s.dist < 14.f ? "%s is some distance from %s, calling across." : "%s is far from %s, shouting.";
-        char b[200];
-        snprintf(b, sizeof(b), fmt, He(nm), you.c_str());
-        add("npc.dist", b);
-    }
-    if (!s.facingYou && !s.inVehicle) add("npc.facing", std::string(He(nm)) + " is not looking at " + you + ".", std::string(He(nm)) + " turned to face " + you + ".");
+    const char* fmt = s.dist < 2.8f ? "%s is right in front of %s." : s.dist < 6.f ? "%s is a few steps from %s." :
+                      s.dist < 14.f ? "%s is some distance from %s, calling across." : "%s is far from %s, shouting.";
+    char b[200];
+    snprintf(b, sizeof(b), fmt, He(nm), w.you.c_str());
+    add(v, "npc.dist", b);
+    if (!s.facingYou && !s.inVehicle)
+        add(v, "npc.facing", std::string(He(nm)) + " is not looking at " + w.you + ".", std::string(He(nm)) + " turned to face " + w.you + ".");
+}
 
-    // What the player is doing.
-    const char* me_ = w.youMale ? "He" : "She";
-    const char* mine = w.youMale ? "his" : "her";
+// What the player is doing, then what the SDK's extra natives said (context.h).
+void youFacts(const Snapshot& s, const Who& w, std::vector<Fact>& v) {
+    const std::string& you = w.you;
     if (s.youInVehicle) {
-        add("you.vehicle", you + " is in a vehicle.", you + " got out of the vehicle.");
+        add(v, "you.vehicle", you + " is in a vehicle.", you + " got out of the vehicle.");
     } else if (s.youSwimming) {
-        add("you.move", you + " is swimming.");
+        add(v, "you.move", you + " is swimming.");
     } else if (s.youSprinting) {
-        add("you.move", you + " is sprinting.");
+        add(v, "you.move", you + " is sprinting.");
     } else if (s.youRunning) {
-        add("you.move", you + " is running.");
+        add(v, "you.move", you + " is running.");
     } else if (s.youDucking) {
-        add("you.move", you + " is crouching.");
+        add(v, "you.move", you + " is crouching.");
     }
     if (s.youArmed) {
         std::string wp = scene::weaponWords(s.youWeapon);
         std::string t = you + " is holding " + (wp.empty() ? std::string("a weapon") : wp);
         if (s.youShooting) t += " and is firing it";
-        else if (s.youAiming) t += std::string(", pointing it at ") + him(nm);
+        else if (s.youAiming) t += std::string(", pointing it at ") + him(w.male);
         t += ".";
-        add("you.weapon", t, you + " put the weapon away.");
+        add(v, "you.weapon", t, you + " put the weapon away.");
     }
-    if (s.youDrunk) add("you.drunk", you + " is visibly drunk.");
+    if (s.youDrunk) add(v, "you.drunk", you + " is visibly drunk.");
     if (s.wanted > 0) {
         char b[160];
         snprintf(b, sizeof(b), "The police are after %s (wanted level %d).", you.c_str(), s.wanted);
-        add("you.wanted", b, you + " is no longer wanted by the police.");
+        add(v, "you.wanted", b, you + " is no longer wanted by the police.");
     }
-    (void)me_;
-    (void)mine;
-    for (const context::Sentence& c : context::sentences(s.extra, you, w.youMale, nm)) add(c.key.c_str(), c.text, c.gone);
+    for (const context::Sentence& c : context::sentences(s.extra, you, w.youMale, w.male)) add(v, c.key.c_str(), c.text, c.gone);
+}
 
-    // Around. Plain words, and "many" only when there are: a model reads "quite a few people" on a normal street as a crowd and
-    // plays to it. Told once with the picture; a count that changes is not news (quiet). Traffic is not told at all: the player
-    // talks to people on foot, and "traffic is heavy" only made the street sound louder than it was.
-    quiet("around.people", s.people == 0 ? "Nobody else is close by." : s.people <= 3 ? "A few other people are around." :
-                           s.people <= 11 ? "Other people are around." : "Many people are around them.");
+// Around. Plain words, and "many" only when there are: a model reads "quite a few people" on a normal street as a crowd and
+// plays to it. Told once with the picture; a count that changes is not news (quiet). Traffic is not told at all: the player
+// talks to people on foot, and "traffic is heavy" only made the street sound louder than it was.
+void aroundFacts(const Snapshot& s, std::vector<Fact>& v) {
+    v.push_back({"around.people", s.people == 0 ? "Nobody else is close by." : s.people <= 3 ? "A few other people are around." :
+                                  s.people <= 11 ? "Other people are around." : "Many people are around them.",
+                 std::string(), true});
     if (s.police > 0)
-        add("around.police", s.police == 1 ? "A police officer is nearby." : "Police officers are nearby.", "The police nearby have gone.");
-    if (s.fighting > 0) add("around.fight", "A fight is going on nearby.", "The fight nearby is over.");
-    if (!s.weather.empty() && s.weather != "clear" && s.weather != "sunny" && s.weather != "bright and sunny")
-        add("around.weather", "The weather: " + s.weather + ".");
-    else if (!s.weather.empty() && s.hour >= 7 && s.hour < 20)
-        add("around.weather", "The weather: " + s.weather + ".");
+        add(v, "around.police", s.police == 1 ? "A police officer is nearby." : "Police officers are nearby.", "The police nearby have gone.");
+    if (s.fighting > 0) add(v, "around.fight", "A fight is going on nearby.", "The fight nearby is over.");
+    // Fair weather goes without saying at night.
+    const bool fair = s.weather == "clear" || s.weather == "sunny" || s.weather == "bright and sunny";
+    if (!s.weather.empty() && (!fair || (s.hour >= 7 && s.hour < 20))) add(v, "around.weather", "The weather: " + s.weather + ".");
+}
+
+}  // namespace
+
+const std::string& modelName(uint64_t key) {
+    static std::unordered_map<uint64_t, std::string> t;
+    static bool loaded = false;
+    if (!loaded) loaded = true, loadTable(L"ViceVersa.pednames.txt", t, "models named");
+    auto it = t.find(key);
+    return it == t.end() ? kNone : it->second;
+}
+
+const std::string& scenarioNameOf(uint32_t hash) {
+    static std::unordered_map<uint32_t, std::string> t;
+    static bool loaded = false;
+    if (!loaded) loaded = true, loadTable(L"ViceVersa.scenarios.txt", t, "scenarios named");
+    auto it = t.find(hash);
+    return it == t.end() ? kNone : it->second;
+}
+
+std::vector<Entity> nearbyPeds(const Entity& me) {
+    std::vector<Entity> v;
+    nearby(N::GET_PED_NEARBY_PEDS, me, true, v);
+    return v;
+}
+
+Snapshot read(const Entity& ped, const Entity& me) {
+    Snapshot s;
+    s.hour = vh::invoke<int>(N::GET_CLOCK_HOURS);
+    s.minute = vh::invoke<int>(N::GET_CLOCK_MINUTES);
+    if (s.hour < 0 || s.hour > 23) s.hour = 12;
+    readNpc(ped, me, s);
+    readYou(me, ped, s);
+    uint32_t w = vh::invoke<uint32_t>(N::GET_NEXT_WEATHER_TYPE_HASH_NAME);
+    if (!w) w = vh::invoke<uint32_t>(N::GET_PREV_WEATHER_TYPE_HASH_NAME);
+    s.weather = weatherWords(w);
+    readAround(me, ped, s);
+    if (g_extraContext) readExtra(ped, me, s);
+    return s;
+}
+
+std::vector<Fact> facts(const Snapshot& s, const Who& w) {
+    std::vector<Fact> v;
+    npcFacts(s, w, v);
+    youFacts(s, w, v);
+    aroundFacts(s, v);
     return v;
 }
 
