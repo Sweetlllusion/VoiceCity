@@ -50,7 +50,8 @@ The plugin itself needs ViceHook's SDK ([docs/building.md](docs/building.md)). P
   `vice-versa.config.json`, API keys. Examples in docs and code use public names only. CI's `nothing-from-a-game` job
   is a safety net, not the rule.
 - **Logic goes in the pure modules** (no game, no network: listed in docs/architecture.md) or in a header like
-  `plugin/charline.h`, with a check in `plugin/llmtest.cpp`. Game-facing files stay thin.
+  `plugin/charline.h`, with a check in `plugin/llmtest.cpp` (one `test...` function per subject, called in order from
+  `main`: add to the one that fits, or a new one). Game-facing files stay thin.
 - **The script fiber never blocks**: network and audio run on worker threads (`llm::Channel`, `audio.cpp`); a native is
   called only from the fiber.
 - **What a server sends is untrusted** (sizes capped, no redirects, bounded JSON): keep it that way.
