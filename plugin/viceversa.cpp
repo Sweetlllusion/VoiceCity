@@ -158,10 +158,11 @@ void pushToTalk(const VhPad& pad, bool havePad, const Entity& locked, ULONGLONG 
     const bool yHeld = havePad && (pad.buttons & kPadY) != 0;
     const bool menuUp = havePad && pad.leftTrigger > kTriggerHeld;
     // Only a scripted NPC (a story character's, a mission's) keeps the game's own LT menu, so only its menu can have an
-    // option on Y: lt::yOnMenu scans 200,000 interaction ids in one frame (360-570 ms measured in play), and is asked only
-    // then. An ambient NPC's menu is ours, which has nothing on Y.
+    // option on Y: the interaction ids are scanned for them (lt::scanTick, 2 ms a frame) only while one is locked on, and
+    // lt::yOnMenu asks only the ids found. An ambient NPC's menu is ours, which has nothing on Y.
     const Watch* lockedWatch = locked.valid() ? find(locked) : nullptr;
     const bool gameMenu = lockedWatch && lockedWatch->special;
+    lt::scanTick(now, gameMenu && !f.talking);
     // The keyboard's talk key is held to the same rule as Y: when the game's menu on screen has an option on Y, the
     // listener stays off.
     const bool keyHeld = g_keyTalk.load() && (f.talking || !gameMenu || !lt::yOnMenu(now));
@@ -170,8 +171,9 @@ void pushToTalk(const VhPad& pad, bool havePad, const Entity& locked, ULONGLONG 
     if (yTalk && !f.talking && gameMenu && lt::yOnMenu(now)) yTalk = false;  // the game's menu has an option on Y: Y is its
     const bool wantTalk = target.valid() && (yTalk || keyHeld);
     if (yHeld && !f.yWas)  // what a press found, so a press that does nothing says why
-        logf("Y pressed: %s%s", !locked.valid() ? "no NPC locked on (nothing done)" : !menuUp ? "LT not held (nothing done)" : (wantTalk ? "talking" : "left to the game's menu (it has an option on Y)"),
-             menuUp ? ", LT held" : "");
+        logf("Y pressed: %s%s%s", !locked.valid() ? "no NPC locked on (nothing done)" : !menuUp ? "LT not held (nothing done)" : (wantTalk ? "talking" : "left to the game's menu (it has an option on Y)"),
+             menuUp ? ", LT held" : "",
+             gameMenu && wantTalk && !lt::scanWhole() ? " (the game's menu not yet wholly searched for an option on Y)" : "");
     f.yWas = yHeld;
     if (wantTalk == f.talking) return;
     f.talking = wantTalk;

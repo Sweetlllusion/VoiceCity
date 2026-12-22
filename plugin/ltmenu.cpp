@@ -1,6 +1,7 @@
 // The LT menu: the group, its two slots, and who fires them.
 #include "ltmenu.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -96,28 +97,79 @@ int pollLt(ULONGLONG now) {
     return fired;
 }
 
-bool yOnMenu(ULONGLONG now) {
-    constexpr int kScanTo = 200000;
-    static std::vector<int> ids;
-    static ULONGLONG scannedAt = 0;
-    static bool logged = false;
-    if (!scannedAt || now - scannedAt >= 2000) {
-        scannedAt = now;
-        LARGE_INTEGER t0, t1, hz;
-        QueryPerformanceCounter(&t0);
-        ids.clear();
-        for (int id = 1; id < kScanTo; id++)
-            if (vh::invoke<int>(N::GET_LOCAL_PLAYER_INPUT_FOR_INTERACTION, id) == kInputY) ids.push_back(id);
-        QueryPerformanceCounter(&t1);
-        QueryPerformanceFrequency(&hz);
-        if (!logged) logged = true, logf("menu: %zu options on Y found among %d interaction ids in %.1f ms", ids.size(), kScanTo,
-                                         1000.0 * static_cast<double>(t1.QuadPart - t0.QuadPart) / static_cast<double>(hz.QuadPart));
+namespace {
+
+// The scan for the options on Y, a pass over ids 1 to kScanTo, as many as 2 ms of a frame allow. What
+// GET_LOCAL_PLAYER_INPUT_FOR_INTERACTION costs varies a thousandfold (more interactions about, it seems; ViceHook's own
+// part of a call is a few lookups): 200,000 ids took 4 ms in the sessions up to 2026-12-21, and 358 and 1,277 ms on
+// 2026-12-22, in one frame (the game froze that long on a press of Y at a mission's character). The log says what a pass
+// cost (once in five minutes) and which ids it found, to narrow the range later.
+constexpr int kScanTo = 200000;
+constexpr double kBudgetMs = 2.0;      // of each frame, while a scan is wanted
+constexpr ULONGLONG kRescanMs = 8000;  // a pass older than this is begun again while wanted
+struct Scan {
+    int next = 0;                  // the next id to ask; 0: no pass under way
+    std::vector<int> found;        // the pass under way's options on Y so far
+    std::vector<int> last;         // the last whole pass's
+    ULONGLONG begunAt = 0, lastAt = 0;
+    double callMs = 0;             // the pass under way's time in calls
+    int frames = 0, passes = 0;
+    ULONGLONG loggedAt = 0;
+};
+Scan g_scan;
+
+double msSince(const LARGE_INTEGER& t0) {
+    LARGE_INTEGER t1, hz;
+    QueryPerformanceCounter(&t1);
+    QueryPerformanceFrequency(&hz);
+    return 1000.0 * static_cast<double>(t1.QuadPart - t0.QuadPart) / static_cast<double>(hz.QuadPart);
+}
+
+bool ready(int id) {
+    return vh::invoke<bool>(N::IS_INTERACTION_READY, id, false) && !vh::invoke<bool>(N::IS_INTERACTION_INACTIVE, id) &&
+           !vh::invoke<bool>(N::IS_INTERACTION_DISABLED, id);
+}
+
+}  // namespace
+
+void scanTick(ULONGLONG now, bool wanted) {
+    Scan& s = g_scan;
+    if (!wanted) return;  // a pass under way waits, and goes on when it is wanted again
+    if (!s.next) {
+        if (s.lastAt && now - s.lastAt < kRescanMs) return;
+        s.next = 1, s.found.clear(), s.begunAt = now, s.callMs = 0, s.frames = 0;
     }
-    for (int id : ids)
-        if (vh::invoke<bool>(N::IS_INTERACTION_READY, id, false) && !vh::invoke<bool>(N::IS_INTERACTION_INACTIVE, id) &&
-            !vh::invoke<bool>(N::IS_INTERACTION_DISABLED, id))
-            return true;
+    LARGE_INTEGER t0;
+    QueryPerformanceCounter(&t0);
+    s.frames++;
+    while (s.next < kScanTo) {
+        const int end = (std::min)(s.next + 64, kScanTo);  // the clock is read every 64 ids
+        for (; s.next < end; s.next++)
+            if (vh::invoke<int>(N::GET_LOCAL_PLAYER_INPUT_FOR_INTERACTION, s.next) == kInputY) s.found.push_back(s.next);
+        if (msSince(t0) >= kBudgetMs) break;
+    }
+    s.callMs += msSince(t0);
+    if (s.next < kScanTo) return;
+    s.last.swap(s.found), s.found.clear(), s.lastAt = now, s.next = 0, s.passes++;
+    if (!s.loggedAt || now - s.loggedAt >= 5 * 60 * 1000) {  // the first pass, then one in five minutes at most
+        s.loggedAt = now;
+        std::string ids;
+        for (size_t i = 0; i < s.last.size() && i < 8; i++) ids += (i ? ", " : " (") + std::to_string(s.last[i]);
+        if (!s.last.empty()) ids += s.last.size() > 8 ? ", ...)" : ")";
+        logf("menu: %zu options on Y among %d interaction ids%s: %.0f ms of calls over %d frames, %.0f s (%.2f us an id; pass %d)",
+             s.last.size(), kScanTo, ids.c_str(), s.callMs, s.frames, static_cast<double>(now - s.begunAt) / 1000.0,
+             1000.0 * s.callMs / kScanTo, s.passes);
+    }
+}
+
+bool yOnMenu(ULONGLONG) {
+    for (int id : g_scan.last)
+        if (ready(id)) return true;
+    for (int id : g_scan.found)
+        if (ready(id)) return true;
     return false;
 }
+
+bool scanWhole() { return g_scan.lastAt != 0; }
 
 }  // namespace lt

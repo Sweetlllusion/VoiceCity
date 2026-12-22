@@ -200,9 +200,16 @@ using PedKey = std::pair<uint64_t, uint64_t>;
 // name each key of a line with a speaker stands for, for the characters the mod knows (ViceVersa.characters.txt and the
 // protagonists). Read at start.
 std::unordered_map<uint32_t, std::string> g_names;
-// The ped each name key was found to be in this session: by its name, or by who was speaking when two of its lines
-// showed (g_votes). A key's lines all go to its ped while it is near, even one that shows while another ped still speaks.
-std::map<uint32_t, PedKey> g_byKey;
+// The ped each name key was found to be: by its name, or by who was speaking when two of its lines showed (g_votes). A
+// key's lines all go to its ped while it is near, even one that shows while another ped still speaks. A key with no line
+// for kKeyLapseMs is free again: the game shows many an unnamed speaker by one word ("Local" has several keys, each
+// shared by the street encounters' strangers), so the next encounter's may be another ped.
+struct KeyPed {
+    PedKey ped;
+    ULONGLONG lastAt;  // its last line
+};
+constexpr ULONGLONG kKeyLapseMs = 2 * 60 * 1000;
+std::map<uint32_t, KeyPed> g_byKey;
 std::map<uint32_t, std::map<PedKey, int>> g_votes;
 std::deque<Pending> g_pending;
 std::deque<Line> g_lines;  // the last lines, oldest first
@@ -298,28 +305,30 @@ Entity speakerByName(const Entity& me, const std::string& shown) {
 }
 
 // The ped a line with a speaker is from. `how` says how it was found, for the log.
-Entity speakerOf(const Entity& me, uint32_t key, const std::string& shown, const char*& how) {
+Entity speakerOf(const Entity& me, uint32_t key, const std::string& shown, ULONGLONG now, const char*& how) {
     how = "";
     if (const auto it = g_byKey.find(key); it != g_byKey.end()) {
-        const Entity e = pedOf(it->second);
-        if (exists(e) && (e == me || distance2(e, me) <= 60.f * 60.f)) {
+        const Entity e = pedOf(it->second.ped);
+        if (now - it->second.lastAt < kKeyLapseMs && exists(e) && (e == me || distance2(e, me) <= 60.f * 60.f)) {
+            it->second.lastAt = now;
             how = "its key's ped";
             return e;
         }
-        g_byKey.erase(it);  // gone, or left: found again from its name or its next lines
+        g_byKey.erase(it);  // gone, left, or silent too long: found again from its name or its next lines
+        g_votes.erase(key);
     }
     const Entity e = speakerByName(me, shown);
     if (e.valid()) {
         if (g_byKey.size() > 200) g_byKey.clear();
-        g_byKey[key] = {e.a, e.b};
+        g_byKey[key] = {{e.a, e.b}, now};
         how = "by its name";
     }
     return e;
 }
 
 // A line of a key no name found went to the ped speaking when it showed: once two of that key's lines did, the key is
-// that ped's for the session.
-void vote(uint32_t key, const Entity& e) {
+// that ped's while its lines go on.
+void vote(uint32_t key, const Entity& e, ULONGLONG now) {
     if (!e.valid() || g_byKey.count(key)) return;
     if (g_votes.size() > 200) g_votes.clear();
     auto& v = g_votes[key];
@@ -329,7 +338,7 @@ void vote(uint32_t key, const Entity& e) {
         if (!(ped == PedKey{e.a, e.b})) most = (std::max)(most, c);
     if (n >= 2 && n > most) {
         if (g_byKey.size() > 200) g_byKey.clear();
-        g_byKey[key] = {e.a, e.b};
+        g_byKey[key] = {{e.a, e.b}, now};
         logf("game lines: speaker %08x is %s from now on (%d of its lines showed as it spoke)", key, npc::tag(e).c_str(), n);
     }
 }
@@ -441,20 +450,20 @@ void tick(const Entity& me, ULONGLONG now) {
         const auto nm = it->withSpeaker ? g_names.find(it->nameKey) : g_names.end();
         const std::string shown = nm != g_names.end() ? nm->second : std::string();
         const char* how = "";
-        Entity who = me.valid() && it->withSpeaker ? speakerOf(me, it->nameKey, shown, how) : Entity();
+        Entity who = me.valid() && it->withSpeaker ? speakerOf(me, it->nameKey, shown, now, how) : Entity();
         const bool byKey = who.valid();
         if (!who.valid() && me.valid()) {
             std::set<PedKey> others;  // the peds of the other speakers' keys
             if (it->withSpeaker)
-                for (const auto& [key, ped] : g_byKey)
-                    if (key != it->nameKey) others.insert(ped);
+                for (const auto& [key, kp] : g_byKey)
+                    if (key != it->nameKey && now - kp.lastAt < kKeyLapseMs) others.insert(kp.ped);
             who = speakerNow(me, it->name.empty() ? shown : it->name, others);
         }
         if (!who.valid() && now - it->at < 1500) {
             ++it;
             continue;
         }
-        if (it->withSpeaker && !byKey) vote(it->nameKey, who);
+        if (it->withSpeaker && !byKey) vote(it->nameKey, who, now);
         Line l;
         l.text = it->text, l.name = it->name.empty() ? shown : it->name, l.speaker = who, l.you = who.valid() && who == me;
         l.at = it->at, l.nameKey = it->nameKey;

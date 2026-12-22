@@ -64,9 +64,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   gives each line the key of its speaker's name in its text tables: `ViceVersa.speakers.txt` names those of the
   characters the mod knows (`tools/build-data/speaker_names.py`), and a line goes to your character or to the ped near
   you that is that character, even while another still speaks. A speaker with no known name is tied to the ped speaking
-  as two of its lines show. In the first conversation read in play, one line of ten had gone to the wrong one of its two
-  speakers before. The words are in the game's language (a French game's subtitles are French); the model is told they
-  were spoken in English. ([docs](docs/voice.md#subtitles))
+  as two of its lines show, until two minutes pass without one (the game shows many strangers by one word, "Local"). In
+  the first conversation read in play, one line of ten had gone to the wrong one of its two speakers before. The words
+  are in the game's language (a French game's subtitles are French); the model is told they were spoken in English.
+  ([docs](docs/voice.md#subtitles))
 - `make_refs.py`: the takes it picks spread over the voice's contexts, as they were meant to (they did not).
 - Builds against the ViceHook 0.27 SDK; the newer functions are looked up at run time, so ViceHook 0.3.4 still loads it.
 - Voice engine choice in the launcher: `omni` (audio.cpp, the default) or `LuxTTS` (a second voice out, `scripts/luxtts-server.py`,
@@ -177,6 +178,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- **The game froze for up to 1.3 s on a press of Y at a mission's character**: to know whether the game's own menu has an
+  option on Y, the mod asked the game about 200,000 interaction ids in one frame. That took 4 ms in earlier sessions and
+  358 and 1,277 ms on 2026-12-22. The ids are now asked a few at a time, 2 ms a frame, while such a character is locked
+  on, and a press asks only those found (the log says what a whole pass cost, and when a press came before one ended).
 - **The game hitched for about 160 ms every few seconds, all session long**: the mod asked ViceHook for the missions'
   start and end, only to log them (none ever was). While a plugin asks, ViceHook searches the game's script heaps on the
   game's frame, 100 to 300 ms each time, every 20 times what the last search took. The mod no longer asks.

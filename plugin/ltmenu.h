@@ -63,8 +63,15 @@ int pollLt(ULONGLONG now);
 // names of RDR2's interaction inputs): what GET_LOCAL_PLAYER_INPUT_FOR_INTERACTION says of an option on Y.
 constexpr int kInputY = 162081675;
 // Does the menu on screen hold an option on Y (one that is ready: LT is held and the NPC the game locked on has one)? Then Y
-// is that option's button, not the talk button. The options' ids are found by scanning the interaction ids (rescanned at most
-// every 2 s); the ready check is a few calls.
+// is that option's button, not the talk button. The options' ids are found by scanning the interaction ids (scanTick); this
+// asks only the ids found, the last whole pass's and the one under way's: a few calls.
 bool yOnMenu(ULONGLONG now);
+// The scan for yOnMenu, every frame from the script fiber: while `wanted` (a scripted NPC is locked on: only its menu is
+// the game's, so only it can have an option on Y), a pass over the interaction ids goes on for 2 ms of the frame, and is
+// begun again 8 s after the last one ended. A pass took one frame up to 2026-12-21 (4 ms); on 2026-12-22 the same ids cost
+// the game 1.3 s in one frame, so it is spread: a pass then takes some 10 s of lock-on.
+void scanTick(ULONGLONG now, bool wanted);
+// A whole pass has ended (yOnMenu knows every option on Y there was then).
+bool scanWhole();
 
 }  // namespace lt

@@ -9,8 +9,9 @@
 // A line of the game's conversations comes with the key of its speaker's name in the game's text tables (not a voice).
 // ViceVersa.speakers.txt names the keys of the characters the mod knows (tools/build-data/speaker_names.py): the line goes
 // to your character, or to the ped near you that is that character (by the voice a conversation gave it, or its own). A
-// key with no name goes to the ped speaking as its line shows, and is that ped's for the session once two of its lines
-// agree. A line with no speaker goes to the ped speaking as it shows. The words are those of the game's language: a
+// key with no name goes to the ped speaking as its line shows, and is that ped's once two of its lines agree. A key is
+// free again after two minutes without a line: an unnamed stranger's word ("Local") serves the next encounter's too. A
+// line with no speaker goes to the ped speaking as it shows. The words are those of the game's language: a
 // French game's subtitles are French, although the characters speak English.
 //
 // The conversations the game's scripts set up are watched too (nativeWatch): CREATE_NEW_SCRIPTED_CONVERSATION and the

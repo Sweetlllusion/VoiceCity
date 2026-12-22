@@ -212,7 +212,8 @@ game+0x27F78E0 in build 1.0.2.1, named in [VISE](https://github.com/letilav0/VIS
 ([`speaker_names.py`](../tools/build-data/README.md#the-speakers-names)) the mod knows the name and gives the line to your
 character or to the ped near you that is that character, even while another still speaks (`by its name` in the log).
 Without it, or for a speaker it has no name for, a line goes to the ped speaking as it shows, and once two of a speaker's
-lines agree, the rest of that speaker's lines go to that ped (`game lines: speaker ... is NPC #N from now on`). The words
+lines agree, the rest of that speaker's lines go to that ped (`game lines: speaker ... is NPC #N from now on`), until two
+minutes pass without one: the game shows many strangers by one word ("Local"), and the next one may be another. The words
 are in your game's language; the model is told they were spoken in English. The log's `game lines:` line at start says
 whether both adds are hooked ("with a speaker's ... too") and how many names the file gives. The voice the mission gives
 each of its people (`ADD_PED_TO_CONVERSATION`, a hash in build 1.0.2.1) is what the mod speaks them in afterwards, with
