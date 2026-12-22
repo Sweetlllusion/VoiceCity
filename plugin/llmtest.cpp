@@ -1,11 +1,9 @@
-// Offline checks of llm.cpp, provider.cpp and director.cpp, without the game. Usage: llmtest [out file for a
-// request body]
-// `llmtest try-model [ViceVersa.llm.ini]` is not a test: it asks the model the ini names a few questions the way the mod does
-// and says how many answers the mod could read (docs/language-models.md).
-// `llmtest replay` and `llmtest talk` are not tests either: they play scenes of the conversation log again against that model
-// (see replay() below).
+// The offline checks of every module that does not call the game (llm, provider, director, prompts, roster, ...), one
+// `test...` function per subject, run in order by main() at the end of this file. Usage: llmtest [out file for a request
+// body]. `llmtest --help` lists the other commands (kCommands, above main): they are not tests but tools that talk to a
+// real model (try-model, replay, talk, probe, live) or print what the mod would send (system-prompt).
 // A test server on 127.0.0.1 (in this program) answers /plain with a Content-Length body, /chunked with a chunked
-// one, /auth with whether the request carried the test API key, /slow after 5 s, /v1/chat/completions and
+// one, /auth with whether the request carried the test API key, /slow after 1.5 s, /v1/chat/completions and
 // /v1/messages with a model answer, and remembers the last request for the checks.
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -1964,74 +1962,124 @@ static void testMigrate() {
     RemoveDirectoryW(dir.c_str());
 }
 
+// llmtest live <base url> <key>: one streamed answer from an OpenAI-shaped server, printed as it comes, with the time of each
+// piece.
+static int liveStream(int argc, char** argv) {
+    (void)argc;
+    std::string e;
+    ai::Provider p = ai::resolve("llama", "", argv[2], "", e);
+    llm::configure({p.baseUrl, ai::headers(p, argv[3])}, 20000);
+    uint64_t id = llm::post("/chat/completions", "{\"stream\":true,\"max_tokens\":40,\"messages\":[{\"role\":\"user\",\"content\":\"Say one sentence about taxis.\"}]}", true);
+    DWORD t0 = GetTickCount();
+    std::string seen, sse;
+    llm::Result r;
+    while (!llm::take(r)) {
+        if (llm::partial(id, sse)) {
+            std::string t = ai::streamedText(p, sse);
+            if (t != seen) seen = t, printf("%4lu ms: %s\n", GetTickCount() - t0, t.c_str());
+        }
+        Sleep(10);
+    }
+    printf("%4lu ms: done, ok %d status %d\n", GetTickCount() - t0, r.ok, r.status);
+    return 0;
+}
+
+// llmtest system-prompt [json] [lucia] [prompts[=<path>]]: the system prompt as the mod sends it, with the built-in prompts
+// or, given `prompts`, those of the mods folder's ViceVersa.prompts.txt (or of the file named). Nothing is sent.
+static int printSystemPrompt(int argc, char** argv) {
+    dlg::You you;
+    for (int i = 2; i < argc; i++) {
+        const std::string a = argv[i];
+        if (a == "json") dlg::g_answerFormat = dlg::Format::Json;
+        if (a == "lucia") you.name = "Lucia", you.male = false;
+        if (a == "prompts" || a.rfind("prompts=", 0) == 0) {
+            const std::string path = modsFile(a.size() > 8 ? a.substr(8) : std::string(), "ViceVersa.prompts.txt");
+            if (path.empty() || !std::ifstream(path).good()) {
+                fprintf(stderr, "No ViceVersa.prompts.txt found: give prompts=<path>.\n");
+                return 1;
+            }
+            const int n = MultiByteToWideChar(CP_ACP, 0, path.data(), static_cast<int>(path.size()), nullptr, 0);  // argv is ANSI
+            std::wstring wide(static_cast<size_t>(n), L'\0');
+            MultiByteToWideChar(CP_ACP, 0, path.data(), static_cast<int>(path.size()), wide.data(), n);
+            prompts::load(wide);
+        }
+    }
+    for (int i = 0; i < dlg::kYouLineCount; i++) you.lines.push_back(dlg::kYouLines[i].name);
+    fputs(dlg::systemPrompt(you).c_str(), stdout);
+    return 0;
+}
+
+// llmtest --write-prompt-defaults <file>: the built-in prompt text, as the launcher shows it (config/prompts.defaults.txt).
+static int writePromptDefaults(int argc, char** argv) {
+    (void)argc;
+    FILE* f = fopen(argv[2], "wb");
+    if (!f) return 1;
+    const std::string d = prompts::defaultsText();
+    fwrite(d.data(), 1, d.size(), f);
+    fclose(f);
+    return 0;
+}
+
+// llmtest --check-prompt-defaults <file>: is that file still what the code says? (dev/build-install.ps1 runs it.)
+static int checkPromptDefaults(int argc, char** argv) {
+    (void)argc;
+    FILE* f = fopen(argv[2], "rb");
+    std::string have;
+    if (f) {
+        char b[4096];
+        for (size_t n; (n = fread(b, 1, sizeof(b), f)) > 0;) have.append(b, n);
+        fclose(f);
+    }
+    have.erase(std::remove(have.begin(), have.end(), '\r'), have.end());
+    const bool same = have == prompts::defaultsText();
+    printf(same ? "prompt defaults are current\n" : "FAIL: %s is out of date: run llmtest --write-prompt-defaults %s\n", argv[2], argv[2]);
+    return same ? 0 : 1;
+}
+
+// The commands that are not the offline checks: `llmtest <name> ...`. A first argument that is none of them is the file
+// the offline checks write a request body to.
+struct Command {
+    const char* name;
+    int minArgs;        // arguments after the name
+    const char* usage;  // what follows the name, then what it does
+    int (*run)(int argc, char** argv);
+};
+static const Command kCommands[] = {
+    {"try-model", 0, "[ViceVersa.llm.ini]: asks the model the ini names a few turns the way the mod does; how many answers it could read",
+     tryModel},
+    {"replay", 0, "[conversations.jsonl] [scenes=N] [free=0|1] [ini=<path>]: the last scenes of the conversation log, asked again",
+     [](int argc, char** argv) { return replay(argc, argv, false); }},
+    {"talk", 0, "[conversations.jsonl] [scene=K] [free=0|1] [ini=<path>]: a scene of the log set up again; you type the lines",
+     [](int argc, char** argv) { return replay(argc, argv, true); }},
+    {"probe", 0, "[format=bars|json] [ini=<path>] [runs=N]: scripted scenes against the model, to compare formats and prompts",
+     probe},
+    {"live", 2, "<base url> <key>: one streamed answer, timed piece by piece", liveStream},
+    {"system-prompt", 0, "[json] [lucia] [prompts[=<path>]]: the system prompt as the mod sends it", printSystemPrompt},
+    {"--write-prompt-defaults", 1, "<file>: writes the built-in prompts as the launcher shows them", writePromptDefaults},
+    {"--check-prompt-defaults", 1, "<file>: whether that file is still the built-in prompts", checkPromptDefaults},
+};
+
+static void usage() {
+    printf("llmtest [file]: the offline checks (a request body is written to the file when one is given)\n");
+    for (const Command& c : kCommands) printf("llmtest %s %s\n", c.name, c.usage);
+}
+
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);  // so a run that hangs says how far it got
-    if (argc >= 2 && std::string(argv[1]) == "try-model") return tryModel(argc, argv);
-    if (argc >= 2 && (std::string(argv[1]) == "replay" || std::string(argv[1]) == "talk")) return replay(argc, argv, std::string(argv[1]) == "talk");
-    if (argc >= 2 && std::string(argv[1]) == "probe") return probe(argc, argv);
-    if (argc >= 4 && std::string(argv[1]) == "live") {  // llmtest live <base url> <key>: a streamed answer, timed
-        ai::Provider p;
-        std::string e;
-        p = ai::resolve("llama", "", argv[2], "", e);
-        llm::configure({p.baseUrl, ai::headers(p, argv[3])}, 20000);
-        uint64_t id = llm::post("/chat/completions", "{\"stream\":true,\"max_tokens\":40,\"messages\":[{\"role\":\"user\",\"content\":\"Say one sentence about taxis.\"}]}", true);
-        DWORD t0 = GetTickCount();
-        std::string seen, sse;
-        llm::Result r;
-        while (!llm::take(r)) {
-            if (llm::partial(id, sse)) {
-                std::string t = ai::streamedText(p, sse);
-                if (t != seen) seen = t, printf("%4lu ms: %s\n", GetTickCount() - t0, t.c_str());
+    if (argc >= 2) {
+        const std::string first = argv[1];
+        if (first == "--help" || first == "-h" || first == "help") {
+            usage();
+            return 0;
+        }
+        for (const Command& c : kCommands) {
+            if (first != c.name) continue;
+            if (argc - 2 < c.minArgs) {
+                printf("llmtest %s %s\n", c.name, c.usage);
+                return 2;
             }
-            Sleep(10);
+            return c.run(argc, argv);
         }
-        printf("%4lu ms: done, ok %d status %d\n", GetTickCount() - t0, r.ok, r.status);
-        return 0;
-    }
-    // llmtest system-prompt [json] [lucia] [prompts[=<path>]]: the system prompt as the mod sends it, with the built-in prompts
-    // or, given `prompts`, those of the mods folder's ViceVersa.prompts.txt (or of the file named). Nothing is sent.
-    if (argc >= 2 && std::string(argv[1]) == "system-prompt") {
-        dlg::You you;
-        for (int i = 2; i < argc; i++) {
-            const std::string a = argv[i];
-            if (a == "json") dlg::g_answerFormat = dlg::Format::Json;
-            if (a == "lucia") you.name = "Lucia", you.male = false;
-            if (a == "prompts" || a.rfind("prompts=", 0) == 0) {
-                const std::string path = modsFile(a.size() > 8 ? a.substr(8) : std::string(), "ViceVersa.prompts.txt");
-                if (path.empty() || !std::ifstream(path).good()) {
-                    fprintf(stderr, "No ViceVersa.prompts.txt found: give prompts=<path>.\n");
-                    return 1;
-                }
-                const int n = MultiByteToWideChar(CP_ACP, 0, path.data(), static_cast<int>(path.size()), nullptr, 0);  // argv is ANSI
-                std::wstring wide(static_cast<size_t>(n), L'\0');
-                MultiByteToWideChar(CP_ACP, 0, path.data(), static_cast<int>(path.size()), wide.data(), n);
-                prompts::load(wide);
-            }
-        }
-        for (int i = 0; i < dlg::kYouLineCount; i++) you.lines.push_back(dlg::kYouLines[i].name);
-        fputs(dlg::systemPrompt(you).c_str(), stdout);
-        return 0;
-    }
-    if (argc >= 3 && std::string(argv[1]) == "--write-prompt-defaults") {  // llmtest --write-prompt-defaults <file>: the built-in prompt text, as the launcher shows it
-        FILE* f = fopen(argv[2], "wb");
-        if (!f) return 1;
-        const std::string d = prompts::defaultsText();
-        fwrite(d.data(), 1, d.size(), f);
-        fclose(f);
-        return 0;
-    }
-    if (argc >= 3 && std::string(argv[1]) == "--check-prompt-defaults") {  // llmtest --check-prompt-defaults <file>: is that file still what the code says?
-        FILE* f = fopen(argv[2], "rb");
-        std::string have;
-        if (f) {
-            char b[4096];
-            for (size_t n; (n = fread(b, 1, sizeof(b), f)) > 0;) have.append(b, n);
-            fclose(f);
-        }
-        have.erase(std::remove(have.begin(), have.end(), '\r'), have.end());
-        const bool same = have == prompts::defaultsText();
-        printf(same ? "prompt defaults are current\n" : "FAIL: %s is out of date: run llmtest --write-prompt-defaults %s\n", argv[2], argv[2]);
-        return same ? 0 : 1;
     }
     // The offline checks. Keep their order: some leave state behind for the next (the HTTP client's server, the scene's
     // messages), and the output reads top to bottom as the plugin is layered.

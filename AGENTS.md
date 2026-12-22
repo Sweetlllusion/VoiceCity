@@ -43,7 +43,8 @@ All four checks run without the game ([docs/development.md](docs/development.md)
 
 To read the system prompt the mod sends (after a change to `director.cpp` or to a built-in prompt):
 `llmtest.exe system-prompt` (add `json` for the JSON answer format, `lucia` to play Lucia, `prompts=<path>` for a prompts
-file instead of the built-in text).
+file instead of the built-in text). `llmtest.exe --help` lists its other commands; those that ask a real model
+(`try-model`, `replay`, `talk`, `probe`, `live`) cost money with a hosted one.
 
 The plugin itself needs ViceHook's SDK ([docs/building.md](docs/building.md)). Python scripts run with `python -I`.
 
