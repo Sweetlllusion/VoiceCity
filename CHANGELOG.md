@@ -116,7 +116,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   (`frame:`).
 - **Less work on the game's frame**: a voice whose clip goes with every line (a story voice, or a server without a voice
   library) no longer reads and encodes its clip (up to 5 MB) for each line; the last twelve are kept. Whether a voice has
-  a clip is asked of the disk without reading the file.
+  a clip is asked of the disk without reading the file. A subtitle the mod draws itself is laid out once, not measured
+  word by word every frame.
 - For contributors:
   - `AGENTS.md` (read by coding agents, and a quick map for anyone) says where to start, which module writes each log
     prefix, the checks, and the rules.

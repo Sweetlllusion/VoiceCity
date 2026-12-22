@@ -219,6 +219,31 @@ void ambient(const std::string& who, const std::string& text, ULONGLONG now, ULO
 
 bool showing() { return g_has; }
 
+namespace {
+
+// A line laid out for a window of aspect `asp`: its lines, and the box's width in "pixels" of a 1000 px high window. Kept
+// until the line or the window changes: wrap() and measure() ask GDI about each word, too much to do every frame.
+struct Layout {
+    std::string who, text;
+    double asp = 0;
+    std::vector<std::string> lines;
+    double boxPx = 0;
+};
+
+const Layout& layoutOf(const Item& it, double asp) {
+    static Layout l;
+    if (l.asp == asp && l.text == it.text && l.who == it.who) return l;
+    const double px = kSize * 1000.0, maxPx = kBoxShare * asp * 1000.0;
+    l.who = it.who, l.text = it.text, l.asp = asp;
+    l.lines = wrap(it.text, px, maxPx, kMaxLines);
+    double widest = 0;
+    for (const std::string& s : l.lines) widest = std::max(widest, measure(s, px));
+    l.boxPx = std::max(widest, it.who.empty() ? 0.0 : measure(it.who, px * 0.72));
+    return l;
+}
+
+}  // namespace
+
 void draw(ULONGLONG now) {
     // Lines waiting for their voice: once it plays they join the queue (timed from now), and one that never starts is dropped.
     for (auto it = g_waiting.begin(); it != g_waiting.end();) {
@@ -257,21 +282,14 @@ void draw(ULONGLONG now) {
     if (t < kFadeMs) k = static_cast<double>(t) / kFadeMs;
     else if (t > g_cur.durMs) k = 1.0 - static_cast<double>(t - g_cur.durMs) / kFadeMs;
 
-    double asp = aspect();
-    double px = kSize * 1000.0;               // work in "pixels" of a 1000 px high window; shares carry over
-    double maxPx = kBoxShare * asp * 1000.0;
-    std::vector<std::string> lines = wrap(g_cur.text, px, maxPx, kMaxLines);
-    double widest = 0;
-    for (auto& l : lines) widest = std::max(widest, measure(l, px));
-    double whoPx = px * 0.72;
-    bool hasWho = !g_cur.who.empty();
-    double whoW = hasWho ? measure(g_cur.who, whoPx) : 0;
-    double boxPx = std::max(widest, whoW);
+    const double asp = aspect();
+    const Layout& lay = layoutOf(g_cur, asp);  // in "pixels" of a 1000 px high window; shares carry over
+    const bool hasWho = !g_cur.who.empty();
 
     float lineH = kSize * 1.31f, padX = 0.012f, padY = 0.008f;
     float whoH = hasWho ? kSize * 0.72f * 1.35f : 0;
-    float h = lineH * static_cast<float>(lines.size()) + whoH + padY * 2;
-    float w = static_cast<float>(boxPx / (asp * 1000.0)) + padX * 2;
+    float h = lineH * static_cast<float>(lay.lines.size()) + whoH + padY * 2;
+    float w = static_cast<float>(lay.boxPx / (asp * 1000.0)) + padX * 2;
     float x0 = 0.5f - w / 2, y0 = kBottom - h;
     drawRect(x0, y0, w, h, withAlpha(0x0A0C12D2, k));
     float y = y0 + padY;
@@ -279,7 +297,7 @@ void draw(ULONGLONG now) {
         drawText(g_cur.who.c_str(), 0.5f, y, kSize * 0.72f, withAlpha(g_cur.whoColor, k), 1);
         y += whoH;
     }
-    for (auto& l : lines) {
+    for (const std::string& l : lay.lines) {
         drawText(l.c_str(), 0.5f, y, kSize, withAlpha(0xFFFFFFFF, k), 1);
         y += lineH;
     }
