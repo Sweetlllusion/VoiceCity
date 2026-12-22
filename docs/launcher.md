@@ -54,7 +54,7 @@ Hosted providers read their key from `.env` (see `.env.example`).
   needs `conversation_log=1`: the plugin writes each pass to `ViceVersa.passes.jsonl`, moved to `ViceVersa.passes.old.jsonl`
   past 32 MB.
 
-  **On your phone**: `scripts\start-live-web.ps1` shows this tab in a page of its own, made for a phone (below).
+  **On your phone**: the **On my phone** button, top right, shows this tab in a page of its own, made for a phone (below).
 - **Memory**, in two views kept apart on purpose:
   - **People**: who remembers you: one record per NPC (persona, notes, mood, times met) and the notes about story characters.
     Edit a record's persona, delete a note, forget an NPC.
@@ -77,18 +77,28 @@ Hosted providers read their key from `.env` (see `.env.example`).
 
 ## The Live tab on your phone
 
-To follow your conversations from your phone while you play, run in a PowerShell window:
+To follow your conversations from your phone while you play, click **On my phone** at the top right of the Live tab.
+
+The launcher then runs a small web server (`launcher/live-web.js`, Node, no packages) that shows the Live tab, chat and raw
+passes alike, in a page made for a phone. The server listens on this PC only (`127.0.0.1:8094`). When
+[Tailscale](https://tailscale.com) is installed, the launcher also puts the page on your tailnet with `tailscale serve`, over
+HTTPS (your tailnet needs HTTPS certificates turned on), and shows the address to open on the phone in place of the button:
+`https://<this PC>.<your tailnet>.ts.net:8444/`, with **Copy link** beside it. The phone needs Tailscale on. Only your own
+devices reach that address: the launcher never uses `tailscale funnel`, which would put your conversations on the internet.
+
+Without Tailscale, or when `tailscale serve` fails, the page still runs, on this PC only (`http://127.0.0.1:8094/`): the
+address is marked **this PC only**, and hovering it says why. **Stop** ends the page and takes it off the tailnet; so does
+closing the launcher. The page is off each time the launcher starts.
+
+Other ports go in `vice-versa.config.json`: `"liveWeb": { "port": 8094, "tailnetPort": 8444 }` (on this PC, on the tailnet).
+
+**Without the launcher**, run in a PowerShell window:
 
 ```powershell
 scripts\start-live-web.ps1            # Ctrl+C stops it
 ```
 
-It starts `launcher/live-web.js`, a small web server (Node, no packages) that shows the Live tab, chat and raw passes alike, in a
-page made for a phone. The server listens on this PC only (`127.0.0.1:8094`). When [Tailscale](https://tailscale.com) is
-installed, the script also puts the page on your tailnet with `tailscale serve`, over HTTPS (your tailnet needs HTTPS
-certificates turned on), and prints the address to open on the phone: `https://<this PC>.<your tailnet>.ts.net:8444/`. The
-phone needs Tailscale on. Only your own devices reach that address: the script never uses `tailscale funnel`, which would put
-your conversations on the internet.
+It does the same and prints the address. Do not run it while the launcher's page is on: both use port 8094.
 
 - `-Port` / `-HttpsPort`: other ports (8094 on this PC, 8444 on the tailnet).
 - `-NoTailscale`: this PC only (`http://127.0.0.1:8094/`).
@@ -108,7 +118,7 @@ its tailnet name, so a web page open in a browser here cannot read the log throu
 | `lib/` | `ini.js` (comment-keeping ini editor), `schema.js`, `conv.js`, `memory.js`, `prompts.js`, `personas.js` |
 | `index.html`, `styles.css`, `ui.js`, `renderer.js`, `tabs/*.js`, `boot.js` | the page; it only draws what `main` sends |
 | `preload.js` | the calls the page may make (an allow-list) |
-| `live-web.js`, `web/` | the Live tab on a phone: a read-only web server over `data.js`, the page, and its bridge (`web/phone.js`) that fetches where the launcher asks Electron |
+| `live-web.js`, `web/` | the Live tab on a phone: a read-only web server over `data.js` and its tailnet entry (`createShare`, run by `main.js` for the **On my phone** button), the page, and its bridge (`web/phone.js`) that fetches where the launcher asks Electron |
 
 The page's Content-Security-Policy is `default-src 'self'; style-src 'self'`: no inline styles, no `<style>`.
 

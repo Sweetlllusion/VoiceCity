@@ -149,6 +149,11 @@ button.danger:hover { background: rgba(255, 77, 109, 0.22); }
 .bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .bar-buttons { margin-left: auto; display: flex; gap: 8px; }
 .bar-buttons.left { margin: 6px 0 4px; }
+#livePhone { align-items: center; }
+.phone-url {
+  padding: 5px 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line);
+  color: var(--teal); font: 12px Consolas, "Cascadia Mono", monospace; user-select: text;
+}
 #memDetail textarea { width: 100%; margin-top: 6px; resize: vertical; line-height: 1.45; }
 .stats { display: flex; gap: 10px; flex-wrap: wrap; }
 .stat { padding: 5px 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); color: var(--muted); }

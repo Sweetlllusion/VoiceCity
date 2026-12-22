@@ -45,6 +45,8 @@ Module._load = load;
     settings: () => D.settings(), saveSettings: (c) => ({ ok: true, ...D.saveSettings(c || {}), view: D.settings() }), live: () => D.live(), memory: () => D.memory(),
     memoryOp: (op) => ({ ...D.memoryOp(op || {}), memory: D.memory() }), prompts: () => D.prompts(), savePrompts: (e) => ({ ...D.savePrompts(e || {}), view: D.prompts() }),
     personas: () => D.personas(), savePersonas: (c) => ({ ...D.savePersonas(c || {}), view: D.personas() }), openFolder: () => ({ ok: true }),
+    // The phone page is never started here (it would listen on a port and ask Tailscale): its button is drawn off.
+    phone: () => ({ ok: true, on: false, url: '', tailnet: false, note: '' }), phoneSet: () => ({ ok: false, error: 'not in the smoke test' }), phoneCopy: () => ({ ok: false }),
   };
   w.launcher = {
     snapshot: () => handlers.snapshot(),
@@ -77,9 +79,11 @@ Module._load = load;
   await pause(2500);
   const picked = [...d.querySelectorAll('.card.on')].map((e) => e.dataset.model);
 
+  const phone = (d.querySelector('#livePhone button') || {}).textContent;   // the Live tab's "On my phone" button, drawn off
+
   const empty = Object.entries(lengths).filter(([, n]) => !n).map(([k]) => k);
-  const ok = !errors.length && !empty.length && picked.length === 1 && picked[0] !== 'local';
-  console.log(ok ? 'dom smoke ok' : 'dom smoke FAILED', JSON.stringify({ lengths, picked, errors, empty }));
+  const ok = !errors.length && !empty.length && picked.length === 1 && picked[0] !== 'local' && phone === 'On my phone';
+  console.log(ok ? 'dom smoke ok' : 'dom smoke FAILED', JSON.stringify({ lengths, picked, phone, errors, empty }));
   fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(ok ? 0 : 1);
 })();

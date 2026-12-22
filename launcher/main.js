@@ -2,13 +2,14 @@
 // Vice Versa launcher, main process. It keeps the state, runs the PowerShell scripts, watches the ports and
 // the game, and pushes a snapshot to the window every poll. The window only draws it and sends clicks back.
 
-const { app, BrowserWindow, ipcMain, dialog, session, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, shell, clipboard } = require('electron');
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const cfg = require('./config');
 const dataLib = require('./data');
+const liveWeb = require('./live-web');
 
 // The choices. 'on'/'off' for voice (on = this PC's voice server), a game name, a model card.
 const ALLOWED = {
@@ -28,6 +29,7 @@ let win = null;
 let gameState = { running: false };  // refreshed by every snapshot, and before any change to a file the plugin owns
 let D = null;            // data.js: what the tabs read and change
 let ownerCache = {};     // port -> {pid, kind} while the port is open; cleared when we kill something
+const share = liveWeb.createShare(cfg);  // the Live tab's "On my phone" button: off until it is clicked, off again when the launcher quits
 
 // ---------------------------------------------------------------------------
 // Reading the inis
@@ -421,6 +423,15 @@ ipcMain.handle('tab:savePrompts', guarded((edited) => ({ ...D.savePrompts(edited
 ipcMain.handle('tab:personas', guarded(() => D.personas()));
 ipcMain.handle('tab:savePersonas', guarded((changes) => ({ ...D.savePersonas(changes || {}), view: D.personas() })));
 ipcMain.handle('tab:openFolder', guarded(() => { shell.showItemInFolder(cfg.llmIni); return { ok: true }; }));
+// The Live tab on a phone (live-web.js): its state, on/off, and its link copied here (the page itself is refused the clipboard,
+// and copies nothing but this link).
+ipcMain.handle('tab:phone', guarded(() => share.view()));
+ipcMain.handle('tab:phoneSet', guarded((on) => share.set(on === true)));
+ipcMain.handle('tab:phoneCopy', guarded(() => {
+  const { url } = share.view();
+  if (url) clipboard.writeText(url);
+  return { ok: !!url };
+}));
 
 ipcMain.handle('set', (_event, key, value) => {
   if (!ALLOWED[key] || !ALLOWED[key].includes(value)) return snapshot();
@@ -482,6 +493,8 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   app.on('window-all-closed', () => app.quit());
+  // The phone page lives in this process: it ends with it, and its tailnet entry is taken off so it does not point at nothing.
+  app.on('will-quit', () => share.stopNow());
 
   app.whenReady().then(() => {
     // The page asks for nothing (no microphone, notifications or clipboard): any request is refused.

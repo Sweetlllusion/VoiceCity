@@ -3,6 +3,7 @@
 # devices only. Never `tailscale funnel`, which would put your conversations on the internet.
 #
 # Ctrl+C stops the page. The tailnet entry stays (the phone then gets an error page) until -Stop removes it.
+# The launcher's Live tab does the same with its "On my phone" button; do not run both at once (one port).
 #
 # Usage: start-live-web.ps1 [-Port 8094] [-HttpsPort 8444] [-NoTailscale]
 #        start-live-web.ps1 -Stop [-HttpsPort 8444]

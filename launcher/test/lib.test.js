@@ -530,3 +530,97 @@ test('live-web: the page and the log, read only, without file paths, to this PC\
     fs.rmSync(dir, { recursive: true });
   }
 });
+
+// The launcher's "On my phone" button: a stand-in for Tailscale's command line records what it was asked.
+function fakeTailscale({ serve = { code: 0, out: '', err: '' }, name = 'pc.tail1234.ts.net.' } = {}) {
+  const calls = [];
+  const exec = async (file, args) => {
+    calls.push(args.join(' '));
+    if (args[0] === 'status') return { code: 0, out: JSON.stringify({ Self: { DNSName: name } }), err: '' };
+    if (args[0] === 'serve' && args.includes('--bg')) return serve;
+    return { code: 0, out: '', err: '' };
+  };
+  const execNow = (file, args) => { calls.push(args.join(' ')); };
+  return { calls, exec, execNow, findTailscale: () => 'tailscale' };
+}
+
+test('live-web share: on puts the page on the tailnet (serve, never funnel), off takes it off and frees the port', async () => {
+  const { dir, cfg } = fixture();
+  cfg.liveWeb = { port: 0, tailnetPort: 8444 };
+  const ts = fakeTailscale();
+  const share = liveWeb.createShare(cfg, ts);
+  try {
+    assert.deepStrictEqual(share.view(), { ok: true, on: false, url: '', tailnet: false, note: '' });
+    const on = await share.set(true);
+    assert.ok(on.ok && on.on && on.tailnet);
+    assert.strictEqual(on.url, 'https://pc.tail1234.ts.net:8444/');
+    assert.match(ts.calls[0], /^serve --bg --https=8444 http:\/\/127\.0\.0\.1:\d+$/);
+    const port = Number(ts.calls[0].match(/:(\d+)$/)[1]);
+    assert.strictEqual((await request(port, '/')).status, 200);
+    assert.strictEqual((await share.set(true)).url, on.url);   // a second click changes nothing
+    const off = await share.set(false);
+    assert.ok(off.ok && !off.on && off.url === '');
+    assert.strictEqual(ts.calls[ts.calls.length - 1], 'serve --https=8444 off');
+    await assert.rejects(request(port, '/'));                  // the port is free again
+    assert.ok(!ts.calls.some((c) => /funnel/.test(c)));
+  } finally {
+    share.stopNow();
+    fs.rmSync(dir, { recursive: true });
+  }
+});
+
+test('live-web share: without Tailscale, or when serve fails, the page is on this PC only and says why', async () => {
+  const { dir, cfg } = fixture();
+  cfg.liveWeb = { port: 0, tailnetPort: 8444 };
+  const none = liveWeb.createShare(cfg, { exec: async () => assert.fail('no Tailscale to call'), findTailscale: () => '' });
+  const failing = fakeTailscale({ serve: { code: 1, out: '', err: 'Serve is not enabled on your tailnet.\nTo enable, visit: ...' } });
+  const refused = liveWeb.createShare(cfg, failing);
+  try {
+    const a = await none.set(true);
+    assert.ok(a.on && !a.tailnet && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(a.url));
+    assert.match(a.note, /not installed/);
+    const b = await refused.set(true);
+    assert.ok(b.on && !b.tailnet);
+    assert.match(b.note, /tailscale serve failed \(Serve is not enabled on your tailnet\.\)/);
+    await refused.set(false);
+    assert.ok(!failing.calls.includes('serve --https=8444 off'));  // nothing of its own on the tailnet to take off
+  } finally {
+    none.stopNow();
+    refused.stopNow();
+    fs.rmSync(dir, { recursive: true });
+  }
+});
+
+test('live-web share: a port already taken is a clear error, and the button works again once it is free', async () => {
+  const { dir, cfg } = fixture();
+  const other = http.createServer(() => {});
+  await new Promise((resolve) => other.listen(0, '127.0.0.1', resolve));
+  cfg.liveWeb = { port: other.address().port, tailnetPort: 8444 };
+  const share = liveWeb.createShare(cfg, { findTailscale: () => '' });
+  try {
+    await assert.rejects(share.set(true), /is taken: is scripts\\start-live-web\.ps1 running\?/);
+    assert.strictEqual(share.view().on, false);
+    await new Promise((resolve) => other.close(resolve));
+    assert.strictEqual((await share.set(true)).on, true);
+  } finally {
+    share.stopNow();
+    fs.rmSync(dir, { recursive: true });
+  }
+});
+
+test('live-web share: the launcher quitting closes the page and takes its tailnet entry off at once', async () => {
+  const { dir, cfg } = fixture();
+  cfg.liveWeb = { port: 0, tailnetPort: 8444 };
+  const ts = fakeTailscale();
+  const share = liveWeb.createShare(cfg, ts);
+  try {
+    await share.set(true);
+    const port = Number(ts.calls[0].match(/:(\d+)$/)[1]);
+    share.stopNow();
+    assert.strictEqual(share.view().on, false);
+    assert.strictEqual(ts.calls[ts.calls.length - 1], 'serve --https=8444 off');
+    await assert.rejects(request(port, '/'));
+  } finally {
+    fs.rmSync(dir, { recursive: true });
+  }
+});

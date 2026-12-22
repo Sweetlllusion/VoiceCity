@@ -42,5 +42,10 @@
     "port": 8092,
     "device": "cuda",
     "defaultRef": ""
+  },
+
+  "liveWeb": {
+    "port": 8094,
+    "tailnetPort": 8444
   }
 }

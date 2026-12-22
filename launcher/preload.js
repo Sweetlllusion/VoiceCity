@@ -9,7 +9,8 @@ contextBridge.exposeInMainWorld('launcher', {
   act: (name) => ipcRenderer.invoke('act', name),
   onState: (callback) => ipcRenderer.on('state', (_event, state) => callback(state)),
   tab: (name, ...args) => {
-    const allowed = ['settings', 'saveSettings', 'live', 'pass', 'memory', 'memoryOp', 'prompts', 'savePrompts', 'personas', 'savePersonas', 'openFolder'];
+    const allowed = ['settings', 'saveSettings', 'live', 'pass', 'memory', 'memoryOp', 'prompts', 'savePrompts', 'personas', 'savePersonas', 'openFolder',
+      'phone', 'phoneSet', 'phoneCopy'];
     if (!allowed.includes(name)) return Promise.reject(new Error(`unknown call ${name}`));
     return ipcRenderer.invoke(`tab:${name}`, ...args);
   },

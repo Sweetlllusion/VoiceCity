@@ -59,6 +59,7 @@ const gameNames = Object.keys(games);
 const llm = section('llm');
 const voice = section('voice');
 const luxtts = section('luxtts');   // the LuxTTS speech server (scripts/luxtts-server.py), the second voice out
+const liveWeb = section('liveWeb'); // the Live tab on a phone (live-web.js)
 
 module.exports = {
   root,
@@ -114,6 +115,12 @@ module.exports = {
     llm: Number.isInteger(llm.port) ? llm.port : 8089,
     voice: Number.isInteger(voice.port) ? voice.port : 8090,
     lux: Number.isInteger(luxtts.port) ? luxtts.port : 8092,
+  },
+  // The Live tab on a phone: live-web.js listens on this PC's `port` (127.0.0.1 only); `tailscale serve` puts it on the tailnet at
+  // https://<this PC>.<tailnet>.ts.net:<tailnetPort>/.
+  liveWeb: {
+    port: Number.isInteger(liveWeb.port) ? liveWeb.port : 8094,
+    tailnetPort: Number.isInteger(liveWeb.tailnetPort) ? liveWeb.tailnetPort : 8444,
   },
   pollMs: 2000,
   warmupTimeoutMs: 180000,

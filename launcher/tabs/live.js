@@ -181,8 +181,57 @@ Tabs.live = (() => {
     else list.scrollTop = 0;
   }
 
+  // The "On my phone" button, top right: the launcher's main process runs this tab as a page for a phone and puts it on the
+  // tailnet (live-web.js createShare); this draws its state and sends the clicks. The phone's own page has no #livePhone.
+  let phoneBusy = '';
+
+  function drawPhone(v) {
+    const box = UI.$('livePhone');
+    if (!box) return;
+    UI.clear(box);
+    if (phoneBusy) {
+      box.append(UI.h('button', { disabled: true }, phoneBusy));
+    } else if (!v || v.ok === false || !v.on) {
+      box.append(UI.h('button', {
+        title: 'Show this tab on your phone: a read-only page on your tailnet (Tailscale), so your own devices only',
+        onclick: () => phone(true),
+      }, 'On my phone'));
+    } else {
+      box.append(
+        v.tailnet ? null : pill('this PC only', 'bad', v.note),
+        UI.h('span', { class: 'phone-url', title: v.note || 'Open it on your phone, with Tailscale on there too' }, v.url),
+        UI.h('button', { onclick: copyLink }, 'Copy link'),
+        UI.h('button', { title: 'Stop the page and take it off the tailnet', onclick: () => phone(false) }, 'Stop'));
+    }
+  }
+
+  async function phone(on) {
+    phoneBusy = on ? 'Starting…' : 'Stopping…';
+    drawPhone(null);
+    const r = await UI.call('phoneSet', on);
+    phoneBusy = '';
+    if (!r || r.ok === false) {
+      drawPhone(await window.launcher.tab('phone'));
+      return;
+    }
+    drawPhone(r);
+    if (on && r.on) {
+      if (r.tailnet && r.url.startsWith('https:')) UI.toast(`On your phone, with Tailscale on: ${r.url}`);
+      else if (r.note) UI.toast(r.note, true);
+    }
+  }
+
+  async function copyLink() {
+    const r = await UI.call('phoneCopy');
+    if (r && r.ok) UI.toast('Link copied.');
+  }
+
   return {
-    init() { bg = setInterval(() => { if (!visible) poll(); }, 5000); poll(); },
+    init() {
+      bg = setInterval(() => { if (!visible) poll(); }, 5000);
+      poll();
+      if (UI.$('livePhone')) window.launcher.tab('phone').then(drawPhone);
+    },
     show() { visible = true; last = ''; poll(); timer = setInterval(poll, 2000); },
     hide() { visible = false; clearInterval(timer); },
   };
