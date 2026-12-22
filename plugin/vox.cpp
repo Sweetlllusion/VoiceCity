@@ -267,6 +267,10 @@ llm::Channel* openChannel(llm::Channel*& ch, const std::string& baseUrl, const s
     srv.baseUrl = baseUrl;
     srv.headers = speechapi::headers(apiKey);
     ch->configure(srv, timeoutMs);
+    static std::set<std::string> warned;
+    if (!apiKey.empty() && llm::inClear(baseUrl) && warned.insert(baseUrl).second)
+        logf("voice: warning: the API key goes to %s unencrypted (http://), readable on the network between: use https://",
+             baseUrl.c_str());
     return ch;
 }
 

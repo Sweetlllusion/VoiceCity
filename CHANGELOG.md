@@ -108,19 +108,27 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   - The words are plainer ("Other people are around."; "Many people" only past 12).
   - A count that changes during the scene is no longer sent as news.
   - Police nearby are a sentence of their own, still told as news.
-- **Safer with servers and pages it does not control**: the HTTP client follows no redirect, drops line breaks from
-  header values, refuses a bad port, and drops an answer over 64 MB. The launcher's page is sandboxed explicitly,
-  cannot navigate or open a window, and is refused every permission.
+- **Safer with servers and pages it does not control**: the HTTP client follows no redirect (and sends nothing when it
+  cannot make sure of that), drops line breaks from header values, refuses a bad port and a URL with a password in it,
+  and drops an answer over 64 MB. The log warns when an API key would go to another machine over plain `http://`.
+  The launcher's page is sandboxed explicitly, cannot navigate or open a window, and is refused every permission.
 - **The plugin's cost per frame is watched**: once a minute, when its slowest frame took over 4 ms, the log says so
   (`frame:`).
+- **Less work on the game's frame**: a voice whose clip goes with every line (a story voice, or a server without a voice
+  library) no longer reads and encodes its clip (up to 5 MB) for each line; the last twelve are kept. Whether a voice has
+  a clip is asked of the disk without reading the file.
 - For contributors:
   - `AGENTS.md` (read by coding agents, and a quick map for anyone) says where to start, which module writes each log
     prefix, the checks, and the rules.
   - The build-data scripts of this release (`story_dossiers.py`, `make_story_refs.py`, `mood_contexts.py`, `make_refs.py`)
     are split into named steps, with the same output byte for byte; the folder's README maps each script to what it makes.
   - The plugin's long functions are split into named steps: the frame (`viceversa.cpp`), a turn (`turn::stepTurn`), the
-    start of a scene (`mind::ensureMind`), identifying a voice (`voices::identify`). The test command file is a table of
-    small commands (`remote.cpp`), and every ini file is read by one tested reader (`textfile.h`).
+    start of a scene (`mind::ensureMind`), identifying a voice (`voices::identify`) and loading the voice files, the
+    system prompt (`director.cpp`), an NPC's acts and each frame of a scene (`actor.cpp`), what the game says of a scene
+    (`live.cpp`), an HTTP request (`llm.cpp`), the voice server's frame (`vox.cpp`) and the offline tests (`llmtest.cpp`).
+    The test command file is a table of small commands (`remote.cpp`), and every ini file is read by one tested reader
+    (`textfile.h`).
+  - `llmtest system-prompt` prints the system prompt as the mod sends it.
   - `docs/architecture.md` says how an NPC becomes a voice and a character (`voices::identify`, then `characters::find`).
 
 ### Fixed
@@ -130,6 +138,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   length. In `ViceVersa.voice.ini`, `subtitles = 0` (with spaces around the `=`) is no longer ignored, and a file saved
   with a byte order mark (Notepad's UTF-8) reads its first key.
 - The launcher's Play tab said "No voice server set up" beside "Voice server on 8090" whenever the omni engine was picked.
+- An NPC that stretched, or stopped following you, forgot it by the next scene: those two acts had no sentence in its
+  memory.
+- When a spoken line was sent again to the second voice connection, the first connection's answers waited a frame, and
+  a later retry of that line could go back to the connection it was already on.
 - A spoken line the voice server had just been asked for could be dropped as stale, or asked for twice at once. Its time
   stamp could be later than the frame's clock, and the subtraction went below zero.
 - **Every answer twice** under larp-more-better: its mod loader loads `ViceVersa.asi` itself while ViceHook loads a copy of it,

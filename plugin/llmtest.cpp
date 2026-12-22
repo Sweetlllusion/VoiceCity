@@ -1089,7 +1089,8 @@ static void testHttpNothingListening(int deadPort) {
     printf("nothing listening: \"%s\" after %lu ms\n", r.error.c_str(), GetTickCount() - t0);
 }
 
-// HTTP, against the test server: plain, chunked, a deadline, the key, no redirect, no header injection, a size cap, a bad port.
+// HTTP, against the test server: plain, chunked, a deadline, the key, no redirect, no header injection, a size cap, a bad port,
+// no password in a URL, and which URLs would send a key unencrypted.
 static void testHttp(int port, Scene& s) {
     dlg::You& you = s.you;
     dlg::Mind& m = s.m;
@@ -1146,7 +1147,15 @@ static void testHttp(int port, Scene& s) {
     llm::configure({"http://127.0.0.1:99999", {}}, 3000);
     id = llm::post("/plain", "{}");
     CHECK(waitResult(r, 5000) && r.id == id && !r.ok && has(r.error, "bad port"));
+    // A URL with a password in it is refused, and the error does not repeat it (errors go to the log).
+    llm::configure({"http://me:secret-pw@127.0.0.1:" + std::to_string(port), {}}, 3000);
+    id = llm::post("/plain", "{}");
+    CHECK(waitResult(r, 5000) && r.id == id && !r.ok && has(r.error, "password") && !has(r.error, "secret-pw"));
     llm::configure({"http://127.0.0.1:" + std::to_string(port), {}}, 3000);
+    // Which URLs would send a key unencrypted: plain http:// to another machine.
+    CHECK(llm::inClear("http://api.example.com/v1") && llm::inClear("http://192.168.1.9:8089/v1") && llm::inClear("HTTP://example.com"));
+    CHECK(!llm::inClear("https://api.example.com/v1") && !llm::inClear("http://127.0.0.1:8089/v1") &&
+          !llm::inClear("http://localhost:8090") && !llm::inClear("http://[::1]:8090") && !llm::inClear("not a url"));
 }
 
 // The whole path the mod takes, with a provider's headers: Claude's shape to a server that answers it.

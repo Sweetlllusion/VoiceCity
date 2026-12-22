@@ -85,6 +85,10 @@ bool splitUrl(const std::string& url, Url& u, std::string& err) {
     size_t i = at + 3, slash = url.find('/', i);
     std::string authority = url.substr(i, slash == std::string::npos ? std::string::npos : slash - i);
     u.path = slash == std::string::npos ? "/" : url.substr(slash);
+    if (authority.find('@') != std::string::npos) {  // the URL is not repeated: it holds a password
+        err = "a URL with a user name or password in it is not supported (the key goes in api_key)";
+        return false;
+    }
     // host[:port], an IPv6 address in brackets
     std::string host = authority, port;
     if (!authority.empty() && authority[0] == '[') {
@@ -145,58 +149,91 @@ std::string why(DWORD e, const Url& u, int timeoutMs) {
     }
 }
 
-// A request's session and connection, kept for the length of the request. They used to be per thread (to reuse
-// the connection), but a thread_local's destructor runs while Windows is tearing the thread down, under its
-// loader lock, and closing a WinHTTP handle there can freeze the process: closed here, on the way out of the
-// function instead.
-struct Conn {
-    HINTERNET session = nullptr, connect = nullptr;
-    std::string host;
-    int port = 0;
-    bool secure = false, local = false;
-
-    ~Conn() {
+// A request's handles, closed on the way out of request(). (They used to be kept per thread, to reuse the
+// connection, but a thread_local's destructor runs while Windows is tearing the thread down, under its loader lock,
+// and closing a WinHTTP handle there can freeze the process.)
+struct Handles {
+    HINTERNET session = nullptr, connect = nullptr, request = nullptr;
+    Handles() = default;
+    Handles(const Handles&) = delete;
+    Handles& operator=(const Handles&) = delete;
+    ~Handles() {
+        if (request) WinHttpCloseHandle(request);
         if (connect) WinHttpCloseHandle(connect);
         if (session) WinHttpCloseHandle(session);
     }
-    void dropConnect() {
-        if (connect) WinHttpCloseHandle(connect);
-        connect = nullptr, host.clear(), port = 0;
-    }
 };
 
-bool ensureSession(Conn& c, bool local, int timeoutMs, std::string& err) {
-    if (c.session && c.local != local) {  // a proxy setting fits one kind of server, not both
-        if (c.connect) WinHttpCloseHandle(c.connect);
-        WinHttpCloseHandle(c.session);
-        c = Conn();
-    }
-    if (!c.session) {
-        c.session = WinHttpOpen(L"ViceVersa/1.0",
-                                local ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-        if (!c.session) {
-            err = "WinHTTP did not start (" + std::to_string(GetLastError()) + ")";
-            return false;
-        }
-        c.local = local;
+// The session (this PC's servers bypass the proxy), the connection and the request, redirects off. False, with
+// err, when one of them cannot be made: then nothing is sent.
+bool open(Handles& h, const Url& u, const Job& job, int timeoutMs, std::string& err) {
+    h.session = WinHttpOpen(L"ViceVersa/1.0", isLocal(u.host) ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                            WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!h.session) {
+        err = "WinHTTP did not start (" + std::to_string(GetLastError()) + ")";
+        return false;
     }
     // Resolving and connecting may not take the whole wait: the model has to answer inside the game's.
-    WinHttpSetTimeouts(c.session, timeoutMs, std::min(timeoutMs, 4000), timeoutMs, timeoutMs);
-    return true;
-}
-
-bool ensureConnect(Conn& c, const Url& u, std::string& err) {
-    if (c.connect && c.host == u.host && c.port == u.port && c.secure == u.secure) return true;
-    c.dropConnect();
-    std::wstring host = wide(u.host);
-    c.connect = WinHttpConnect(c.session, host.c_str(), static_cast<INTERNET_PORT>(u.port), 0);
-    if (!c.connect) {
+    WinHttpSetTimeouts(h.session, timeoutMs, std::min(timeoutMs, 4000), timeoutMs, timeoutMs);
+    h.connect = WinHttpConnect(h.session, wide(u.host).c_str(), static_cast<INTERNET_PORT>(u.port), 0);
+    if (!h.connect) {
         err = "cannot reach " + u.host + ":" + std::to_string(u.port) + " (" + std::to_string(GetLastError()) + ")";
         return false;
     }
-    c.host = u.host, c.port = u.port, c.secure = u.secure;
+    h.request = WinHttpOpenRequest(h.connect, job.get ? L"GET" : L"POST", wide(u.path).c_str(), nullptr, WINHTTP_NO_REFERER,
+                                   WINHTTP_DEFAULT_ACCEPT_TYPES, u.secure ? WINHTTP_FLAG_SECURE : 0);
+    if (!h.request) {
+        err = "cannot make a request (" + std::to_string(GetLastError()) + ")";
+        return false;
+    }
+    // A redirect would take the headers, the key among them, to wherever it points: never followed (llm.h), and
+    // nothing is sent when that cannot be made sure of.
+    DWORD never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    if (!WinHttpSetOption(h.request, WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof(never))) {
+        err = "cannot turn redirects off (" + std::to_string(GetLastError()) + ")";
+        return false;
+    }
     return true;
+}
+
+// The request's headers: what the body is and what answer is wanted, then the server's own (the key among them),
+// each kept to one line so that a value cannot add a header of its own.
+std::wstring headerBlock(const Job& job, const std::vector<Header>& headers) {
+    std::string hs = job.get ? std::string("Accept: */*\r\n")
+                             : "Content-Type: " + (job.contentType.empty() ? std::string("application/json") : job.contentType) +
+                                   "\r\nAccept: " + (job.stream ? "text/event-stream" : "*/*") + "\r\n";
+    for (const Header& h : headers) hs += oneLine(h.name) + ": " + oneLine(h.value) + "\r\n";
+    return wide(hs);
+}
+
+// The answer's status and body, into r (a streaming one also into the channel's partial while it comes). Returns
+// the WinHTTP error that cut it, or 0; tooBig when it outgrew kMaxBody (then the rest is not read).
+DWORD readAnswer(HINTERNET req, Channel::Impl& ch, const Job& job, Result& r, bool& tooBig) {
+    DWORD status = 0, len = sizeof(status);
+    WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status,
+                        &len, WINHTTP_NO_HEADER_INDEX);
+    r.status = static_cast<int>(status);
+    char buf[16384];
+    for (;;) {
+        DWORD got = 0, want = sizeof(buf);
+        if (job.stream) {  // WinHttpReadData alone holds the bytes until its buffer is full: ask what has come
+            DWORD avail = 0;
+            if (!WinHttpQueryDataAvailable(req, &avail)) return GetLastError();
+            if (avail == 0) return 0;
+            want = std::min<DWORD>(avail, sizeof(buf));
+        }
+        if (!WinHttpReadData(req, buf, want, &got)) return GetLastError();
+        if (got == 0) return 0;
+        if (r.body.size() + got > kMaxBody) {
+            tooBig = true;
+            return 0;
+        }
+        r.body.append(buf, got);
+        if (job.stream) {
+            std::lock_guard<std::mutex> lk(ch.mu);
+            if (ch.sendingId == job.id) ch.partial.append(buf, got);
+        }
+    }
 }
 
 // One request, to its end: nothing here gives up early, the caller does (see worker).
@@ -212,65 +249,18 @@ Result request(Channel::Impl& ch, const Job& job) {
     }
     Url u;
     if (!splitUrl(base + job.path, u, r.error)) return r;
-    double t0 = nowMs();
-    Conn c;
-    if (!ensureSession(c, isLocal(u.host), timeoutMs, r.error) || !ensureConnect(c, u, r.error)) return r;
-    HINTERNET req = WinHttpOpenRequest(c.connect, job.get ? L"GET" : L"POST", wide(u.path).c_str(), nullptr, WINHTTP_NO_REFERER,
-                                       WINHTTP_DEFAULT_ACCEPT_TYPES, u.secure ? WINHTTP_FLAG_SECURE : 0);
-    if (!req) {
-        r.error = "cannot make a request (" + std::to_string(GetLastError()) + ")";
-        return r;
-    }
-    // A redirect would take the headers, the key among them, to wherever it points: never followed (llm.h).
-    DWORD never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
-    WinHttpSetOption(req, WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof(never));
-    std::string hs = job.get ? std::string("Accept: */*\r\n")
-                             : "Content-Type: " + (job.contentType.empty() ? std::string("application/json") : job.contentType) +
-                                   "\r\nAccept: " + (job.stream ? "text/event-stream" : "*/*") + "\r\n";
-    for (auto& h : headers) hs += oneLine(h.name) + ": " + oneLine(h.value) + "\r\n";
-    std::wstring whs = wide(hs);
-    BOOL ok = WinHttpSendRequest(req, whs.c_str(), static_cast<DWORD>(-1), const_cast<char*>(job.body.data()),
-                                 static_cast<DWORD>(job.body.size()), static_cast<DWORD>(job.body.size()), 0);
-    DWORD failed = ok ? 0 : GetLastError();
+    const double t0 = nowMs();
+    Handles h;
+    if (!open(h, u, job, timeoutMs, r.error)) return r;
+    const std::wstring hs = headerBlock(job, headers);
+    DWORD failed = 0;
     bool tooBig = false;
-    if (ok) {
-        ok = WinHttpReceiveResponse(req, nullptr);
-        if (!ok) failed = GetLastError();
-    }
-    if (ok) {
-        DWORD status = 0, len = sizeof(status);
-        WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
-                            &status, &len, WINHTTP_NO_HEADER_INDEX);
-        r.status = static_cast<int>(status);
-        char buf[16384];
-        for (;;) {
-            DWORD got = 0, want = sizeof(buf);
-            if (job.stream) {  // WinHttpReadData alone holds the bytes until its buffer is full: ask what has come
-                DWORD avail = 0;
-                if (!WinHttpQueryDataAvailable(req, &avail)) {
-                    failed = GetLastError();
-                    break;
-                }
-                if (avail == 0) break;
-                want = std::min<DWORD>(avail, sizeof(buf));
-            }
-            if (!WinHttpReadData(req, buf, want, &got)) {
-                failed = GetLastError();
-                break;
-            }
-            if (got == 0) break;
-            if (r.body.size() + got > kMaxBody) {
-                tooBig = true;
-                break;
-            }
-            r.body.append(buf, got);
-            if (job.stream) {
-                std::lock_guard<std::mutex> lk(ch.mu);
-                if (ch.sendingId == job.id) ch.partial.append(buf, got);
-            }
-        }
-    }
-    WinHttpCloseHandle(req);
+    if (!WinHttpSendRequest(h.request, hs.c_str(), static_cast<DWORD>(-1), const_cast<char*>(job.body.data()),
+                            static_cast<DWORD>(job.body.size()), static_cast<DWORD>(job.body.size()), 0) ||
+        !WinHttpReceiveResponse(h.request, nullptr))
+        failed = GetLastError();
+    else
+        failed = readAnswer(h.request, ch, job, r, tooBig);
     r.ms = nowMs() - t0;
     if (g_stop) {
         r.error = "stopped";
@@ -279,7 +269,6 @@ Result request(Channel::Impl& ch, const Job& job) {
     if (failed || tooBig) {
         r.error = tooBig ? "the answer is over " + std::to_string(kMaxBody >> 20) + " MB: dropped" : why(failed, u, timeoutMs);
         r.body.clear();
-        c.dropConnect();  // the next request starts a new one
         return r;
     }
     r.ok = true;
@@ -315,6 +304,12 @@ void worker(Channel::Impl* ch) {
     }
 }
 }  // namespace
+
+bool inClear(const std::string& baseUrl) {
+    Url u;
+    std::string err;
+    return splitUrl(baseUrl, u, err) && !u.secure && !isLocal(u.host);
+}
 
 // Never freed: the worker thread may outlive the DLL's statics, and a DLL can't wait for its threads.
 Channel::Channel() : p(new Impl) {}

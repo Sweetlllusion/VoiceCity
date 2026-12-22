@@ -382,6 +382,9 @@ void scriptMain() {
     vox::load();
     llm::configure({g_llmCfg.provider.baseUrl, ai::headers(g_llmCfg.provider, g_llmCfg.apiKey)},
                    g_llmCfg.timeoutMs);
+    if (!g_llmCfg.apiKey.empty() && llm::inClear(g_llmCfg.provider.baseUrl))
+        logf("llm: warning: the API key goes to %s unencrypted (http://), readable on the network between: use https://",
+             g_llmCfg.provider.baseUrl.c_str());
     if (trace::runFileIsOurs()) trace::writeRunFile({"# Vice Versa: no trace running", "untrace"});  // a launch reruns the file
     TickCost cost;
     for (;;) {

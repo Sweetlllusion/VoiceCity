@@ -85,7 +85,9 @@ that the same 600 invented personas are generated, bit for bit, so a change to t
 
 - The script fiber never waits on the network: `llm::Channel` is a worker thread plus a queue per server.
 - What a server sends is not trusted (`llm.h`): a response over 64 MB is dropped, a redirect is never followed (it would
-  carry the API key elsewhere), certificates are checked, and a header value cannot add a header. JSON nesting is
+  carry the API key elsewhere; nothing is sent when it cannot be turned off), certificates are checked, a header value
+  cannot add a header, and a URL with a password in it is refused. A key bound for another machine over plain `http://`
+  is warned about in the log (`llm::inClear`). JSON nesting is
   bounded (`json.cpp`); audio goes through miniaudio's decoder after a size check (`audio.cpp`). API keys are never
   logged: the log says "API key set", and the pass log holds bodies, not headers.
 - The frame's cost is watched: when a tick took over 4 ms in the last minute, `ViceVersa.log` says so (`frame: ...`,

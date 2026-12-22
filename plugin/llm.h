@@ -37,12 +37,17 @@ constexpr size_t kMaxBody = size_t{64} << 20;
 // http:// and https:// both work (WinHTTP does TLS, checks certificates and reads the system's proxy settings).
 // A redirect is never followed: it would carry the headers, the key among them, to wherever it points; the
 // response comes back with its 3xx status instead. Line breaks in a header are dropped, so a value cannot add a
-// header of its own. Starts the worker thread on first use.
+// header of its own, and a URL with a user name or password in it is refused. Starts the worker thread on first use.
 struct Server {
     std::string baseUrl = "http://127.0.0.1:8089/v1";
     std::vector<Header> headers;
 };
 void configure(const Server& server, int timeoutMs);
+
+// Whether what is sent to `baseUrl` crosses the network unencrypted: a plain http:// URL whose host is not this PC
+// (127.0.0.1, localhost, ::1). Who configures a server with a key logs a warning then: anyone on the network between
+// could read the key.
+bool inClear(const std::string& baseUrl);
 
 // A server's queue of its own, with its own worker (the voice server's: speech and transcription must not queue
 // behind the language model, nor the model's newest-wins queue drop them). The language model's is the free
