@@ -2,7 +2,7 @@
 // Vice Versa launcher, main process. It keeps the state, runs the PowerShell scripts, watches the ports and
 // the game, and pushes a snapshot to the window every poll. The window only draws it and sends clicks back.
 
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, shell } = require('electron');
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
@@ -327,8 +327,8 @@ function message() {
   else msg += `${card.title} needs no local server: Play goes straight to the game.`;
   if (state.stt === 'off' && state.tts === 'off') msg += ' Voice off.';
   else if (cfg.voiceServer.configured) msg += ` Voice server on ${cfg.ports.voice}.`;
-  if (state.tts === 'on' && state.ttsEngine === 'lux') msg += ` Voice out: LuxTTS on ${cfg.ports.lux}.`;
   else msg += ' No voice server set up (the "voice" part of vice-versa.config.json): the mod still works without speech.';
+  if (state.tts === 'on' && state.ttsEngine === 'lux') msg += ` Voice out: LuxTTS on ${cfg.ports.lux}.`;
   if (!cfg.defaultGame) msg += ' No game set: start it yourself.';
   return msg;
 }
@@ -456,9 +456,14 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,  // the page has no Node; preload.js only bridges the named calls
       offscreen: !!process.env.VICEVERSA_LAUNCHER_SHOTS,  // pictures for the smoke test: drawn without a visible window
     },
   });
+  // The page never leaves index.html and opens no window: whatever tries (a model's answer shown in the Live tab, a log line)
+  // goes nowhere, so the preload's bridge is only ever offered to this page.
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.loadFile(path.join(__dirname, 'index.html'));
   win.on('closed', () => { win = null; });
 }
@@ -479,6 +484,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit());
 
   app.whenReady().then(() => {
+    // The page asks for nothing (no microphone, notifications or clipboard): any request is refused.
+    session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     D = dataLib.create(cfg, () => gameState.running);
     initialState();
     createWindow();

@@ -86,6 +86,12 @@ Hosted providers read their key from `.env` (see `.env.example`).
 
 The page's Content-Security-Policy is `default-src 'self'; style-src 'self'`: no inline styles, no `<style>`.
 
+The page shows text the launcher did not write (a model's answers, log lines), so it is kept on a short leash: it runs
+sandboxed with context isolation and no Node, cannot navigate away from `index.html` or open a window, is refused every
+permission (microphone, notifications), and builds its DOM with `textContent` (never `innerHTML`). What it may ask of the
+main process is the allow-list in `preload.js`, and every change it asks for is checked in `data.js` (a setting against
+its schema, a voice id, a pass id).
+
 A new ini key appears in **Settings** once it is in [`config/settings.schema.json`](../config/settings.schema.json);
 `python -I tools\check-settings.py --markdown` checks the schema against `plugin/config.cpp` and regenerates
 [settings.md](settings.md).
