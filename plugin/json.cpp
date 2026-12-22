@@ -163,6 +163,8 @@ struct Parser {
             const char* start = t.c_str() + i;
             char* end = nullptr;
             v.type = Value::Number;
+            // strtod follows the C locale, and the plugin's is always "C": it links its own runtime (/MT), which a
+            // locale the game sets does not reach. The same holds for the "%.3f" of the request bodies.
             v.n = strtod(start, &end);
             if (end == start) ok = fail("bad number");
             else i += static_cast<size_t>(end - start);

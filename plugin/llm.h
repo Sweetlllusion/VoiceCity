@@ -28,10 +28,16 @@ struct Header {
     std::string name, value;
 };
 
+// The most a response may bring. A minute of speech as base64 floats is under 32 MB; a server that sends more is
+// broken or hostile, and the game's memory is not its to fill: the request fails ("the answer is over 64 MB").
+constexpr size_t kMaxBody = size_t{64} << 20;
+
 // Where requests go: an absolute base URL ("http://127.0.0.1:8089/v1", "https://api.deepseek.com/v1"), the
 // headers every request carries (the provider's key where that provider wants it), and how long one may take.
-// http:// and https:// both work (WinHTTP does TLS and reads the system's proxy settings). Starts the worker
-// thread on first use.
+// http:// and https:// both work (WinHTTP does TLS, checks certificates and reads the system's proxy settings).
+// A redirect is never followed: it would carry the headers, the key among them, to wherever it points; the
+// response comes back with its 3xx status instead. Line breaks in a header are dropped, so a value cannot add a
+// header of its own. Starts the worker thread on first use.
 struct Server {
     std::string baseUrl = "http://127.0.0.1:8089/v1";
     std::vector<Header> headers;

@@ -84,6 +84,12 @@ that the same 600 invented personas are generated, bit for bit, so a change to t
 ## Threads and safety
 
 - The script fiber never waits on the network: `llm::Channel` is a worker thread plus a queue per server.
+- What a server sends is not trusted (`llm.h`): a response over 64 MB is dropped, a redirect is never followed (it would
+  carry the API key elsewhere), certificates are checked, and a header value cannot add a header. JSON nesting is
+  bounded (`json.cpp`); audio goes through miniaudio's decoder after a size check (`audio.cpp`). API keys are never
+  logged: the log says "API key set", and the pass log holds bodies, not headers.
+- The frame's cost is watched: when a tick took over 4 ms in the last minute, `ViceVersa.log` says so (`frame: ...`,
+  `viceversa.cpp`). A frame at 30 fps is 33 ms.
 - A late answer is dropped for the turn it belonged to (`model`).
 - Audio runs on its own threads and is shut down before ViceHook reloads plugins (Insert).
 - Files are opened with sharing allowed, so the launcher can read them while the game runs; the launcher refuses to *change*

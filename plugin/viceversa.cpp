@@ -12,24 +12,9 @@
 // - Subtitles: for your character's recorded lines, the NPC's lines and your own words, shown when the voice starts.
 // - Key O: a 30 s ViceHook trace, through ViceConsole.run (development).
 //
-// The modules:
-//   text.h      the game's string hash, and the shape of a line's name
-//   game.h      the natives, and the two shapes results are read into
-//   targets.*   which NPC the game names as your target
-//   npc.*       the watched NPCs, their speech
-//   speech.*    which contexts a voice has, and how a line is asked for
-//   choices.*   the dialogue's states, lines and replies (the fallback when the model is silent)
-//   ltmenu.*    the LT menu's group and slots; whether the game's menu has a Y option
-//   characters.*, names.h  Jason, Lucia and other story voices; names repaired in what the recogniser heard
-//   mind.*      what the model knows of an NPC and of you
-//   model.*     the requests to the model, and the answers
-//   turn.*      a dialogue turn: what you said or picked, then the NPC's answer
-//   vox.*       the microphone and the voice server
-//   subtitle.*  the subtitles (the game's own renderer when ViceHook has it)
-//   ambient.*   the words of what passers-by say by themselves, as subtitles and for the model
-//   gamelines.* the words of the game's own conversations (its subtitles), given to their speakers, for the model
-//   trace.*     ViceConsole.run, for a trace
-// Names of speech contexts come from ViceVersa.names.txt beside the plugin, when there is one. Log: ViceVersa.log.
+// This file is the entry point: DllMain, the script fiber (scriptMain) and the frame (tick, one named step after
+// another). The modules and how a turn runs through them: docs/architecture.md. Names of speech contexts come from
+// ViceVersa.names.txt beside the plugin, when there is one. Log: ViceVersa.log.
 #include <windows.h>
 
 #include <algorithm>
@@ -84,101 +69,121 @@ constexpr DWORD kTalkKey = 'U';
 constexpr BYTE kTriggerHeld = 100;   // a trigger counts as held past this (of 255)
 constexpr WORD kPadY = 0x8000;       // XINPUT_GAMEPAD_Y
 
-void tick() {
-    ULONGLONG now = GetTickCount64();
-    Ped me = vh::invoke<Ped>(N::PLAYER_PED_ID);
-    if (!me.valid()) return;
-    g_me = me;
-    static Entity youFor;  // you, for the model and for the words of your lines (the protagonist's voice), once per character
-    if (me != youFor) {
-        youFor = me;
-        mind::makeYou(me);
-    }
-    VhPad pad;
-    const bool havePad = getPadState(&pad);
-    int player = vh::invoke<int>(N::GET_PLAYER_INDEX);
+// What the frame keeps from one tick to the next.
+struct Frame {
+    Entity youFor;          // the character mind::makeYou was made for: made again when you switch
+    bool voicesGiven = false;  // the first frame gave the peds nearby their voices back (voicesBackOnce)
+    Entity lastSource[targets::Sources::kCount];  // what each target source named last
+    Entity candidate;       // the ped in front, and since when: it counts once it has stayed a moment
+    ULONGLONG candidateSince = 0;
+    Entity sceneSeen;       // the scene's NPC, and when you last faced it
+    ULONGLONG facedAt = 0;
+    bool talking = false;   // push to talk is down
+    Entity talkTarget;      // who the last recording was for: its answer comes after the button is up
+    bool yWas = false;      // Y was held last frame: one log line per press
+    ULONGLONG nextSweep = 0;   // when the memories of peds gone are next swept
+    Speech mySpeech;        // what your character is saying
+    ULONGLONG lastBusy = 0;  // the last time a scene, a turn or the voice was busy: reflection waits for quiet
+};
+Frame g_frame;
 
-    // A hot reload (Insert) in the middle of a scene leaves its NPC with its voice at volume 0: the first frame gives every ped nearby its
-    // voice back (what the previous run's actor.cpp would have done at the end of the scene).
-    static bool voicesGiven;
-    if (!voicesGiven && actor::g_settings.hush) {
-        voicesGiven = true;
-        int n = 0;
-        for (const Entity& e : live::nearbyPeds(me))
-            if (exists(e)) vh::invoke<void>(N::SET_PED_VOICE_VOLUME, e, 1.0f), n++;
-        logf("actor: %d peds nearby have their voices at full volume", n);
-    }
+// The NPC you are after: the one you lock on to, else the one in front of you.
+struct Wanted {
+    Entity locked, want;
+};
 
-    // What each source named last, and the NPC one most recently named.
-    static Entity lastSource[targets::Sources::kCount];
-    targets::Sources s = targets::readSources(player);
-    // The NPC in front counts once it has stayed a moment, so walking through a crowd doesn't watch everyone.
-    static Entity candidate;
-    static ULONGLONG candidateSince;
-    Entity front = targets::inFront(me);
-    if (front != candidate) candidate = front, candidateSince = now;
-    s.e[targets::kNearSource] = now - candidateSince >= targets::kNearSettleMs ? candidate : lastSource[targets::kNearSource];
+// You, for the model and for the words of your lines (the protagonist's voice), once per character.
+void followYou(const Entity& me) {
+    if (me == g_frame.youFor) return;
+    g_frame.youFor = me;
+    mind::makeYou(me);
+}
+
+// A hot reload (Insert) in the middle of a scene leaves its NPC with its voice at volume 0: the first frame gives every ped
+// nearby its voice back (what the previous run's actor.cpp would have done at the end of the scene).
+void voicesBackOnce(const Entity& me) {
+    if (g_frame.voicesGiven || !actor::g_settings.hush) return;
+    g_frame.voicesGiven = true;
+    int n = 0;
+    for (const Entity& e : live::nearbyPeds(me))
+        if (exists(e)) vh::invoke<void>(N::SET_PED_VOICE_VOLUME, e, 1.0f), n++;
+    logf("actor: %d peds nearby have their voices at full volume", n);
+}
+
+// Each target source's NPC is watched (npc.h). The NPC in front counts once it has stayed a moment, so walking through a
+// crowd doesn't watch everyone.
+Wanted readTargets(const Entity& me, ULONGLONG now) {
+    Frame& f = g_frame;
+    targets::Sources s = targets::readSources(vh::invoke<int>(N::GET_PLAYER_INDEX));
+    const Entity front = targets::inFront(me);
+    if (front != f.candidate) f.candidate = front, f.candidateSince = now;
+    s.e[targets::kNearSource] = now - f.candidateSince >= targets::kNearSettleMs ? f.candidate : f.lastSource[targets::kNearSource];
     for (int i = 0; i < targets::Sources::kCount; i++) {
         Entity e = s.e[i];
-        bool ped = e.valid() && e != me && exists(e) && vh::invoke<bool>(N::IS_ENTITY_A_PED, e);
+        const bool ped = e.valid() && e != me && exists(e) && vh::invoke<bool>(N::IS_ENTITY_A_PED, e);
         if (!ped) e = Entity();
         if (e.valid()) watch(e, targets::kSourceNames[i], now);
-        lastSource[i] = e;
+        f.lastSource[i] = e;
     }
-    const Entity locked = lastSource[targets::kLockSource];
-    const Entity want = locked.valid() ? locked : lastSource[targets::kNearSource];
+    Wanted w;
+    w.locked = f.lastSource[targets::kLockSource];
+    w.want = w.locked.valid() ? w.locked : f.lastSource[targets::kNearSource];
+    return w;
+}
 
-    // The conversation ends when you stop facing its NPC for a while: its memory is written, and the LT menu (which only
-    // exists during a conversation) goes, so the game's own menu comes back.
-    static Entity sceneSeen;
-    static ULONGLONG facedAt;
-    if (turn::g_sceneNpc != sceneSeen) sceneSeen = turn::g_sceneNpc, facedAt = now;
+// The conversation ends when you stop facing its NPC for a while: its memory is written, and the LT menu (which only
+// exists during a conversation) goes, so the game's own menu comes back.
+void endSceneWhenLeft(const Entity& want, ULONGLONG now) {
+    Frame& f = g_frame;
+    if (turn::g_sceneNpc != f.sceneSeen) f.sceneSeen = turn::g_sceneNpc, f.facedAt = now;
     if (turn::g_sceneNpc.valid()) {
-        if (want == turn::g_sceneNpc) facedAt = now;
-        if (!exists(turn::g_sceneNpc) || now - facedAt > turn::kSceneKeepMs) {
+        if (want == turn::g_sceneNpc) f.facedAt = now;
+        if (!exists(turn::g_sceneNpc) || now - f.facedAt > turn::kSceneKeepMs) {
             mind::endScene(turn::g_sceneNpc);
             if (lt::g_lt.npc == turn::g_sceneNpc) lt::dropLt();
             turn::g_sceneNpc = Entity();
         }
     }
     if (lt::g_lt.npc.valid() && !exists(lt::g_lt.npc)) lt::dropLt();
+}
 
-    // Push to talk: Y held with LT held on a locked-on NPC (U on a keyboard with the lock), unless the menu on screen is a game's
-    // own that already has an option on Y (a story character's): then Y is that option's. LT is a trigger (analog: past a third
-    // of the way is held).
-    static bool talking;
-    static Entity talkTarget;  // who the last recording was for: its answer comes after the button is up
-    // Talking starts only with LT held on a locked-on NPC (Y with LT up is the game's, or nothing; U on a keyboard needs the lock
-    // only). Once started it lasts until the button is up, even if the lock or LT slips meanwhile.
+// Push to talk: Y held with LT held on a locked-on NPC (U on a keyboard with the lock), unless the menu on screen is a
+// game's own that already has an option on Y (a story character's): then Y is that option's. LT is a trigger (analog:
+// past a third of the way is held). Talking starts only with LT held on a locked-on NPC (Y with LT up is the game's, or
+// nothing; U on a keyboard needs the lock only). Once started it lasts until the button is up, even if the lock or LT
+// slips meanwhile.
+void pushToTalk(const VhPad& pad, bool havePad, const Entity& locked, ULONGLONG now) {
+    Frame& f = g_frame;
     const bool yHeld = havePad && (pad.buttons & kPadY) != 0;
     const bool menuUp = havePad && pad.leftTrigger > kTriggerHeld;
-    // The keyboard's talk key is held to the same rule as Y: when the game's menu on screen has an option on Y, the listener stays off.
-    const bool keyHeld = g_keyTalk.load() && (talking || !lt::yOnMenu(now));
-    const Entity target = talking ? talkTarget : locked;
-    bool yTalk = yHeld && (talking || (locked.valid() && menuUp));
-    if (yTalk && !talking && lt::yOnMenu(now)) yTalk = false;  // the game's menu on screen has an option on Y: Y is its
+    // The keyboard's talk key is held to the same rule as Y: when the game's menu on screen has an option on Y, the
+    // listener stays off. (lt::yOnMenu scans the game's interactions: asked only while a talk button is down.)
+    const bool keyHeld = g_keyTalk.load() && (f.talking || !lt::yOnMenu(now));
+    const Entity target = f.talking ? f.talkTarget : locked;
+    bool yTalk = yHeld && (f.talking || (locked.valid() && menuUp));
+    if (yTalk && !f.talking && lt::yOnMenu(now)) yTalk = false;  // the game's menu on screen has an option on Y: Y is its
     const bool wantTalk = target.valid() && (yTalk || keyHeld);
-    static bool yWas;  // one line per press of Y: what it found, so a press that does nothing says why
-    if (yHeld && !yWas)
+    if (yHeld && !f.yWas)  // what a press found, so a press that does nothing says why
         logf("Y pressed: %s%s", !locked.valid() ? "no NPC locked on (nothing done)" : !menuUp ? "LT not held (nothing done)" : (wantTalk ? "talking" : "left to the game's menu (it has an option on Y)"),
              menuUp ? ", LT held" : "");
-    yWas = yHeld;
-    if (wantTalk != talking) {
-        talking = wantTalk;
-        if (wantTalk) {
-            talkTarget = target;
-            if (Watch* w = find(target)) {  // its persona (and so its name) is made now, for the hint and for repairing what is heard
-                mind::ensureMind(*w, now);
-                actor::begin(*w, now);  // it stops, faces you and is hushed (what it was doing was read in ensureMind)
-                vox::setHint(characters::hint(npc::nameOf(w->e)));
-            }
-            vox::talkDown();
-        } else {
-            vox::talkUp();
-        }
+    f.yWas = yHeld;
+    if (wantTalk == f.talking) return;
+    f.talking = wantTalk;
+    if (!wantTalk) {
+        vox::talkUp();
+        return;
     }
+    f.talkTarget = target;
+    if (Watch* w = find(target)) {  // its persona (and so its name) is made now, for the hint and for repairing what is heard
+        mind::ensureMind(*w, now);
+        actor::begin(*w, now);  // it stops, faces you and is hushed (what it was doing was read in ensureMind)
+        vox::setHint(characters::hint(npc::nameOf(w->e)));
+    }
+    vox::talkDown();
+}
 
-    // Forget NPCs that are gone or long untargeted.
+// NPCs that are gone or long untargeted are forgotten; every 10 s, the memories of peds that no longer exist.
+void forgetGone(ULONGLONG now) {
     for (size_t i = 0; i < g_watched.size();) {
         Watch& w = g_watched[i];
         if (!exists(w.e) || now - w.seen > kForgetMs) {
@@ -188,17 +193,69 @@ void tick() {
             i++;
         }
     }
-    // NPCs that no longer exist lose their memories.
-    static ULONGLONG nextSweep;
-    if (now >= nextSweep) {
-        nextSweep = now + 10000;
-        g_memories.erase(std::remove_if(g_memories.begin(), g_memories.end(),
-                                        [](const Memory& m) { return !exists(m.e); }),
-                         g_memories.end());
-    }
-    if (!turn::g_turn.active) model::drainModel();  // late answers
+    if (now < g_frame.nextSweep) return;
+    g_frame.nextSweep = now + 10000;
+    g_memories.erase(std::remove_if(g_memories.begin(), g_memories.end(), [](const Memory& m) { return !exists(m.e); }),
+                     g_memories.end());
+}
 
-    if (int slot = lt::pollLt(now); slot >= 0) {
+// What you and each watched ped are saying. What a watched ped says on its own, before a scene, is kept for the model: its
+// mouth's silent lines in a scene are not what it said. A mission's lines are a conversation of the game's: that it had
+// one is kept too.
+void listen(const Entity& me, ULONGLONG now) {
+    speechOf(me, g_frame.mySpeech, "You");
+    static const bool convKnown = nativeExists(N::IS_PED_IN_ANY_CONVERSATION);
+    for (auto& w : g_watched) {
+        const bool own = !actor::inScene(w.e);
+        speechOf(w.e, w.speech, "", own ? &w.heard : nullptr);
+        if (own && convKnown && exists(w.e) && vh::invoke<bool>(N::IS_PED_IN_ANY_CONVERSATION, w.e, false)) w.gameTalkAt = now;
+    }
+}
+
+// reflection=1: the model folds old notes while nothing else is going on.
+void reflectWhenQuiet(ULONGLONG now) {
+    Frame& f = g_frame;
+    if (turn::g_turn.active || turn::g_sceneNpc.valid() || f.talking || vox::talking() || vox::speaking() || !f.lastBusy) f.lastBusy = now;
+    const bool quiet = now - f.lastBusy > static_cast<ULONGLONG>(reflect::g_settings.idleSeconds) * 1000;
+    reflect::tick(now, quiet && g_llmOn && now >= model::g_llmDownUntil, g_llmCfg.provider, g_llmCfg.apiKey, mind::g_you.name,
+                  g_llmCfg.timeoutMs);
+}
+
+// What you said aloud: the NPC you spoke to answers (else the one you face). The recogniser writes an unusual name as the
+// nearest word it knows ("Lucira"): the names that matter here are repaired first.
+void answerHeard(const Entity& want, ULONGLONG now) {
+    for (vox::Heard h; vox::takeHeard(h);) {
+        Watch* answerer = find(g_frame.talkTarget);
+        if (!answerer) answerer = find(want);
+        if (!answerer || !exists(answerer->e)) {
+            logf("voice: heard \"%s\", nobody to answer", h.text.c_str());
+            continue;
+        }
+        std::string swaps;
+        const std::string fixed = names::correct(h.text, characters::vocabulary(npc::nameOf(answerer->e)), &swaps);
+        if (!swaps.empty()) logf("voice: names repaired in \"%s\": %s", h.text.c_str(), swaps.c_str());
+        turn::spoke(*answerer, fixed, now);
+    }
+    if (std::string problem = vox::takeProblem(); !problem.empty()) logf("voice: %s", problem.c_str());
+}
+
+// One frame, from the script fiber: each step in the order the game needs (actor::tick before the audio of the frame
+// starts; the subtitles last).
+void tick() {
+    const ULONGLONG now = GetTickCount64();
+    const Ped me = vh::invoke<Ped>(N::PLAYER_PED_ID);
+    if (!me.valid()) return;
+    g_me = me;
+    followYou(me);
+    VhPad pad;
+    const bool havePad = getPadState(&pad);
+    voicesBackOnce(me);
+    const Wanted t = readTargets(me, now);
+    endSceneWhenLeft(t.want, now);
+    pushToTalk(pad, havePad, t.locked, now);
+    forgetGone(now);
+    if (!turn::g_turn.active) model::drainModel();  // late answers
+    if (int slot = lt::pollLt(now); slot >= 0) {   // a reply picked on the LT menu
         if (Watch* menuNpc = find(lt::g_lt.npc)) turn::choose(*menuNpc, slot, now);
     }
     turn::stepTurn(now);
@@ -206,46 +263,45 @@ void tick() {
         g_wantTrace = false;
         trace::startTrace("trace key", now);
     }
-
-    static Speech mySpeech;  // what your character is saying (the log of contexts is not kept any more)
-    speechOf(me, mySpeech, "You");
-    // What a watched ped says on its own, before a scene: its mouth's silent lines in a scene are not what it said. A mission's
-    // lines are a conversation of the game's (their words are not known to the mod): that it had one is kept, for the model.
-    static const bool convKnown = nativeExists(N::IS_PED_IN_ANY_CONVERSATION);
-    for (auto& w : g_watched) {
-        const bool own = !actor::inScene(w.e);
-        speechOf(w.e, w.speech, "", own ? &w.heard : nullptr);
-        if (own && convKnown && exists(w.e) && vh::invoke<bool>(N::IS_PED_IN_ANY_CONVERSATION, w.e, false)) w.gameTalkAt = now;
-    }
-
-    respawn::tick(now);  // OFF unless long_term_memory=1 and respawn_npcs=1
+    listen(me, now);
+    respawn::tick(now);   // OFF unless long_term_memory=1 and respawn_npcs=1
     approach::tick(now);  // OFF unless speak_first=1 or arrival=1: an NPC that knows you speaks first, a respawned one walks up
-    {  // reflection=1: the model folds old notes while nothing else is going on
-        static ULONGLONG lastBusy;
-        if (turn::g_turn.active || turn::g_sceneNpc.valid() || talking || vox::talking() || vox::speaking() || !lastBusy) lastBusy = now;
-        const bool quiet = now - lastBusy > static_cast<ULONGLONG>(reflect::g_settings.idleSeconds) * 1000;
-        reflect::tick(now, quiet && g_llmOn && now >= model::g_llmDownUntil, g_llmCfg.provider, g_llmCfg.apiKey, mind::g_you.name, g_llmCfg.timeoutMs);
-    }
+    reflectWhenQuiet(now);
     actor::tick(now);  // facing, hush, mouth and where the voice comes from: before the audio of this frame starts
     vox::tick(now);
-    for (vox::Heard h; vox::takeHeard(h);) {  // you spoke: the NPC you face answers
-        Watch* answerer = find(talkTarget);
-        if (!answerer) answerer = find(want);
-        if (answerer && exists(answerer->e)) {
-            // The recogniser writes an unusual name as the nearest word it knows ("Lucira"): repair the names that matter here.
-            std::string fixed, swaps;
-            fixed = names::correct(h.text, characters::vocabulary(npc::nameOf(answerer->e)), &swaps);
-            if (!swaps.empty()) logf("voice: names repaired in \"%s\": %s", h.text.c_str(), swaps.c_str());
-            turn::spoke(*answerer, fixed, now);
-        } else {
-            logf("voice: heard \"%s\", nobody to answer", h.text.c_str());
-        }
-    }
-    if (std::string problem = vox::takeProblem(); !problem.empty()) logf("voice: %s", problem.c_str());
+    answerHeard(t.want, now);
     remote::poll(now);
     gamelines::tick(me, now);  // the game's own subtitles taken since the last frame, given to their speakers
-    ambient::tick(me, now);  // the words of what passers-by say by themselves
+    ambient::tick(me, now);    // the words of what passers-by say by themselves
     subtitle::draw(now);
+}
+
+// What the plugin costs the game per frame. A frame at 30 fps is 33 ms, and the plugin's share should stay far below
+// one: once a minute at most, when a tick took more than kSlowTickMs, the log says the slowest and the mean
+// ("frame: ..."), so a slow step shows in ViceVersa.log instead of as a stutter nobody can place.
+struct TickCost {
+    static constexpr double kSlowTickMs = 4.0;
+    double slowest = 0, total = 0;
+    unsigned frames = 0;
+    ULONGLONG since = 0;
+
+    void add(double ms, ULONGLONG now) {
+        if (!since) since = now;
+        slowest = std::max(slowest, ms), total += ms, frames++;
+        if (now - since < 60000) return;
+        if (slowest > kSlowTickMs)
+            logf("frame: the plugin's slowest frame of the last minute took %.1f ms (mean %.2f ms over %u frames)", slowest,
+                 total / frames, frames);
+        *this = TickCost();
+        since = now;
+    }
+};
+
+double nowMs() {
+    LARGE_INTEGER c, f;
+    QueryPerformanceCounter(&c);
+    QueryPerformanceFrequency(&f);
+    return 1000.0 * static_cast<double>(c.QuadPart) / static_cast<double>(f.QuadPart);
 }
 
 // The body of the NPC (actor.h) needs natives this game build may lack: each feature is on only when its natives are all there
@@ -327,12 +383,15 @@ void scriptMain() {
     llm::configure({g_llmCfg.provider.baseUrl, ai::headers(g_llmCfg.provider, g_llmCfg.apiKey)},
                    g_llmCfg.timeoutMs);
     if (trace::runFileIsOurs()) trace::writeRunFile({"# Vice Versa: no trace running", "untrace"});  // a launch reruns the file
+    TickCost cost;
     for (;;) {
         if (!instance::live(g_module)) {  // a better copy was loaded after this one started (ViceHook loaded its plugins late)
             audio::shutdown();
             return standAside(", loaded after this one had started");
         }
+        const double t0 = nowMs();
         tick();
+        cost.add(nowMs() - t0, GetTickCount64());
         WAIT(0);
     }
 }

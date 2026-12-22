@@ -8,6 +8,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <mutex>
 #include <thread>
@@ -103,8 +104,23 @@ bool splitUrl(const std::string& url, Url& u, std::string& err) {
         return false;
     }
     u.host = host;
-    u.port = port.empty() ? (u.secure ? 443 : 80) : atoi(port.c_str());
+    u.port = u.secure ? 443 : 80;
+    if (!port.empty()) {
+        char* end = nullptr;
+        const long p = strtol(port.c_str(), &end, 10);
+        if (*end || p < 1 || p > 65535) {
+            err = "bad port in " + url;
+            return false;
+        }
+        u.port = static_cast<int>(p);
+    }
     return true;
+}
+
+// A header's name or value with its line breaks dropped: one header, whatever the configuration holds.
+std::string oneLine(std::string s) {
+    s.erase(std::remove_if(s.begin(), s.end(), [](char c) { return c == '\r' || c == '\n'; }), s.end());
+    return s;
 }
 
 bool isLocal(const std::string& host) { return host == "127.0.0.1" || host == "localhost" || host == "::1"; }
@@ -205,14 +221,18 @@ Result request(Channel::Impl& ch, const Job& job) {
         r.error = "cannot make a request (" + std::to_string(GetLastError()) + ")";
         return r;
     }
+    // A redirect would take the headers, the key among them, to wherever it points: never followed (llm.h).
+    DWORD never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    WinHttpSetOption(req, WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof(never));
     std::string hs = job.get ? std::string("Accept: */*\r\n")
                              : "Content-Type: " + (job.contentType.empty() ? std::string("application/json") : job.contentType) +
                                    "\r\nAccept: " + (job.stream ? "text/event-stream" : "*/*") + "\r\n";
-    for (auto& h : headers) hs += h.name + ": " + h.value + "\r\n";
+    for (auto& h : headers) hs += oneLine(h.name) + ": " + oneLine(h.value) + "\r\n";
     std::wstring whs = wide(hs);
     BOOL ok = WinHttpSendRequest(req, whs.c_str(), static_cast<DWORD>(-1), const_cast<char*>(job.body.data()),
                                  static_cast<DWORD>(job.body.size()), static_cast<DWORD>(job.body.size()), 0);
     DWORD failed = ok ? 0 : GetLastError();
+    bool tooBig = false;
     if (ok) {
         ok = WinHttpReceiveResponse(req, nullptr);
         if (!ok) failed = GetLastError();
@@ -239,6 +259,10 @@ Result request(Channel::Impl& ch, const Job& job) {
                 break;
             }
             if (got == 0) break;
+            if (r.body.size() + got > kMaxBody) {
+                tooBig = true;
+                break;
+            }
             r.body.append(buf, got);
             if (job.stream) {
                 std::lock_guard<std::mutex> lk(ch.mu);
@@ -252,8 +276,8 @@ Result request(Channel::Impl& ch, const Job& job) {
         r.error = "stopped";
         return r;
     }
-    if (failed) {
-        r.error = why(failed, u, timeoutMs);
+    if (failed || tooBig) {
+        r.error = tooBig ? "the answer is over " + std::to_string(kMaxBody >> 20) + " MB: dropped" : why(failed, u, timeoutMs);
         r.body.clear();
         c.dropConnect();  // the next request starts a new one
         return r;

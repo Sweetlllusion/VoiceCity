@@ -61,8 +61,8 @@ static std::string g_answer;       // what it answers when the request has no gr
 // Test server
 // ---------------------------------------------------------------------------
 static void sendAll(SOCKET c, const std::string& s) {
-    for (size_t i = 0; i < s.size();) {
-        int n = send(c, s.data() + i, static_cast<int>(s.size() - i), 0);
+    for (size_t i = 0; i < s.size();) {  // in pieces of at most 1 MB: Winsock fails a send of a huge buffer at once
+        int n = send(c, s.data() + i, static_cast<int>(std::min<size_t>(s.size() - i, size_t{1} << 20)), 0);
         if (n <= 0) return;
         i += static_cast<size_t>(n);
     }
@@ -124,6 +124,11 @@ static void serve(SOCKET c) {
     } else if (path == "/auth") {
         bool keyed = req.find(std::string("Authorization: Bearer k-test-123") + kCrlf) != std::string::npos;
         reply(keyed ? "{\"auth\":\"yes\"}" : "{\"auth\":\"no\"}");
+    } else if (path == "/redirect") {  // to the route that says whether the key came along
+        sendAll(c, std::string("HTTP/1.1 302 Found") + kCrlf + "Location: /auth" + kCrlf + "Content-Length: 0" + kCrlf + kCrlf);
+    } else if (path == "/huge") {  // one byte over what the client takes
+        const std::string big(llm::kMaxBody + 1, ' ');
+        sendAll(c, std::string("HTTP/1.1 200 OK") + kCrlf + "Content-Length: " + std::to_string(big.size()) + kCrlf + kCrlf + big);
     } else if (path == "/slow") {
         Sleep(1500);  // longer than the 800 ms deadline the timeout check gives it
         reply("{}");
@@ -1135,6 +1140,24 @@ int main(int argc, char** argv) {
         id = llm::post("/auth", "{}");
         CHECK(waitResult(r, 5000) && r.id == id && r.body == "{\"auth\":\"yes\"}");
         printf("api key: %s\n", r.body.c_str());
+        // A redirect is not followed: the key would go wherever it points. The 302 comes back as it is.
+        id = llm::post("/redirect", "{}");
+        CHECK(waitResult(r, 5000) && r.id == id && r.ok && r.status == 302 && r.body.empty());
+        // A header cannot add one of its own: its line breaks are dropped.
+        llm::configure({"http://127.0.0.1:" + std::to_string(port), {{"Authorization", "Bearer k\r\nX-Evil: 1"}}}, 3000);
+        id = llm::post("/plain", "{}");
+        CHECK(waitResult(r, 5000) && r.id == id && r.ok && !has(g_lastRequest, "\r\nX-Evil: 1") &&
+              has(g_lastRequest, "Authorization: Bearer kX-Evil: 1"));
+        // A response over llm::kMaxBody is dropped, not kept in memory.
+        llm::configure({"http://127.0.0.1:" + std::to_string(port), {}}, 15000);
+        id = llm::post("/huge", "{}");
+        CHECK(waitResult(r, 20000) && r.id == id && !r.ok && r.body.empty() && has(r.error, "MB"));
+        printf("huge: \"%s\" after %.0f ms\n", r.error.c_str(), r.ms);
+        // A port out of range is refused, not cut to 16 bits.
+        llm::configure({"http://127.0.0.1:99999", {}}, 3000);
+        id = llm::post("/plain", "{}");
+        CHECK(waitResult(r, 5000) && r.id == id && !r.ok && has(r.error, "bad port"));
+        llm::configure({"http://127.0.0.1:" + std::to_string(port), {}}, 3000);
     }
     // The whole path the mod takes, with a provider's headers: Claude's shape to a server that answers it.
     {
