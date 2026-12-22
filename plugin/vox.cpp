@@ -136,22 +136,38 @@ std::string lowerOf(std::string v) {
 }
 
 
-// A voice reference for the model to clone: ViceVersa.refs\<voice hash>.wav with its words in the .txt beside
-// it, else default_male / default_female. False when there is none (the model then speaks in its own voice).
-bool referenceFor(uint32_t voice, bool male, std::string& wav, std::string& text) {
-    char name[32];
-    std::wstring dir = g_dir + L"\\ViceVersa.refs\\";
-    auto load = [&](const std::string& base) {
-        std::wstring w(base.begin(), base.end());
-        wav = readFile(dir + w + L".wav");
-        text = readFile(dir + w + L".txt");
-        while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' ')) text.pop_back();
-        return !wav.empty() && wav.size() < 5u * 1024 * 1024;
+// A voice reference for the model to clone, as it goes with a line: the recording in base64, and its words.
+struct Reference {
+    std::string b64, text;
+};
+
+// ViceVersa.refs\<voice hash>.wav with its words in the .txt beside it (or the same in refs\story), else default_male /
+// default_female. Null when there is none (the model then speaks in its own voice). The last few are kept: a scene sends
+// the same one with every line, and reading and encoding a clip of up to 5 MB each time would hold up the frame.
+const Reference* referenceFor(uint32_t voice, bool male) {
+    static std::map<std::string, Reference> cache;  // by the file's name; a missing file is kept too (empty), looked for once
+    const std::wstring dir = g_dir + L"\\ViceVersa.refs\\";
+    auto load = [&](const std::string& base) -> const Reference* {
+        auto it = cache.find(base);
+        if (it == cache.end()) {
+            if (cache.size() >= 12) cache.clear();
+            Reference r;
+            const std::wstring w(base.begin(), base.end());
+            const std::string wav = readFile(dir + w + L".wav");
+            if (!wav.empty() && wav.size() < 5u * 1024 * 1024) {
+                r.b64 = speechapi::base64(wav);
+                r.text = readFile(dir + w + L".txt");
+                while (!r.text.empty() && (r.text.back() == '\n' || r.text.back() == '\r' || r.text.back() == ' ')) r.text.pop_back();
+            }
+            it = cache.emplace(base, std::move(r)).first;
+        }
+        return it->second.b64.empty() ? nullptr : &it->second;
     };
     if (voice) {
+        char name[32];
         snprintf(name, sizeof(name), "%08x", voice);
-        if (load(name)) return true;
-        if (load(std::string("story\\") + name)) return true;  // a voice of the game's conversations (make_story_refs.py)
+        if (const Reference* r = load(name)) return r;
+        if (const Reference* r = load(std::string("story\\") + name)) return r;  // a voice of the game's conversations (make_story_refs.py)
     }
     return load(male ? "default_male" : "default_female");
 }
@@ -192,16 +208,13 @@ speechapi::Voice voiceFor(uint32_t voice, bool male) {
             if (voice && (!known || g_library.count(hex))) return v.name = hex, v;
             if (!known || g_library.count(dflt)) return v.name = dflt, v;
         }
-        std::string wav, text;
-        if (referenceFor(voice, male, wav, text)) v.refB64 = speechapi::base64(wav), v.refText = text;
+        if (const Reference* r = referenceFor(voice, male)) v.refB64 = r->b64, v.refText = r->text;
         return v;
     }
     auto it = g_voiceMap.find(voice);
     v.name = it != g_voiceMap.end() ? it->second : male ? g_settings.tts.voiceMale : g_settings.tts.voiceFemale;
-    if (provider == "custom" && g_settings.tts.body.find("{ref_b64}") != std::string::npos) {
-        std::string wav, text;
-        if (referenceFor(voice, male, wav, text)) v.refB64 = speechapi::base64(wav), v.refText = text;
-    }
+    if (provider == "custom" && g_settings.tts.body.find("{ref_b64}") != std::string::npos)
+        if (const Reference* r = referenceFor(voice, male)) v.refB64 = r->b64, v.refText = r->text;
     return v;
 }
 
@@ -415,8 +428,10 @@ bool canVoice(uint32_t voice, bool male) {
     snprintf(hex, sizeof(hex), "%08x", voice);
     if (storyClip(voice)) return true;  // sent with each line, library or not
     if (libraryInUse()) return g_library.count(hex) > 0;
-    std::wstring name(hex, hex + strlen(hex));
-    return !readFile(g_dir + L"\\ViceVersa.refs\\" + name + L".wav").empty();
+    const std::wstring name(hex, hex + strlen(hex));
+    WIN32_FILE_ATTRIBUTE_DATA a;  // a non-empty file is enough: it is read when a line is sent (referenceFor)
+    return GetFileAttributesExW((g_dir + L"\\ViceVersa.refs\\" + name + L".wav").c_str(), GetFileExInfoStandard, &a) &&
+           !(a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && (a.nFileSizeLow || a.nFileSizeHigh);
 }
 
 void setHint(const std::string& names) { g_hint = names; }
