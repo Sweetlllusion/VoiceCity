@@ -51,6 +51,8 @@ void spoke(npc::Watch& w, const std::string& words, ULONGLONG now);
 // The NPC speaks first (speak_first, arrival): it faces you and the model writes its opening line. False (nothing done) when a turn or a
 // scene is on, or the model cannot be asked. `arrival`: it walked up to you; else it noticed you.
 bool open(npc::Watch& w, bool arrival, ULONGLONG now);
+// Every frame: the model's answers are collected, free words spoken as they stream in, a pending act done once the NPC
+// is quiet, and the turn answered when it is due (the model's answer, else the script's), then logged.
 void stepTurn(ULONGLONG now);
 
 }  // namespace turn
