@@ -82,9 +82,10 @@ To follow your conversations from your phone while you play, click **On my phone
 The launcher then runs a small web server (`launcher/live-web.js`, Node, no packages) that shows the Live tab, chat and raw
 passes alike, in a page made for a phone. The server listens on this PC only (`127.0.0.1:8094`). When
 [Tailscale](https://tailscale.com) is installed, the launcher also puts the page on your tailnet with `tailscale serve`, over
-HTTPS (your tailnet needs HTTPS certificates turned on), and shows the address to open on the phone in place of the button:
-`https://<this PC>.<your tailnet>.ts.net:8444/`, with **Copy link** beside it. The phone needs Tailscale on. Only your own
-devices reach that address: the launcher never uses `tailscale funnel`, which would put your conversations on the internet.
+HTTPS (your tailnet needs HTTPS certificates turned on). It shows the address as a QR code for the phone's camera, and in
+place of the button: `https://<this PC>.<your tailnet>.ts.net:8444/`, with **QR code** (to show it again) and **Copy link**
+beside it. The phone needs Tailscale on. Only your own devices reach that address: the launcher never uses
+`tailscale funnel`, which would put your conversations on the internet.
 
 Without Tailscale, or when `tailscale serve` fails, the page still runs, on this PC only (`http://127.0.0.1:8094/`): the
 address is marked **this PC only**, and hovering it says why. **Stop** ends the page and takes it off the tailnet; so does
@@ -115,7 +116,7 @@ its tailnet name, so a web page open in a browser here cannot read the log throu
 | `config.js` | every path, port, script name and the config file; **start here** |
 | `main.js` | behaviour: Play, Stop, status text, snapshot, IPC handlers (`tab:*`) |
 | `data.js` | what the tabs read and change (settings, live, memory, prompts, personas); plain Node, tested |
-| `lib/` | `ini.js` (comment-keeping ini editor), `schema.js`, `conv.js`, `memory.js`, `prompts.js`, `personas.js` |
+| `lib/` | `ini.js` (comment-keeping ini editor), `schema.js`, `conv.js`, `memory.js`, `prompts.js`, `personas.js`, `qr.js` (a QR code encoder for the phone page's link) |
 | `index.html`, `styles.css`, `ui.js`, `renderer.js`, `tabs/*.js`, `boot.js` | the page; it only draws what `main` sends |
 | `preload.js` | the calls the page may make (an allow-list) |
 | `live-web.js`, `web/` | the Live tab on a phone: a read-only web server over `data.js` and its tailnet entry (`createShare`, run by `main.js` for the **On my phone** button), the page, and its bridge (`web/phone.js`) that fetches where the launcher asks Electron |

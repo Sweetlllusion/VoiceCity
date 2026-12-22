@@ -531,6 +531,32 @@ test('live-web: the page and the log, read only, without file paths, to this PC\
   }
 });
 
+// ---- lib/qr.js: the phone page's link as a QR code -------------------------------------------------------------------------------
+const qr = require('../lib/qr');
+
+test('qr.encode: the modules of a reference encoder, the finders in place, and null past version 10', () => {
+  const crypto = require('crypto');
+  const digest = (code) => crypto.createHash('sha256').update(code.rows.join('\n')).digest('hex').slice(0, 16);
+  const url = 'https://pc.tail1234.ts.net:8444/';
+  const code = qr.encode(url);
+  assert.deepStrictEqual([code.version, code.size, code.rows.length, code.rows[28].length], [3, 29, 29, 29]);
+  // These three were the qrcode package's own modules (byte mode, level M, the same mask), and jsQR read them back, when
+  // this was written: version 3 under two masks, and version 8 (its version information, four blocks of two lengths).
+  assert.strictEqual(digest(qr.encode(url, { forceMask: 0 })), '0454312beacfe33d');
+  assert.strictEqual(digest(qr.encode(url, { forceMask: 5 })), '5e6c759a77533bef');
+  assert.strictEqual(digest(qr.encode('https://x.ts.net/' + 'abcdefghij'.repeat(11), { forceMask: 3 })), '80c9506c3822d53b');
+  // The three finders, and the light line around them.
+  const finder = ['1111111', '1000001', '1011101', '1011101', '1011101', '1000001', '1111111'];
+  finder.forEach((line, y) => {
+    assert.strictEqual(code.rows[y].slice(0, 7), line);
+    assert.strictEqual(code.rows[y].slice(22), line);
+    assert.strictEqual(code.rows[22 + y].slice(0, 7), line);
+  });
+  assert.strictEqual(code.rows[7].slice(0, 8), '00000000');
+  assert.strictEqual(qr.encode('x'.repeat(213)).version, 10);
+  assert.strictEqual(qr.encode('x'.repeat(214)), null);
+});
+
 // The launcher's "On my phone" button: a stand-in for Tailscale's command line records what it was asked.
 function fakeTailscale({ serve = { code: 0, out: '', err: '' }, name = 'pc.tail1234.ts.net.' } = {}) {
   const calls = [];

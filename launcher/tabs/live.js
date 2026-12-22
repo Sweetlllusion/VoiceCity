@@ -104,20 +104,21 @@ Tabs.live = (() => {
     return body;
   }
 
-  // The raw view of one pass: every message the model was sent (the system prompt, the scene, the turns), the request's other
-  // fields, what it wrote, and the response as it came. Closed with the button, Escape, or a click beside it.
-  async function openPass(s, t) {
-    const r = await UI.call('pass', s.session, t.pass);
+  // A box over the page, closed with its Close button, Escape, or a click beside it. `box(close)` builds it.
+  function openOverlay(box) {
     const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
-    let overlay;
-    const show = (box) => {
-      overlay = UI.h('div', { class: 'overlay', onclick: (e) => { if (e.target === overlay) close(); } }, box);
-      document.body.append(overlay);
-      document.addEventListener('keydown', onKey);
-    };
+    const overlay = UI.h('div', { class: 'overlay', onclick: (e) => { if (e.target === overlay) close(); } }, box(close));
+    document.body.append(overlay);
+    document.addEventListener('keydown', onKey);
+  }
+
+  // The raw view of one pass: every message the model was sent (the system prompt, the scene, the turns), the request's other
+  // fields, what it wrote, and the response as it came.
+  async function openPass(s, t) {
+    const r = await UI.call('pass', s.session, t.pass);
     if (!r || r.ok === false || !r.pass) {
-      show(UI.h('div', { class: 'passbox small' },
+      openOverlay((close) => UI.h('div', { class: 'passbox small' },
         UI.h('header', {}, UI.h('div', {}, UI.h('b', {}, `${npcName(s)} · turn ${t.n}`)), UI.h('button', { onclick: close }, 'Close')),
         UI.h('div', { class: 'scroll' }, (r && r.error) || 'This turn\'s pass could not be read.')));
       return;
@@ -130,7 +131,7 @@ Tabs.live = (() => {
         UI.h('span', { class: 'muted' }, `  ${m.content.length} characters`)),
       pre(m.content)));
     const status = !p.back ? (p.late ? `came back late, after ${Math.round(p.late.ms)} ms` : 'no answer in time') : `HTTP ${p.status}, ${Math.round(p.ms)} ms`;
-    const box = UI.h('div', { class: 'passbox' },
+    openOverlay((close) => UI.h('div', { class: 'passbox' },
       UI.h('header', {},
         UI.h('div', {}, UI.h('b', {}, `${npcName(s)} · turn ${t.n}`),
           UI.h('span', { class: 'muted' }, `  ${p.provider}${p.model ? ` / ${p.model}` : ''} · ${status} · pass ${p.id}`)),
@@ -142,8 +143,7 @@ Tabs.live = (() => {
         UI.h('h4', {}, `Sent: ${n} message${n === 1 ? '' : 's'}`), messages,
         UI.h('details', {}, UI.h('summary', {}, 'The request\'s other fields'), pre(JSON.stringify(p.params, null, 2))),
         UI.h('details', { open: !p.used ? true : null }, UI.h('summary', {}, 'The response, as it came'), pre(p.response || '(none)')),
-        p.late ? UI.h('details', { open: true }, UI.h('summary', {}, 'The late response'), pre(p.late.response || p.late.error || '(none)')) : null));
-    show(box);
+        p.late ? UI.h('details', { open: true }, UI.h('summary', {}, 'The late response'), pre(p.late.response || p.late.error || '(none)')) : null)));
   }
 
   function draw(d) {
@@ -200,9 +200,33 @@ Tabs.live = (() => {
       box.append(
         v.tailnet ? null : pill('this PC only', 'bad', v.note),
         UI.h('span', { class: 'phone-url', title: v.note || 'Open it on your phone, with Tailscale on there too' }, v.url),
+        v.qr ? UI.h('button', { title: 'The link as a QR code, for the phone\'s camera', onclick: () => showQr(v) }, 'QR code') : null,
         UI.h('button', { onclick: copyLink }, 'Copy link'),
         UI.h('button', { title: 'Stop the page and take it off the tailnet', onclick: () => phone(false) }, 'Stop'));
     }
+  }
+
+  // The link as a QR code (main.js sends its rows once the page is on the tailnet): black on white with the four modules of
+  // light border a reader needs, whole pixels per module so its edges stay sharp.
+  function showQr(v) {
+    const n = v.qr.length, quiet = 4;
+    const scale = Math.max(4, Math.floor(320 / (n + 2 * quiet)));
+    const side = (n + 2 * quiet) * scale;
+    const canvas = UI.h('canvas', { width: side, height: side, 'aria-label': `QR code of ${v.url}` });
+    const g = canvas.getContext && canvas.getContext('2d');
+    if (g) {
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, side, side);
+      g.fillStyle = '#000';
+      v.qr.forEach((row, y) => {
+        for (let x = 0; x < n; x++) if (row[x] === '1') g.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
+      });
+    }
+    openOverlay((close) => UI.h('div', { class: 'passbox small qrbox' },
+      UI.h('header', {}, UI.h('div', {}, UI.h('b', {}, 'The Live tab on your phone')), UI.h('button', { onclick: close }, 'Close')),
+      UI.h('div', { class: 'qrbody' }, canvas,
+        UI.h('span', { class: 'phone-url' }, v.url),
+        UI.h('div', { class: 'muted' }, 'Point the phone\'s camera at it. Tailscale has to be on there too: only your own devices reach this address.'))));
   }
 
   async function phone(on) {
@@ -216,7 +240,7 @@ Tabs.live = (() => {
     }
     drawPhone(r);
     if (on && r.on) {
-      if (r.tailnet && r.url.startsWith('https:')) UI.toast(`On your phone, with Tailscale on: ${r.url}`);
+      if (r.qr) showQr(r);
       else if (r.note) UI.toast(r.note, true);
     }
   }

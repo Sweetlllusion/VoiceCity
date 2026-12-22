@@ -10,6 +10,7 @@ const { spawn, execFile } = require('child_process');
 const cfg = require('./config');
 const dataLib = require('./data');
 const liveWeb = require('./live-web');
+const qr = require('./lib/qr');
 
 // The choices. 'on'/'off' for voice (on = this PC's voice server), a game name, a model card.
 const ALLOWED = {
@@ -424,9 +425,14 @@ ipcMain.handle('tab:personas', guarded(() => D.personas()));
 ipcMain.handle('tab:savePersonas', guarded((changes) => ({ ...D.savePersonas(changes || {}), view: D.personas() })));
 ipcMain.handle('tab:openFolder', guarded(() => { shell.showItemInFolder(cfg.llmIni); return { ok: true }; }));
 // The Live tab on a phone (live-web.js): its state, on/off, and its link copied here (the page itself is refused the clipboard,
-// and copies nothing but this link).
-ipcMain.handle('tab:phone', guarded(() => share.view()));
-ipcMain.handle('tab:phoneSet', guarded((on) => share.set(on === true)));
+// and copies nothing but this link). Once it is on the tailnet the state carries the link as a QR code too (`qr`: rows of
+// '1' dark, '0' light); not before, as a phone cannot open this PC's 127.0.0.1.
+function phoneView(v) {
+  const code = v.on && v.tailnet && v.url.startsWith('https://') ? qr.encode(v.url) : null;
+  return code ? { ...v, qr: code.rows } : v;
+}
+ipcMain.handle('tab:phone', guarded(() => phoneView(share.view())));
+ipcMain.handle('tab:phoneSet', guarded(async (on) => phoneView(await share.set(on === true))));
 ipcMain.handle('tab:phoneCopy', guarded(() => {
   const { url } = share.view();
   if (url) clipboard.writeText(url);

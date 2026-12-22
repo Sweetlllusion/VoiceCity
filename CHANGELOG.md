@@ -78,7 +78,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   port 8092). See [docs/voice.md](docs/voice.md#luxtts-a-second-voice-out-chosen-in-the-launcher).
 - **The Live tab on your phone**: its **On my phone** button (or `scripts\start-live-web.ps1`) serves it as a page made for
   a phone, read only, and with Tailscale puts it on your own devices over HTTPS (never on the internet). The button shows
-  the address and copies it; Stop, or closing the launcher, takes the page off again
+  the address as a QR code for the phone's camera, and copies it; Stop, or closing the launcher, takes the page off again
   ([docs](docs/launcher.md#the-live-tab-on-your-phone)).
 - **`llmtest replay` and `llmtest talk`**: play the scenes of your conversation log again against a model, or type your own lines
   in one of them ([docs](docs/language-models.md#replay-your-own-conversations)).
