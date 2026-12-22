@@ -439,9 +439,11 @@ void talkDown() { g_down = true; }
 void talkUp() { g_up = true; }
 bool talking() { return audio::recording(); }
 
-void tick(ULONGLONG now) {
-    if (!g_settings.enabled || !g_tts) return;
-    // Push to talk
+namespace {
+
+// The microphone: opened while the talk button is held (what plays stops: you talk over it), sent to the speech server when
+// it is let go, unless it was too short or silent. Twenty seconds at most.
+void pushToTalk(ULONGLONG now) {
     bool down = g_down.exchange(false), up = g_up.exchange(false);
     if (down && g_settings.micOn && !audio::recording()) {
         if (!audio::ready()) {
@@ -470,7 +472,12 @@ void tick(ULONGLONG now) {
             sendRecording(wav, ms, now);
         }
     }
-    // Answers
+}
+
+// The servers' answers, each to what asked for it. A request whose connection was cut as it went (WinHTTP 12030/12031,
+// or any other failure of the exchange) is sent once more; a line goes on the other connection, as the one that cut it
+// may be the one that stalls.
+void takeAnswers(ULONGLONG now) {
     for (llm::Channel* ch : {g_stt, g_tts, g_tts2}) {
         llm::Result r;
         while (ch->take(r)) {
@@ -478,8 +485,7 @@ void tick(ULONGLONG now) {
             if (it == g_pending.end()) continue;
             Pending p = std::move(it->second);
             g_pending.erase(it);
-            // A connection cut as the request went (WinHTTP 12030/12031, or any other failure of the exchange): once more.
-            bool cut = r.error.rfind("the request failed", 0) == 0 || r.error.find("(1203") != std::string::npos;
+            const bool cut = r.error.rfind("the request failed", 0) == 0 || r.error.find("(1203") != std::string::npos;
             if (p.kind == Pending::Tts && (p.seq < g_seqPlay || g_done.count(p.seq))) continue;  // the other connection was first
             if (p.kind == Pending::Tts && !r.ok) {  // a sibling (the hedge) may still bring it
                 bool sibling = false;
@@ -489,10 +495,10 @@ void tick(ULONGLONG now) {
             if (!r.ok && !p.retried && cut && p.kind != Pending::Voices) {
                 p.retried = true;
                 logf("voice: request cut (%s), sending it again", r.error.c_str());
-                if (p.kind == Pending::Tts) ch = otherTts(ch);  // the connection that cut it may be the one that stalls
-                p.sentAt = now;
-                uint64_t id = ch->post(p.path, p.body, p.contentType);
-                g_pending[key(ch, id)] = std::move(p);
+                llm::Channel* to = p.kind == Pending::Tts ? otherTts(ch) : ch;
+                p.ch = to, p.sentAt = now;
+                const uint64_t id = to->post(p.path, p.body, p.contentType);
+                g_pending[key(to, id)] = std::move(p);
                 continue;
             }
             if (p.kind == Pending::Stt) onStt(p, r, now);
@@ -501,59 +507,80 @@ void tick(ULONGLONG now) {
             else if (!(r.ok && r.status == 200)) logf("voice: the speech model is not answering (%.0f ms)", r.ms);
         }
     }
-    // A server with a queue of lines is slow because it is busy, not because a connection stalled: asking it again only
-    // doubles its work (measured: 20-30 s a line). So a line is asked again only when it is the one line in flight.
-    std::set<uint64_t> inFlight;
+}
+
+// How long ago `t` was. speak() stamps a line with the clock of the moment, which can be later than this frame's `now`:
+// unguarded, the difference wrapped to 2^64 ms, so a line asked for this very frame was "asked for 18446744073709551 s
+// ago", dropped as stale the moment a second piece queued behind it, and asked for again.
+ULONGLONG since(ULONGLONG now, ULONGLONG t) { return now > t ? now - t : 0; }
+
+// tts_hedge_ms: a line still not back is asked again on the other connection, and the first to answer wins. Only when it
+// is the one line in flight: a server with a queue of lines is slow because it is busy, not because a connection stalled,
+// and asking it again only doubles its work (measured: 20-30 s a line).
+void hedgeSlowLine(ULONGLONG now, const std::set<uint64_t>& inFlight) {
+    if (g_settings.hedgeMs <= 0 || inFlight.size() > 1) return;
+    std::vector<Pending> again;
+    for (auto& kv : g_pending) {
+        Pending& p = kv.second;
+        if (p.kind == Pending::Tts && !p.hedged && since(now, p.sentAt) > static_cast<ULONGLONG>(g_settings.hedgeMs)) {
+            p.hedged = true;
+            again.push_back(p);
+        }
+    }
+    for (Pending p : again) {
+        logf("voice: speech for \"%s\" not back after %d ms, asking again on a second connection", p.text.c_str(), g_settings.hedgeMs);
+        p.ch = otherTts(p.ch), p.hedged = true, p.retried = true, p.sentAt = now;
+        uint64_t id = p.ch->post(p.path, p.body, p.contentType);
+        g_pending[key(p.ch, id)] = std::move(p);
+    }
+}
+
+// tts_stale_ms: a line asked for long ago, with a later one behind it, is dropped: the moment has passed (the voice server
+// is behind), and the lines after it are not kept waiting for it. The newest line is always waited for.
+void dropStaleLines(ULONGLONG now, const std::set<uint64_t>& inFlight) {
+    if (g_settings.staleMs <= 0 || inFlight.size() + g_done.size() <= 1) return;
+    uint64_t newest = 0;
+    for (uint64_t s : inFlight) newest = std::max(newest, s);
+    if (!g_done.empty()) newest = std::max(newest, g_done.rbegin()->first);
+    std::vector<std::pair<uint64_t, Pending>> old;
     for (auto& kv : g_pending)
-        if (kv.second.kind == Pending::Tts) inFlight.insert(kv.second.seq);
-    // How long ago `t` was. speak() stamps a line with the clock of the moment, which can be later than this frame's
-    // `now`: unguarded, the difference wrapped to 2^64 ms, so a line asked for this very frame was "asked for
-    // 18446744073709551 s ago", dropped as stale the moment a second piece queued behind it, and asked for again.
-    auto ago = [now](ULONGLONG t) { return now > t ? now - t : 0; };
-    if (g_settings.hedgeMs > 0 && inFlight.size() <= 1) {  // a line still not back: asked again on the other connection, and the first to answer wins
-        std::vector<Pending> again;
-        for (auto& kv : g_pending) {
-            Pending& p = kv.second;
-            if (p.kind == Pending::Tts && !p.hedged && ago(p.sentAt) > static_cast<ULONGLONG>(g_settings.hedgeMs)) {
-                p.hedged = true;
-                again.push_back(p);
-            }
-        }
-        for (Pending p : again) {
-            logf("voice: speech for \"%s\" not back after %d ms, asking again on a second connection", p.text.c_str(), g_settings.hedgeMs);
-            p.ch = otherTts(p.ch), p.hedged = true, p.retried = true, p.sentAt = now;
-            uint64_t id = p.ch->post(p.path, p.body, p.contentType);
-            g_pending[key(p.ch, id)] = std::move(p);
-        }
+        if (kv.second.kind == Pending::Tts && kv.second.seq < newest && !g_done.count(kv.second.seq) &&
+            since(now, kv.second.firstSentAt) > static_cast<ULONGLONG>(g_settings.staleMs))
+            old.emplace_back(kv.first, kv.second);
+    for (auto& o : old) {
+        const uint64_t seq = o.second.seq;
+        if (g_done.count(seq)) continue;
+        for (auto it = g_pending.begin(); it != g_pending.end();)
+            it = (it->second.kind == Pending::Tts && it->second.seq == seq) ? g_pending.erase(it) : std::next(it);
+        Done d;
+        d.who = o.second.who, d.text = o.second.text, d.color = o.second.color, d.silent = true;
+        d.why = "asked for " + std::to_string(since(now, o.second.firstSentAt) / 1000) + " s ago and a later line is waiting";
+        g_done[seq] = std::move(d);
     }
-    // A line asked for long ago, with a later one behind it: the moment has passed (the voice server is behind). It is
-    // dropped, so the lines after it are not kept waiting for it. The newest line is always waited for.
-    if (g_settings.staleMs > 0 && inFlight.size() + g_done.size() > 1) {
-        uint64_t newest = 0;
-        for (uint64_t s : inFlight) newest = std::max(newest, s);
-        if (!g_done.empty()) newest = std::max(newest, g_done.rbegin()->first);
-        std::vector<std::pair<uint64_t, Pending>> old;
-        for (auto& kv : g_pending)
-            if (kv.second.kind == Pending::Tts && kv.second.seq < newest && !g_done.count(kv.second.seq) &&
-                ago(kv.second.firstSentAt) > static_cast<ULONGLONG>(g_settings.staleMs))
-                old.emplace_back(kv.first, kv.second);
-        for (auto& o : old) {
-            const uint64_t seq = o.second.seq;
-            if (g_done.count(seq)) continue;
-            for (auto it = g_pending.begin(); it != g_pending.end();)
-                it = (it->second.kind == Pending::Tts && it->second.seq == seq) ? g_pending.erase(it) : std::next(it);
-            Done d;
-            d.who = o.second.who, d.text = o.second.text, d.color = o.second.color, d.silent = true;
-            d.why = "asked for " + std::to_string(ago(o.second.firstSentAt) / 1000) + " s ago and a later line is waiting";
-            g_done[seq] = std::move(d);
-        }
-    }
-    playReady(now);
+}
+
+// The subtitles of lines that start later (queued behind the one playing), when their time comes.
+void showQueuedSubtitles(ULONGLONG now) {
     while (!g_subs.empty() && g_subs.front().at <= now + 30) {
         Sub u = std::move(g_subs.front());
         g_subs.pop_front();
         subtitle::say(u.who, u.text, now, u.dur, u.color);
     }
+}
+
+}  // namespace
+
+void tick(ULONGLONG now) {
+    if (!g_settings.enabled || !g_tts) return;
+    pushToTalk(now);
+    takeAnswers(now);
+    std::set<uint64_t> inFlight;  // the lines asked for and not back, by their place in what is said
+    for (auto& kv : g_pending)
+        if (kv.second.kind == Pending::Tts) inFlight.insert(kv.second.seq);
+    hedgeSlowLine(now, inFlight);
+    dropStaleLines(now, inFlight);
+    playReady(now);
+    showQueuedSubtitles(now);
     if (libraryWanted() && !g_libraryKnown && now >= g_libraryAskAt) {  // the server may come up after the game
         bool asking = false;
         for (auto& kv : g_pending) asking = asking || kv.second.kind == Pending::Voices;
