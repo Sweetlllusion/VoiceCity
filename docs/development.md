@@ -15,10 +15,21 @@ Plus two launcher smoke tests ([launcher.md](launcher.md#tests)) that load every
 Build `llmtest` alone with `cmake -S plugin -B plugin\build` (no ViceHook needed) then
 `cmake --build plugin\build --config Release --target llmtest` ([building.md](building.md)).
 
+`llmtest --help` lists its other commands, which are tools rather than checks: `system-prompt` prints the system prompt as
+the mod sends it (nothing is sent), and `try-model`, `replay`, `talk`, `probe` and `live` ask a real model
+([language-models.md](language-models.md#try-a-model-before-you-play-it)).
+
 ## Conventions
 
 - C++17, MSVC, `/MT`. Avoid the names `near` and `far` (Windows headers define them), and `min`/`max` macros (`NOMINMAX` is set).
 - Modules that talk to the game are thin; logic lives in pure modules with offline tests ([architecture.md](architecture.md)).
+- Every file starts with a comment that says what it is for (a `.cpp` may say "See x.h."). A long function is a list of
+  named steps, each a function with a comment above it; a parameter a function does not use is removed, not silenced.
+- One way to do each thing: settings and lists are read with `textfile.h`, every HTTP request goes through `llm.cpp`
+  (redirects off, size cap, header checks), raw game memory is read under `__try` or after `VirtualQuery`.
+- The script fiber never waits on the network or on audio, and reads its large data files once, at start. What runs each
+  frame (`viceversa.cpp`'s tick) keeps what does not change between frames; the `frame:` log line says when a tick took
+  over 4 ms.
 - Anything new that touches the game is **off by default** and labelled "never in game" in [features.md](features.md) until
   somebody has seen it work.
 - Every ini key has a schema entry; the check fails otherwise.
