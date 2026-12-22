@@ -24,6 +24,7 @@
 #include <thread>
 #include <vector>
 
+#include "ambientfile.h"
 #include "charline.h"
 #include "chronicle.h"
 #include "convlog.h"
@@ -1660,6 +1661,16 @@ static void testIniReader() {
     CHECK(got.size() == 7 && got[5] == std::make_pair(std::string("subtitles"), std::string("0")) && got[6].second == "1");
     CHECK(textfile::trim(" \t a b \r\n") == "a b" && textfile::trim(" \r\n").empty());
     CHECK(textfile::readFile(L"swtest-no-such-file.txt").empty());
+    {  // the bytes as they are: CR, NUL and all, past any buffer's size
+        const std::wstring rf = L"swtest-readfile.txt";
+        const std::string bytes = std::string("a\r\nb\0c", 6) + std::string(70000, 'x');
+        if (FILE* f = _wfopen(rf.c_str(), L"wb")) {
+            fwrite(bytes.data(), 1, bytes.size(), f);
+            fclose(f);
+        }
+        CHECK(textfile::readFile(rf) == bytes);
+        DeleteFileW(rf.c_str());
+    }
     // Lines: the mark skipped, CRLF and LF alike, empty lines kept, the last one without a break, any length.
     std::vector<std::string> lines;
     textfile::forEachLine("\xEF\xBB\xBF" "one\r\n\r\ntwo\n" + std::string(5000, 'z'), [&](const std::string& l) { lines.push_back(l); });
@@ -1670,6 +1681,34 @@ static void testIniReader() {
                            [&](unsigned long long k, const std::string& w) { keyed.emplace_back(k, w); });
     CHECK(keyed.size() == 3 && keyed[0] == std::make_pair(0x0f3cull, std::string("a bar")) &&
           keyed[1] == std::make_pair(0x1a2bull, std::string("the docks")) && keyed[2].first == 0xffffffffffffffffull);
+}
+
+// ambientfile.h: ViceVersa.ambient.txt, parsed in its own buffer.
+static void testAmbientFile() {
+    ambientfile::Table t;
+    const std::string text = "\xEF\xBB\xBF" "GREET\t0\t1500\tbefore any voice\r\n"  // no voice yet: skipped
+                             "v 84a40358\r\n"
+                             "GREET\t0\t1500\tHey there.\r\n"
+                             "Bump\t2\t900\tWatch it!\r\n"
+                             "Bump\t3\t950\tOi, careful.\r\n"
+                             "broken\t0\r\n"                   // fields missing
+                             "empty\t0\t100\t\r\n"             // no words
+                             "GREET\t0\t2000\tSecond copy.\r\n"  // a key seen twice: the first stays
+                             "v 1\n"
+                             "greet\t0\t700\tYo.";             // LF, and no break at the end
+    CHECK(t.parse(text));
+    const ambientfile::Table::Counts& c = t.counts();
+    CHECK(c.voices == 2 && c.lines == 3 && c.takes == 2 && c.twice == 1);
+    CHECK(t.hasVoice(0x84a40358u) && t.hasVoice(1) && !t.hasVoice(2));
+    const ambientfile::Words w = t.find(0x84a40358u, "greet");  // names without case
+    CHECK(w.text == "Hey there." && w.ms == 1500);
+    CHECK(t.find(0x84a40358u, "BUMP", 3).text == "Oi, careful." && t.find(0x84a40358u, "bump", 2).ms == 900);
+    CHECK(t.find(0x84a40358u, "bump").text.empty() && t.find(0x84a40358u, "empty").text.empty() &&
+          t.find(0x84a40358u, "broken").text.empty());
+    CHECK(t.find(1, "GREET").text == "Yo." && t.find(1, "GREET").ms == 700 && t.find(2, "GREET").text.empty());
+    // A stop asked for while it reads: the table stays as it was.
+    std::atomic<bool> stop{true};
+    CHECK(!t.parse("v 2\nX\t0\t1\tno\n", &stop) && !t.hasVoice(2) && t.find(1, "greet").text == "Yo.");
 }
 
 // v12 (each feature is OFF in the ini; here each is switched on). prompts.h: the built-in text, and what ViceVersa.prompts.txt replaces.
@@ -2130,6 +2169,7 @@ int main(int argc, char** argv) {
     testRoster();
     testCharacterLines();
     testIniReader();
+    testAmbientFile();
     testPrompts();
     testExtraContext();
     testInitiative();

@@ -36,6 +36,7 @@ if(HAVE_VICEHOOK)
         viceversa.cpp
         actor.cpp
         ambient.cpp
+        ambientfile.cpp
         approach.cpp
         audio.cpp
         chronicle.cpp
@@ -82,7 +83,7 @@ endif()
 # Offline checks of the language-model link, the provider and the director (no game needed). ws2_32 is the test
 # server's, in llmtest.cpp; WinHTTP is the client's, in llm.cpp.
 add_executable(llmtest llmtest.cpp json.cpp llm.cpp director.cpp provider.cpp speechapi.cpp chronicle.cpp convlog.cpp roster.cpp
-    prompts.cpp context.cpp initiative.cpp reflect.cpp log.cpp migrate.cpp instance.cpp)
+    prompts.cpp context.cpp initiative.cpp reflect.cpp log.cpp migrate.cpp instance.cpp ambientfile.cpp)
 target_link_libraries(llmtest PRIVATE ws2_32 winhttp psapi)
 target_compile_definitions(llmtest PRIVATE ${SW_DEFS})
 target_compile_options(llmtest PRIVATE /W4 /utf-8)

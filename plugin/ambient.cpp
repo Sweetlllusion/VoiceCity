@@ -4,13 +4,11 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
-#include <fstream>
-#include <sstream>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include "actor.h"
+#include "ambientfile.h"
 #include "live.h"
 #include "log.h"
 #include "mind.h"
@@ -18,6 +16,7 @@
 #include "pedvoice.h"
 #include "speech.h"
 #include "subtitle.h"
+#include "textfile.h"
 #include "voices.h"
 
 using namespace game;
@@ -26,81 +25,30 @@ namespace ambient {
 
 namespace {
 
-// voice << 32 | key(context's name, take) -> where its words start in g_blob ("<ms>\t<text>", NUL after each). Take 0: the
-// context's words whichever take plays; take N: that take's, for a context whose takes differ. Written once by the loading
-// thread, read only after g_ready.
-std::unordered_map<uint64_t, uint32_t> g_index;
-std::string g_blob;
-std::unordered_set<uint32_t> g_voices;  // the voices the file has: only it speaks for them
+ambientfile::Table g_table;  // written once by the loading thread, read only after g_ready
 std::atomic<bool> g_ready{false};
 std::string g_report;  // what the loading thread has to say, logged by the script fiber (logf is the fiber's)
 std::atomic<bool> g_reportReady{false};
 std::atomic<bool> g_stop{false};  // a reload is coming: the loading thread stops reading
 std::wstring g_path;
 
-uint32_t fnv(const char* s, size_t n, uint32_t h = 2166136261u) {
-    for (size_t i = 0; i < n; i++) h = (h ^ static_cast<unsigned char>(tolower(static_cast<unsigned char>(s[i])))) * 16777619u;
-    return h;
-}
-uint64_t key(uint32_t voice, const char* name, size_t n, int take) {
-    uint32_t h = fnv(name, n);
-    if (take > 0) {
-        char t[16];
-        const int k = snprintf(t, sizeof(t), "#%d", take);
-        h = fnv(t, static_cast<size_t>(k), h);
-    }
-    return static_cast<uint64_t>(voice) << 32 | h;
-}
-
-void read(std::wstring path) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) {
+void read(const std::wstring& path) {
+    const ULONGLONG t0 = GetTickCount64();
+    std::string text = textfile::readFile(path);
+    if (text.empty()) {
         g_report = "no ViceVersa.ambient.txt: the game's own lines get no subtitles (tools/build-data, docs/voice.md)";
         g_reportReady = true;
         return;
     }
-    const ULONGLONG t0 = GetTickCount64();
-    std::string line;
-    uint32_t voice = 0;
-    size_t n = 0, voices = 0, takes = 0;
-    g_blob.reserve(20u << 20);
-    while (std::getline(f, line)) {
-        if (g_stop) return;
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.rfind("v ", 0) == 0) {
-            voice = static_cast<uint32_t>(strtoul(line.c_str() + 2, nullptr, 16)), voices++;
-            g_voices.insert(voice);
-            continue;
-        }
-        // ctx \t take \t ms \t text
-        const size_t a = line.find('\t'), b = a == std::string::npos ? a : line.find('\t', a + 1),
-                     c = b == std::string::npos ? b : line.find('\t', b + 1);
-        if (!voice || c == std::string::npos || c + 1 >= line.size()) continue;
-        const int take = atoi(line.c_str() + a + 1);
-        const uint64_t k = key(voice, line.data(), a, take);
-        if (g_index.count(k)) continue;
-        g_index[k] = static_cast<uint32_t>(g_blob.size());
-        g_blob.append(line, b + 1, c - b - 1).append(1, '\t').append(line, c + 1, std::string::npos).append(1, '\0');
-        take > 0 ? takes++ : n++;
-    }
-    char msg[200];
-    snprintf(msg, sizeof(msg), "words of %zu ambient lines and %zu single takes of %zu voices, read in %llu ms", n, takes, voices,
-             static_cast<unsigned long long>(GetTickCount64() - t0));
+    if (!g_table.parse(std::move(text), &g_stop)) return;
+    const ambientfile::Table::Counts& c = g_table.counts();
+    char msg[240];
+    snprintf(msg, sizeof(msg), "words of %zu ambient lines and %zu single takes of %zu voices (%zu keys seen twice), read in %llu ms",
+             c.lines, c.takes, c.voices, c.twice, static_cast<unsigned long long>(GetTickCount64() - t0));
     g_report = msg;
     g_ready = true;
     g_reportReady = true;
 }
-
-Words find(uint32_t voice, const std::string& name, int take = 0) {
-    auto it = g_index.find(key(voice, name.data(), name.size(), take));
-    if (it == g_index.end()) return {};
-    const char* p = g_blob.c_str() + it->second;
-    Words w;
-    w.ms = atoi(p);
-    if (const char* tab = strchr(p, '\t')) w.text = tab + 1;
-    return w;
-}
-
 struct Seen {
     uint32_t ctx = 0;     // what it was saying at the last look (0: nothing)
     ULONGLONG at = 0;     // the last look
@@ -159,14 +107,14 @@ Words words(uint32_t voice, uint32_t ctx, bool male, int take) {
     const std::string& name = it->second;
     const std::string sexed = name + (male ? "_male" : "_female");
     Words w;
-    if (g_ready && g_voices.count(voice)) {  // every take of this voice was read: what the file lacks is not certain
+    if (g_ready && g_table.hasVoice(voice)) {  // every take of this voice was read: what the file lacks is not certain
         if (take > 0) {  // the game said which take it plays: its own words first
-            w = find(voice, name, take);
-            if (w.text.empty()) w = find(voice, sexed, take);
+            w = g_table.find(voice, name, take);
+            if (w.text.empty()) w = g_table.find(voice, sexed, take);
             if (!w.text.empty()) return w;
         }
-        w = find(voice, name);
-        if (w.text.empty()) w = find(voice, sexed);
+        w = g_table.find(voice, name);
+        if (w.text.empty()) w = g_table.find(voice, sexed);
         return w;
     }
     // The protagonists' voices, which the file doesn't have: the lines file, whose takes may be fewer than the voice has (the

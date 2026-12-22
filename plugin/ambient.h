@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <string>
 
+#include "ambientfile.h"
 #include "game.h"
 
 namespace ambient {
@@ -25,15 +26,13 @@ struct Settings {
 };
 inline Settings g_settings;
 
-// Starts reading ViceVersa.ambient.txt on a thread of its own (it is large): words() knows nothing until it is read.
+// Starts reading ViceVersa.ambient.txt (ambientfile.h) on a thread of its own (it is large): words() knows nothing until
+// it is read.
 void load();
 // A reload is coming: the reading stops (the thread keeps the module loaded until it has).
 void shutdown();
 // What a context says in a voice. `ms`: how long its longest take runs.
-struct Words {
-    std::string text;
-    int ms = 0;
-};
+using Words = ambientfile::Words;
 // The words of context `ctx` (the hash the game reports for it) in `voice`, when they are certain; empty otherwise.
 // A context the voice has in a version for each sex ("..._male") is found from its plain name. `take`, when the game
 // said which one it plays (pedvoice::line), gives that take's own words even when the context's takes differ.

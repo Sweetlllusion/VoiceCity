@@ -118,6 +118,9 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   library) no longer reads and encodes its clip (up to 5 MB) for each line; the last twelve are kept. Whether a voice has
   a clip is asked of the disk without reading the file. A subtitle the mod draws itself is laid out once, not measured
   word by word every frame.
+- **`ViceVersa.ambient.txt` loads three times faster and takes half the memory**: its 384,000 lines are read in one go
+  into one buffer with a sorted index (`ambientfile.*`), about 110 ms and 23 MB, against 350 ms and 47 MB for a table
+  entry per line. Every line gives the same words as before.
 - For contributors:
   - `AGENTS.md` (read by coding agents, and a quick map for anyone) says where to start, which module writes each log
     prefix, the checks, and the rules.

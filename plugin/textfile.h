@@ -6,19 +6,23 @@
 
 #include <cstdlib>
 #include <fstream>
-#include <sstream>
 #include <string>
 #include <unordered_map>
 
 namespace textfile {
 
-// The whole file, bytes as they are; empty when it is missing or cannot be read.
+// The whole file, bytes as they are, in one read into one buffer; empty when it is missing or cannot be read. A file
+// that shrinks while it is read gives what could be read.
 inline std::string readFile(const std::wstring& path) {
-    std::ifstream f(path, std::ios::binary);
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
     if (!f) return std::string();
-    std::ostringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
+    const std::streamoff size = f.tellg();
+    if (size <= 0) return std::string();
+    std::string s(static_cast<size_t>(size), '\0');
+    f.seekg(0);
+    f.read(s.data(), size);
+    s.resize(static_cast<size_t>(f.gcount()));
+    return s;
 }
 
 // Spaces, tabs and line ends off both ends.
