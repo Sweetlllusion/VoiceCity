@@ -29,8 +29,11 @@ private:
     std::string type_, body_;
 };
 
-// Opens the log at `path` (appending) for this session; an empty path turns it off. Writes a "session" event.
+// Opens the log at `path` (appending) for this session; an empty path turns it off. Writes a "session" event. The files
+// stay open between events, each line flushed as it is written.
 void open(const std::wstring& path, const std::string& gameVersionNote);
+// Closes the files and turns the log off (the plugin is unloading).
+void close();
 bool on();
 // Writes the event now (does nothing while the log is off).
 void write(const Event& e);

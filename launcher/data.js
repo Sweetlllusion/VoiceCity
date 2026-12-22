@@ -19,6 +19,26 @@ function readText(file) {
   try { return fs.readFileSync(file, 'utf8'); } catch { return ''; }
 }
 
+// The end of a file: its last `maxBytes`, from the first whole line in them (the whole file when it is smaller); '' when it
+// cannot be read. Only that much is read, however large the file has grown.
+function readTail(file, maxBytes) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const start = Math.max(0, size - maxBytes);
+    const buf = Buffer.alloc(size - start);
+    const text = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, start));
+    if (start === 0) return text;
+    const cut = text.indexOf('\n');  // the first line may begin before `start`, or inside a letter: it is dropped
+    return cut < 0 ? '' : text.slice(cut + 1);
+  } catch {
+    return '';
+  } finally {
+    if (fd !== undefined) try { fs.closeSync(fd); } catch { /* already gone */ }
+  }
+}
+
 function writeAtomic(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.launcher.tmp`;
@@ -60,7 +80,7 @@ function create(cfg, gameRunning) {
     let st;
     try { st = fs.statSync(cfg.conversations); } catch { return { exists: false, file: cfg.conversations, scenes: [], stats: conv.stats([]), recent: [], sessions: [] }; }
     if (cache.key === `${st.mtimeMs}:${st.size}:${maxScenes}`) return cache.value;  // nothing was written since the last look
-    const text = conv.tail(readText(cfg.conversations), 3 * 1024 * 1024);
+    const text = readTail(cfg.conversations, 3 * 1024 * 1024);  // the last scenes: the file itself only grows
     const events = conv.parseEvents(text);
     const g = conv.group(events);
     const scenes = g.scenes.slice(-maxScenes).map(conv.summarize);
@@ -195,4 +215,4 @@ function create(cfg, gameRunning) {
   return { schema, personas, savePersonas, settings, saveSettings, live, pass, memory, memoryOp, prompts, savePrompts };
 }
 
-module.exports = { create };
+module.exports = { create, readTail };

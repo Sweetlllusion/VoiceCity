@@ -1454,6 +1454,13 @@ static void testSceneWords() {
     chronicle::setWindow(0);                                                  // unset: back to ten minutes
     CHECK(chronicle::window() == 600);
     CHECK(chronicle::characterNotes("Lori Heder").empty());
+    // Past 300 lines the file is written again, all at once, with the newest 220; lines are then added to it again. The
+    // 2 lines above and 305 more: at the 299th, 301 lines become 220 (notes 79 to 298), then 6 more.
+    for (int i = 0; i < 305; i++) chronicle::noteCharacter("Lori Heder", "note " + std::to_string(i));
+    chronicle::load(path);
+    auto lori = chronicle::characterNotes("Lori Heder", 1000, now + 60);
+    CHECK(lori.size() == 226 && has(lori.front(), "note 79") && has(lori.back(), "note 304"));
+    CHECK(chronicle::characterNotes("Cal Hampton", 6, now + 60).empty() && GetFileAttributesW((path + L".tmp").c_str()) == INVALID_FILE_ATTRIBUTES);
     DeleteFileW(path.c_str());
 }
 
@@ -1483,6 +1490,11 @@ static void testConversationLog() {
     int lines = 0;
     for (char ch : content) lines += ch == '\n';
     CHECK(lines == 2 && content.find("\"event\":\"session\"") != std::string::npos && content.find("\"persona\":\"Maria\"") != std::string::npos);
+    // The file stays open between events, each line flushed: it was read whole above while open. close() lets it go.
+    convlog::close();
+    CHECK(!convlog::on() && DeleteFileW(lp.c_str()));
+    convlog::write(convlog::Event("scene_start"));  // off: nothing is written
+    CHECK(GetFileAttributesW(lp.c_str()) == INVALID_FILE_ATTRIBUTES);
     convlog::open(L"", "");
     DeleteFileW(lp.c_str());
 }
@@ -1617,7 +1629,7 @@ static void testRoster() {
         roster::Spot p;
         p.x = 12.5f, p.y = -40.f, p.z = 3.f, p.hour = 21, p.street = "Collins Ave", p.at = T;
         roster::noteSpot(p);
-        roster::save();
+        CHECK(roster::save() && GetFileAttributesW((rp + L".tmp").c_str()) == INVALID_FILE_ATTRIBUTES);
         roster::load(rp);
         CHECK(roster::records().size() == 1 && roster::spots().size() == 1);
         const roster::Record* b = roster::find(id);
@@ -1670,6 +1682,17 @@ static void testIniReader() {
         }
         CHECK(textfile::readFile(rf) == bytes);
         DeleteFileW(rf.c_str());
+    }
+    {  // all or nothing: the file replaced whole and no temporary file left; when it cannot be, the old one stays as it was
+        const std::wstring wf = L"swtest-writefile.txt";
+        CHECK(textfile::writeFile(wf, "first") && textfile::writeFile(wf, "second, longer") && textfile::readFile(wf) == "second, longer");
+        CHECK(GetFileAttributesW((wf + L".tmp").c_str()) == INVALID_FILE_ATTRIBUTES);
+        CHECK(!textfile::writeFile(L"swtest-no-such-folder\\x.txt", "x"));
+        FILE* held = _wfsopen(wf.c_str(), L"rb", _SH_DENYNO);  // open without leave to delete it: it cannot be replaced
+        CHECK(held && !textfile::writeFile(wf, "third"));
+        if (held) fclose(held);
+        CHECK(textfile::readFile(wf) == "second, longer" && GetFileAttributesW((wf + L".tmp").c_str()) == INVALID_FILE_ATTRIBUTES);
+        DeleteFileW(wf.c_str());
     }
     // Lines: the mark skipped, CRLF and LF alike, empty lines kept, the last one without a break, any length.
     std::vector<std::string> lines;

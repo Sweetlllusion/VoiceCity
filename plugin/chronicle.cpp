@@ -19,11 +19,16 @@ struct Line {
     float x = 0, y = 0;
 };
 
-// The line as the file keeps it (the position is an optional fifth field, so older files and older readers are untouched).
-void print(FILE* f, const Line& x) {
-    fprintf(f, "%s\t%lld\t%s\t%s", x.kind.c_str(), x.at, x.where.c_str(), x.text.c_str());
-    if (x.hasPos) fprintf(f, "\t%.1f %.1f", static_cast<double>(x.x), static_cast<double>(x.y));
-    fputc('\n', f);
+// The line as the file keeps it, with its line break (the position is an optional fifth field, so older files and older
+// readers are untouched).
+std::string lineOf(const Line& x) {
+    std::string s = x.kind + "\t" + std::to_string(x.at) + "\t" + x.where + "\t" + x.text;
+    if (x.hasPos) {
+        char b[64];
+        snprintf(b, sizeof(b), "\t%.1f %.1f", static_cast<double>(x.x), static_cast<double>(x.y));
+        s += b;
+    }
+    return s + "\n";
 }
 std::vector<Line> g_lines;
 std::wstring g_path;
@@ -41,17 +46,17 @@ std::string clean(std::string s) {
 void append(const Line& l) {
     g_lines.push_back(l);
     if (g_path.empty()) return;
-    if (g_lines.size() > kMaxLines) {  // rewrite the file with the newest lines
+    if (g_lines.size() > kMaxLines) {  // the file again, with the newest lines only, all or nothing
         g_lines.erase(g_lines.begin(), g_lines.end() - static_cast<long>(kKeepLines));
-        FILE* f = _wfsopen(g_path.c_str(), L"w", _SH_DENYNO);
-        if (!f) return;
-        for (const Line& x : g_lines) print(f, x);
-        fclose(f);
+        std::string text;
+        for (const Line& x : g_lines) text += lineOf(x);
+        textfile::writeFile(g_path, text);
         return;
     }
-    FILE* f = _wfsopen(g_path.c_str(), L"a", _SH_DENYNO);
+    FILE* f = _wfsopen(g_path.c_str(), L"ab", _SH_DENYNO);
     if (!f) return;
-    print(f, l);
+    const std::string line = lineOf(l);
+    fwrite(line.data(), 1, line.size(), f);
     fclose(f);
 }
 

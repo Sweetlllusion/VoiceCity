@@ -121,6 +121,9 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - **`ViceVersa.ambient.txt` loads three times faster and takes half the memory**: its 384,000 lines are read in one go
   into one buffer with a sorted index (`ambientfile.*`), about 110 ms and 23 MB, against 350 ms and 47 MB for a table
   entry per line. Every line gives the same words as before.
+- The conversation log and the model's passes stay open between events, each line flushed as it is written: about
+  0.06 ms an event on the game's frame, against 0.6 ms to open and close the file each time. The launcher's Live tab
+  reads only the last 3 MB of the log, not the whole file, so the log can grow as long as you play.
 - For contributors:
   - `AGENTS.md` (read by coding agents, and a quick map for anyone) says where to start, which module writes each log
     prefix, the checks, and the rules.
@@ -137,6 +140,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- Long-term memory (`ViceVersa.roster.jsonl`) could be cut short on a full disk: a write that failed was not noticed, and
+  the short file replaced the good one. The street's memory (`ViceVersa.memory.txt`) was emptied and written again in
+  place when it passed 300 lines, so a crash at that moment lost it. Both are now written to a temporary file and moved
+  into place only once whole; a failure keeps the old file and says so in the log.
 - An API key longer than 159 characters (an OpenAI project key, `sk-proj-...`) was cut short in `ViceVersa.llm.ini`, so
   every request failed; `special_models` held at most nine models. A value now runs to the end of its line, whatever its
   length. In `ViceVersa.voice.ini`, `subtitles = 0` (with spaces around the `=`) is no longer ignored, and a file saved

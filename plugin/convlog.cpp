@@ -6,12 +6,35 @@
 #include <cstdio>
 
 #include "json.h"
+#include "textfile.h"
 
 namespace convlog {
 namespace {
 
-std::wstring g_path;
-std::wstring g_passPath, g_promptPath;
+// A file of the log, opened at its first line and then kept open: with an antivirus watching, an open and a close cost
+// about 0.6 ms an event, a write and a flush 0.06. Each line is flushed at once, so the launcher sees it and a crash of the
+// game loses none. Others may read and write it meanwhile, as before.
+struct Sink {
+    std::wstring path;  // empty: off
+    FILE* f = nullptr;
+
+    void close() {
+        if (f) fclose(f), f = nullptr;
+    }
+    void reset(const std::wstring& p) {
+        close();
+        path = p;
+    }
+    void put(const std::string& line) {
+        if (path.empty()) return;
+        if (!f) f = _wfsopen(path.c_str(), L"ab", _SH_DENYNO);
+        if (!f) return;
+        if (fwrite(line.data(), 1, line.size(), f) != line.size() || fflush(f) != 0) close();  // opened again for the next line
+    }
+};
+
+Sink g_conv, g_passes;
+std::wstring g_promptPath;
 std::string g_session;
 std::string g_promptWritten;  // the system prompt last written to ViceVersa.prompt.txt
 int g_scene = 0;
@@ -20,13 +43,6 @@ constexpr long long kPassesMax = 32LL * 1024 * 1024;
 std::wstring sibling(const std::wstring& path, const wchar_t* name) {
     size_t slash = path.find_last_of(L"\\/");
     return (slash == std::wstring::npos ? std::wstring() : path.substr(0, slash + 1)) + name;
-}
-
-void append(const std::wstring& path, const std::string& line) {
-    FILE* f = _wfsopen(path.c_str(), L"ab", _SH_DENYNO);
-    if (!f) return;
-    fwrite(line.data(), 1, line.size(), f);
-    fclose(f);
 }
 
 std::string stamp(bool forFile) {
@@ -86,42 +102,43 @@ std::string Event::json(const std::string& time, const std::string& session) con
 }
 
 void open(const std::wstring& path, const std::string& note) {
-    g_path = path;
+    g_conv.reset(path);
+    g_passes.reset(std::wstring());
     g_scene = 0;
     g_session = stamp(true);
-    g_passPath.clear(), g_promptPath.clear(), g_promptWritten.clear();
-    if (g_path.empty()) return;
-    g_passPath = sibling(g_path, L"ViceVersa.passes.jsonl");
-    g_promptPath = sibling(g_path, L"ViceVersa.prompt.txt");
+    g_promptPath.clear(), g_promptWritten.clear();
+    if (path.empty()) return;
+    const std::wstring passes = sibling(path, L"ViceVersa.passes.jsonl");
     WIN32_FILE_ATTRIBUTE_DATA fa;
-    if (GetFileAttributesExW(g_passPath.c_str(), GetFileExInfoStandard, &fa) &&
+    if (GetFileAttributesExW(passes.c_str(), GetFileExInfoStandard, &fa) &&
         ((static_cast<long long>(fa.nFileSizeHigh) << 32) | fa.nFileSizeLow) > kPassesMax)
-        MoveFileExW(g_passPath.c_str(), sibling(g_path, L"ViceVersa.passes.old.jsonl").c_str(), MOVEFILE_REPLACE_EXISTING);
+        MoveFileExW(passes.c_str(), sibling(path, L"ViceVersa.passes.old.jsonl").c_str(), MOVEFILE_REPLACE_EXISTING);
+    g_passes.reset(passes);
+    g_promptPath = sibling(path, L"ViceVersa.prompt.txt");
     write(Event("session").str("note", note));
 }
 
-bool on() { return !g_path.empty(); }
+void close() {
+    g_conv.reset(std::wstring());
+    g_passes.reset(std::wstring());
+    g_promptPath.clear();
+}
+
+bool on() { return !g_conv.path.empty(); }
 
 void write(const Event& e) {
-    if (g_path.empty()) return;
-    append(g_path, e.json(stamp(false), g_session) + "\n");
+    if (on()) g_conv.put(e.json(stamp(false), g_session) + "\n");
 }
 
 int nextScene() { return ++g_scene; }
 
 void writePass(const Event& e) {
-    if (g_passPath.empty()) return;
-    append(g_passPath, e.json(stamp(false), g_session) + "\n");
+    if (!g_passes.path.empty()) g_passes.put(e.json(stamp(false), g_session) + "\n");
 }
 
 void writePrompt(const std::string& system) {
     if (g_promptPath.empty() || system == g_promptWritten) return;
-    const std::wstring tmp = g_promptPath + L".tmp";
-    FILE* f = _wfsopen(tmp.c_str(), L"wb", _SH_DENYWR);
-    if (!f) return;
-    const bool ok = fwrite(system.data(), 1, system.size(), f) == system.size();
-    fclose(f);
-    if (ok && MoveFileExW(tmp.c_str(), g_promptPath.c_str(), MOVEFILE_REPLACE_EXISTING)) g_promptWritten = system;
+    if (textfile::writeFile(g_promptPath, system)) g_promptWritten = system;
 }
 
 }  // namespace convlog

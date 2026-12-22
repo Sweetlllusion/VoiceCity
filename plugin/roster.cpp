@@ -1,14 +1,14 @@
 // See roster.h.
 #include "roster.h"
 
-#include <windows.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
 #include "json.h"
+#include "log.h"
+#include "textfile.h"
 
 namespace roster {
 namespace {
@@ -115,19 +115,10 @@ void load(const std::wstring& path) {
     clear();
     g_path = path;
     if (path.empty()) return;
-    FILE* f = _wfsopen(path.c_str(), L"rb", _SH_DENYNO);
-    if (!f) return;
-    std::string text;
-    char buf[4096];
-    for (size_t n; (n = fread(buf, 1, sizeof(buf), f)) > 0;) text.append(buf, n);
-    fclose(f);
-    for (size_t at = 0; at < text.size();) {
-        size_t eol = text.find('\n', at);
-        std::string line = text.substr(at, eol == std::string::npos ? std::string::npos : eol - at);
-        at = eol == std::string::npos ? text.size() : eol + 1;
+    textfile::forEachLine(textfile::readFile(path), [](const std::string& line) {
         json::Value v;
         std::string err;
-        if (line.empty() || !json::parse(line, v, err)) continue;
+        if (line.empty() || !json::parse(line, v, err)) return;
         if (v["k"].str() == "spot") {
             Spot p;
             p.x = static_cast<float>(v["x"].num()), p.y = static_cast<float>(v["y"].num()), p.z = static_cast<float>(v["z"].num());
@@ -137,7 +128,7 @@ void load(const std::wstring& path) {
         } else if (v["k"].str() == "npc") {
             Record r;
             r.id = static_cast<uint32_t>(v["id"].num());
-            if (!r.id) continue;
+            if (!r.id) return;
             r.created = static_cast<long long>(v["created"].num()), r.lastSeen = static_cast<long long>(v["seen"].num());
             r.lastRespawn = static_cast<long long>(v["respawned"].num()), r.respawns = static_cast<int>(v["respawns"].num());
             r.model = strtoull(v["model"].str().c_str(), nullptr, 16);
@@ -163,24 +154,17 @@ void load(const std::wstring& path) {
             g_nextId = std::max(g_nextId, r.id + 1);
             g_records.push_back(r);
         }
-    }
+    });
 }
 
-void save() {
-    if (g_path.empty()) return;
-    const std::wstring tmp = g_path + L".tmp";
-    FILE* f = _wfsopen(tmp.c_str(), L"wb", _SH_DENYWR);
-    if (!f) return;
-    for (const Record& r : g_records) {
-        std::string l = recordLine(r) + "\n";
-        fwrite(l.data(), 1, l.size(), f);
-    }
-    for (const Spot& p : g_spots) {
-        std::string l = spotLine(p) + "\n";
-        fwrite(l.data(), 1, l.size(), f);
-    }
-    fclose(f);
-    MoveFileExW(tmp.c_str(), g_path.c_str(), MOVEFILE_REPLACE_EXISTING);
+bool save() {
+    if (g_path.empty()) return true;
+    std::string text;
+    for (const Record& r : g_records) text += recordLine(r) + "\n";
+    for (const Spot& p : g_spots) text += spotLine(p) + "\n";
+    if (textfile::writeFile(g_path, text)) return true;
+    logf("roster: could not write ViceVersa.roster.jsonl (a full disk, or the file held open); it keeps what it had");
+    return false;
 }
 
 const std::vector<Record>& records() { return g_records; }

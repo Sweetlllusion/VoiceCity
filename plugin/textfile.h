@@ -1,15 +1,35 @@
-// The mod's own text files: a whole file at once, its lines, the key = value lines of its ini files (ViceVersa.llm.ini,
-// ViceVersa.voice.ini), and the "<hex key> <words>" lines of its tables (names of models, scenarios and streets; the
-// player's own looks and places). Every reader here takes a line of any length and skips a UTF-8 byte order mark
-// (Notepad's "UTF-8 with BOM"). No game, no network; llmtest checks them (testIniReader).
+// The mod's own text files: a whole file at once (read, or written all or nothing), its lines, the key = value lines of
+// its ini files (ViceVersa.llm.ini, ViceVersa.voice.ini), and the "<hex key> <words>" lines of its tables (names of
+// models, scenarios and streets; the player's own looks and places). Every reader here takes a line of any length and
+// skips a UTF-8 byte order mark (Notepad's "UTF-8 with BOM"). No game, no network; llmtest checks them (testIniReader).
 #pragma once
 
+#include <windows.h>
+
+#include <share.h>
+
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <string>
 #include <unordered_map>
 
 namespace textfile {
+
+// Writes `bytes` as the whole file, all or nothing: to "<path>.tmp" first, moved over the file only once every byte is
+// written and the file is closed, so a full disk or a crash in the middle leaves the old file whole. False when it could
+// not (the old file is untouched and the temporary one removed).
+inline bool writeFile(const std::wstring& path, const std::string& bytes) {
+    const std::wstring tmp = path + L".tmp";
+    FILE* f = _wfsopen(tmp.c_str(), L"wb", _SH_DENYWR);
+    if (!f) return false;
+    bool ok = fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    ok = fflush(f) == 0 && ok;
+    ok = fclose(f) == 0 && ok;
+    if (ok && MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+    DeleteFileW(tmp.c_str());
+    return false;
+}
 
 // The whole file, bytes as they are, in one read into one buffer; empty when it is missing or cannot be read. A file
 // that shrinks while it is read gives what could be read.

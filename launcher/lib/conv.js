@@ -84,12 +84,6 @@ function summarize(s) {
   };
 }
 
-// The last `maxBytes` of a file's text, starting at a line boundary.
-function tail(text, maxBytes) {
-  if (text.length <= maxBytes) return text;
-  const cut = text.indexOf('\n', text.length - maxBytes);
-  return cut < 0 ? '' : text.slice(cut + 1);
-}
 
 // Counts for the header of the tab: scenes, turns, how many answers came from the model, the model's mean time.
 function stats(scenes) {
@@ -141,4 +135,4 @@ function describePass(p) {
   };
 }
 
-module.exports = { parseEvents, group, summarize, tail, stats, findPass, describePass };
+module.exports = { parseEvents, group, summarize, stats, findPass, describePass };

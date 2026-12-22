@@ -90,8 +90,9 @@ struct SceneSummary {
 // ---- the file ---------------------------------------------------------------------------------------------------------
 // Reads the file (a missing one is an empty roster) and remembers where to write it. An empty path keeps everything in memory.
 void load(const std::wstring& path);
-// Writes everything (to a temporary file, then in place of the old one). Does nothing without a path.
-void save();
+// Writes everything, all or nothing (textfile::writeFile). False when it could not: the file keeps what it had. Does
+// nothing without a path.
+bool save();
 void clear();  // for tests: forgets everything in memory (the file is untouched)
 
 // ---- records -------------------------------------------------------------------------------------------------------------

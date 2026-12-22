@@ -175,12 +175,6 @@ test('conv.summarize: what it was heard saying before, and a conversation of the
   assert.deepStrictEqual(b.gameLines, []);
 });
 
-test('conv.tail: starts at a line boundary', () => {
-  const t = conv.tail('aaaa\nbbbb\ncccc\n', 8);
-  assert.strictEqual(t, 'cccc\n');
-  assert.strictEqual(conv.tail('short', 100), 'short');
-});
-
 const ROSTER = [
   '{"k":"npc","id":1,"created":1,"seen":1000,"respawned":0,"respawns":0,"model":"00000000ABCDEF01","speaker":"84a40358","voice":"84a40358","male":false,"persona":"María, a bartender","mood":"amused","scenes":2,"turns":9,"talk":200,"tags":["friendly"],"ax":1.5,"ay":2.5,"az":3,"ah":23,"ain":false,"street":"Ocean Drive","place":"","notes":[{"at":10,"w":1,"text":"a"},{"at":20,"w":3,"text":"b"}]}',
   '{"k":"npc","id":2,"created":2,"seen":2000,"model":"0000000000000002","speaker":"00000001","voice":"00000001","male":true,"persona":"Ray","mood":"neutral","scenes":1,"turns":1,"talk":5,"tags":[],"notes":[]}',
@@ -281,6 +275,18 @@ test('data.live: reads the log, keeps the newest scenes, says when there is no f
   assert.strictEqual(l.scenes[0].turns[0].npc, 'Sorry, I quit.');
   assert.strictEqual(l.recent.length, 1);  // the initiative event (not the session line)
   assert.strictEqual(d.live(1).scenes.length, 1);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('data.readTail: only the end of a file is read, from a line boundary', () => {
+  const { dir } = fixture();
+  const f = path.join(dir, 'tail.txt');
+  fs.writeFileSync(f, 'aaaa\nbbbb\ncccc\n');
+  assert.strictEqual(data.readTail(f, 8), 'cccc\n');      // the last 8 bytes start inside "bbbb": that line is dropped
+  assert.strictEqual(data.readTail(f, 100), 'aaaa\nbbbb\ncccc\n');
+  fs.writeFileSync(f, 'one\ndos é\nthree\n');              // the last 8 bytes start inside "é" (2 bytes): its line goes with it
+  assert.strictEqual(data.readTail(f, 8), 'three\n');
+  assert.strictEqual(data.readTail(path.join(dir, 'none.txt'), 8), '');
   fs.rmSync(dir, { recursive: true });
 });
 

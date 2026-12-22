@@ -32,6 +32,7 @@
 #include "roster.h"
 #include "choices.h"
 #include "config.h"
+#include "convlog.h"
 #include "game.h"
 #include "gamelines.h"
 #include "instance.h"
@@ -442,6 +443,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         audio::shutdown();
         ambient::shutdown();
         llm::shutdown();
+        convlog::close();
         if (g_log) fclose(g_log), g_log = nullptr;
     }
     return TRUE;

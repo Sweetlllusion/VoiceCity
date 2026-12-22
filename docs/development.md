@@ -25,11 +25,15 @@ the mod sends it (nothing is sent), and `try-model`, `replay`, `talk`, `probe` a
 - Modules that talk to the game are thin; logic lives in pure modules with offline tests ([architecture.md](architecture.md)).
 - Every file starts with a comment that says what it is for (a `.cpp` may say "See x.h."). A long function is a list of
   named steps, each a function with a comment above it; a parameter a function does not use is removed, not silenced.
-- One way to do each thing: settings and lists are read with `textfile.h`, every HTTP request goes through `llm.cpp`
+- One way to do each thing: settings and lists are read with `textfile.h`, and a file the mod rewrites whole is written
+  with `textfile::writeFile` (all or nothing: a temporary file moved into place); every HTTP request goes through `llm.cpp`
   (redirects off, size cap, header checks), raw game memory is read under `__try` or after `VirtualQuery`.
 - The script fiber never waits on the network or on audio, and reads its large data files once, at start. What runs each
   frame (`viceversa.cpp`'s tick) keeps what does not change between frames; the `frame:` log line says when a tick took
-  over 4 ms.
+  over 4 ms. A log the fiber appends to stays open between lines (an open and a close cost ten times a write).
+- Data files are plain text, built by `tools/build-data` and read whole into memory: hash maps for the small ones, a
+  sorted index over one buffer for the 400,000 lines of `ViceVersa.ambient.txt` (`ambientfile.*`). None needs a
+  database: the largest loads in about 0.1 s on a thread of its own, and the files the mod writes are small and capped.
 - Anything new that touches the game is **off by default** and labelled "never in game" in [features.md](features.md) until
   somebody has seen it work.
 - Every ini key has a schema entry; the check fails otherwise.
