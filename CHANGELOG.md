@@ -141,6 +141,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - The launcher's Play tab said "No voice server set up" beside "Voice server on 8090" whenever the omni engine was picked.
 - An NPC that stretched, or stopped following you, forgot it by the next scene: those two acts had no sentence in its
   memory.
+- `ViceVersa.prompts.txt`: a line over 2047 bytes was split in two, its tail kept as a line of its own; a file saved as
+  "UTF-8 with BOM" lost its first section; and a line cut at the 800-byte cap could end inside an accented letter. The
+  player's `ViceVersa.looks.txt` and `ViceVersa.places.txt` lost their first entry to the same mark. Every text file the
+  mod reads now goes through one reader that takes lines of any length and skips the mark.
 - When a spoken line was sent again to the second voice connection, the first connection's answers waited a frame, and
   a later retry of that line could go back to the connection it was already on.
 - A spoken line the voice server had just been asked for could be dropped as stale, or asked for twice at once. Its time

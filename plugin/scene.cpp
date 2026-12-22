@@ -11,6 +11,7 @@
 #include "log.h"
 #include "natives.h"
 #include "text.h"
+#include "textfile.h"
 
 using namespace game;
 
@@ -77,26 +78,12 @@ const char* lookup(const Named* table, size_t count, uint32_t h) {
 // line. The game cannot name a model or describe a body, so the description is taught once per model instead.
 // Read once, lazily; a missing file just means no descriptions.
 const std::string& lookOf(uint64_t model) {
-    static std::unordered_map<uint64_t, std::string> looks;
-    static bool loaded = false;
+    static const std::unordered_map<uint64_t, std::string> looks = [] {
+        auto t = textfile::readKeyed<uint64_t>(g_dir + L"\\ViceVersa.looks.txt");
+        if (!t.empty()) logf("looks: %zu model descriptions in ViceVersa.looks.txt", t.size());
+        return t;
+    }();
     static const std::string none;
-    if (!loaded) {
-        loaded = true;
-        FILE* f = _wfsopen((g_dir + L"\\ViceVersa.looks.txt").c_str(), L"r", _SH_DENYNO);
-        if (!f) return none;
-        char line[512];
-        while (fgets(line, sizeof(line), f)) {
-            if (line[0] == '#') continue;
-            char hex[32] = "", rest[440] = "";
-            if (sscanf_s(line, "%31s %439[^\r\n]", hex, unsigned(sizeof(hex)), rest, unsigned(sizeof(rest))) != 2) continue;
-            uint64_t key = strtoull(hex, nullptr, 16);
-            std::string what = rest;
-            while (!what.empty() && (what.back() == ' ' || what.back() == '\r' || what.back() == '\t')) what.pop_back();
-            if (key && !what.empty()) looks[key] = what;
-        }
-        fclose(f);
-        logf("looks: %zu model descriptions in ViceVersa.looks.txt", looks.size());
-    }
     auto it = looks.find(model);
     return it == looks.end() ? none : it->second;
 }
@@ -106,26 +93,12 @@ const std::string& lookOf(uint64_t model) {
 // place is taught once per interior instead, the way looks are. The log prints the hash of every interior met, which
 // is what a line is made from. Read once, lazily; a missing file just means no places.
 const std::string& placeOf(uint64_t nameHash) {
-    static std::unordered_map<uint64_t, std::string> places;
-    static bool loaded = false;
+    static const std::unordered_map<uint64_t, std::string> places = [] {
+        auto t = textfile::readKeyed<uint64_t>(g_dir + L"\\ViceVersa.places.txt");
+        if (!t.empty()) logf("places: %zu interiors named in ViceVersa.places.txt", t.size());
+        return t;
+    }();
     static const std::string none;
-    if (!loaded) {
-        loaded = true;
-        FILE* f = _wfsopen((g_dir + L"\\ViceVersa.places.txt").c_str(), L"r", _SH_DENYNO);
-        if (!f) return none;
-        char line[512];
-        while (fgets(line, sizeof(line), f)) {
-            if (line[0] == '#') continue;
-            char hex[32] = "", rest[440] = "";
-            if (sscanf_s(line, "%31s %439[^\r\n]", hex, unsigned(sizeof(hex)), rest, unsigned(sizeof(rest))) != 2) continue;
-            uint64_t key = strtoull(hex, nullptr, 16);
-            std::string what = rest;
-            while (!what.empty() && (what.back() == ' ' || what.back() == '\r' || what.back() == '\t')) what.pop_back();
-            if (key && !what.empty()) places[key] = what;
-        }
-        fclose(f);
-        logf("places: %zu interiors named in ViceVersa.places.txt", places.size());
-    }
     auto it = places.find(nameHash);
     return it == places.end() ? none : it->second;
 }
@@ -133,25 +106,12 @@ const std::string& placeOf(uint64_t nameHash) {
 // ViceVersa.streets.txt: "<street hash 8 hex> <name>" (tools/build-streets.py, from the game's road graph).
 // GET_STREET_NAME_AT_COORD returns exactly those hashes (19 of 20 road probes in the game, 2026-12-11).
 const std::string& streetOf(uint32_t hash) {
-    static std::unordered_map<uint32_t, std::string> streets;
-    static bool loaded = false;
+    static const std::unordered_map<uint32_t, std::string> streets = [] {
+        auto t = textfile::readKeyed<uint32_t>(g_dir + L"\\ViceVersa.streets.txt");
+        if (!t.empty()) logf("streets: %zu named in ViceVersa.streets.txt", t.size());
+        return t;
+    }();
     static const std::string none;
-    if (!loaded) {
-        loaded = true;
-        FILE* f = _wfsopen((g_dir + L"\\ViceVersa.streets.txt").c_str(), L"r", _SH_DENYNO);
-        if (f) {
-            char line[256];
-            while (fgets(line, sizeof(line), f)) {
-                if (line[0] == '#') continue;
-                char hex[16] = "", rest[200] = "";
-                if (sscanf_s(line, "%15s %199[^\r\n]", hex, unsigned(sizeof(hex)), rest, unsigned(sizeof(rest))) != 2) continue;
-                uint32_t key = static_cast<uint32_t>(strtoul(hex, nullptr, 16));
-                if (key && rest[0]) streets[key] = rest;
-            }
-            fclose(f);
-            logf("streets: %zu named in ViceVersa.streets.txt", streets.size());
-        }
-    }
     auto it = streets.find(hash);
     return it == streets.end() ? none : it->second;
 }

@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <ctime>
 
+#include "textfile.h"
+
 namespace chronicle {
 namespace {
 
@@ -63,13 +65,9 @@ long long window() { return g_window; }
 void load(const std::wstring& path) {
     g_path = path;
     g_lines.clear();
-    FILE* f = _wfsopen(path.c_str(), L"r", _SH_DENYNO);
-    if (!f) return;
-    char buf[1200];
-    while (fgets(buf, sizeof(buf), f)) {
-        std::string line = buf;
-        while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
-        if (line.empty() || line[0] == '#') continue;
+    // "<kind>\t<unix time>\t<where>\t<text>[\t<x> <y>]" a line, as add() writes them.
+    textfile::forEachLine(textfile::readFile(path), [](const std::string& line) {
+        if (line.empty() || line[0] == '#') return;
         std::vector<std::string> p;
         for (size_t at = 0;;) {
             size_t t = line.find('\t', at);
@@ -77,7 +75,7 @@ void load(const std::wstring& path) {
             if (t == std::string::npos) break;
             at = t + 1;
         }
-        if (p.size() < 4) continue;
+        if (p.size() < 4) return;
         Line l;
         l.kind = p[0], l.at = atoll(p[1].c_str()), l.where = p[2], l.text = p[3];
         if (p.size() >= 5) {
@@ -85,8 +83,7 @@ void load(const std::wstring& path) {
             if (sscanf(p[4].c_str(), "%f %f", &px, &py) == 2) l.hasPos = true, l.x = px, l.y = py;
         }
         if (l.at > 0 && !l.text.empty()) g_lines.push_back(l);
-    }
-    fclose(f);
+    });
 }
 
 std::string ago(long long s) {

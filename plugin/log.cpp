@@ -8,6 +8,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "textfile.h"
+
 std::wstring g_dir;
 FILE* g_log;
 std::unordered_map<uint32_t, std::string> g_ctx;
@@ -27,39 +29,35 @@ void logf(const char* fmt, ...) {
     fflush(g_log);
 }
 
+// ViceVersa.names.txt: "ctx <hash hex> <name>" (a speech context) and "mem <number> <name>" (a memory type), a line.
 void loadNames() {
-    FILE* f = _wfsopen((g_dir + L"\\ViceVersa.names.txt").c_str(), L"r", _SH_DENYNO);
-    if (!f) {
+    const std::string text = textfile::readFile(g_dir + L"\\ViceVersa.names.txt");
+    if (text.empty()) {
         logf("no ViceVersa.names.txt: hashes and numbers only");
         return;
     }
-    char line[512], kind[8], key[32], rest[400];
-    while (fgets(line, sizeof(line), f)) {
-        rest[0] = 0;
-        if (sscanf_s(line, "%7s %31s %399[^\r\n]", kind, unsigned(sizeof(kind)), key, unsigned(sizeof(key)), rest,
+    textfile::forEachLine(text, [](const std::string& line) {
+        char kind[8] = "", key[32] = "", rest[400] = "";
+        if (sscanf_s(line.c_str(), "%7s %31s %399[^\r\n]", kind, unsigned(sizeof(kind)), key, unsigned(sizeof(key)), rest,
                      unsigned(sizeof(rest))) < 2)
-            continue;
-        std::string k = kind;
+            return;
+        const std::string k = kind;
         if (k == "ctx") g_ctx.emplace(static_cast<uint32_t>(strtoul(key, nullptr, 16)), rest);
         else if (k == "mem") g_mem.emplace(atoi(key), rest);
-    }
-    fclose(f);
+    });
     logf("names: %zu speech, %zu memory types", g_ctx.size(), g_mem.size());
 }
 
+// ViceVersa.trace.txt: the trace commands Chat starts, a line each (# lines are comments).
 void loadTrace() {
-    FILE* f = _wfsopen((g_dir + L"\\ViceVersa.trace.txt").c_str(), L"r", _SH_DENYNO);
-    if (!f) {
+    const std::string text = textfile::readFile(g_dir + L"\\ViceVersa.trace.txt");
+    if (text.empty()) {
         logf("no ViceVersa.trace.txt: Chat starts no trace");
         return;
     }
-    char b[4096];
-    while (fgets(b, sizeof(b), f)) {
-        std::string l = b;
-        while (!l.empty() && (l.back() == '\n' || l.back() == '\r')) l.pop_back();
+    textfile::forEachLine(text, [](const std::string& l) {
         if (!l.empty() && l[0] != '#') g_traceLines.push_back(l);
-    }
-    fclose(f);
+    });
     logf("trace: %zu lines", g_traceLines.size());
 }
 

@@ -1,11 +1,11 @@
 // See prompts.h.
 #include "prompts.h"
 
-#include <windows.h>
-
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+
+#include "textfile.h"
 
 namespace prompts {
 namespace {
@@ -100,9 +100,13 @@ const std::vector<Builtin>& builtins() {
 
 std::map<std::string, std::vector<std::string>> g_file;  // what the file gave, by section (only sections with lines)
 
-std::string trim(const std::string& s) {
-    size_t b = s.find_first_not_of(" \t\r\n"), e = s.find_last_not_of(" \t\r\n");
-    return b == std::string::npos ? std::string() : s.substr(b, e - b + 1);
+using textfile::trim;
+
+// `s` cut to at most n bytes, at the start of a character (a cut inside one would send the model broken UTF-8).
+std::string cutAt(const std::string& s, size_t n) {
+    if (s.size() <= n) return s;
+    while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) n--;
+    return s.substr(0, n);
 }
 
 }  // namespace
@@ -110,22 +114,17 @@ std::string trim(const std::string& s) {
 void load(const std::wstring& path) {
     g_file.clear();
     if (path.empty()) return;
-    FILE* f = _wfsopen(path.c_str(), L"rb", _SH_DENYNO);
-    if (!f) return;
     std::string section;
-    char buf[2048];
-    while (fgets(buf, sizeof(buf), f)) {
-        std::string line = trim(buf);
+    textfile::forEachLine(textfile::readFile(path), [&section](const std::string& raw) {
+        const std::string line = trim(raw);
         if (line.size() >= 3 && line[0] == '[' && line.back() == ']') {
             section = trim(line.substr(1, line.size() - 2));
-            continue;
+            return;
         }
-        if (section.empty() || line.empty() || line[0] == '#') continue;
-        if (line.size() > 800) line.resize(800);
+        if (section.empty() || line.empty() || line[0] == '#') return;
         auto& v = g_file[section];
-        if (v.size() < 200) v.push_back(line);
-    }
-    fclose(f);
+        if (v.size() < kMaxSectionLines) v.push_back(cutAt(line, kMaxLineBytes));
+    });
 }
 
 const std::vector<std::string>& list(const char* section) {

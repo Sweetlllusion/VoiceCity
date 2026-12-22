@@ -29,7 +29,13 @@ inline constexpr const char* kNamesFemale = "names_female";  // the same, for wo
 inline constexpr const char* kTrades = "trades";             // "a gym regular | twenties-forties": what an invented persona is, and the ages it may be
 inline constexpr const char* kFallback = "fallback_lines";   // "mood|what they say": said when the model has failed (fallback_lines=1)
 
-// Forgets what a file said, and reads `path` (empty path: just forget). A missing file is fine.
+// What a file may hold: longer lines are cut (at a character), lines past the cap in a section are left out. The prompt
+// stays a size the model reads whole.
+inline constexpr size_t kMaxLineBytes = 800;
+inline constexpr size_t kMaxSectionLines = 200;
+
+// Forgets what a file said, and reads `path` (empty path: just forget). A missing file is fine; a line may be any length,
+// and a UTF-8 byte order mark is skipped (textfile.h).
 void load(const std::wstring& path);
 // The lines of a list section, from the file when it has some, else the built-in ones. Never empty for the list sections.
 const std::vector<std::string>& list(const char* section);

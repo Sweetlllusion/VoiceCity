@@ -1660,6 +1660,16 @@ static void testIniReader() {
     CHECK(got.size() == 7 && got[5] == std::make_pair(std::string("subtitles"), std::string("0")) && got[6].second == "1");
     CHECK(textfile::trim(" \t a b \r\n") == "a b" && textfile::trim(" \r\n").empty());
     CHECK(textfile::readFile(L"swtest-no-such-file.txt").empty());
+    // Lines: the mark skipped, CRLF and LF alike, empty lines kept, the last one without a break, any length.
+    std::vector<std::string> lines;
+    textfile::forEachLine("\xEF\xBB\xBF" "one\r\n\r\ntwo\n" + std::string(5000, 'z'), [&](const std::string& l) { lines.push_back(l); });
+    CHECK(lines.size() == 4 && lines[0] == "one" && lines[1].empty() && lines[2] == "two" && lines[3].size() == 5000);
+    // Tables: "<hex key> <words>"; the mark, comments, key 0, no words and blank lines skipped; spaces and tabs around.
+    std::vector<std::pair<unsigned long long, std::string>> keyed;
+    textfile::forEachKeyed("\xEF\xBB\xBF" "0f3c a bar\r\n# 0a01 a comment\r\n0000 key zero\r\n0b0b\r\n\r\n  1a2b\t the docks  \r\nffffffffffffffff top\n",
+                           [&](unsigned long long k, const std::string& w) { keyed.emplace_back(k, w); });
+    CHECK(keyed.size() == 3 && keyed[0] == std::make_pair(0x0f3cull, std::string("a bar")) &&
+          keyed[1] == std::make_pair(0x1a2bull, std::string("the docks")) && keyed[2].first == 0xffffffffffffffffull);
 }
 
 // v12 (each feature is OFF in the ini; here each is switched on). prompts.h: the built-in text, and what ViceVersa.prompts.txt replaces.
@@ -1686,6 +1696,18 @@ static void testPrompts() {
         CHECK(sp.find("HOUSE RULES") < sp.find("LABELS: "));  // before the lists, which the grammar relies on being last
     }
     prompts::load(L"");  // forgets the file
+    {   // Notepad's mark before the first section, and a line longer than the cap: cut at a character, never split in two
+        const std::string accents = std::string(prompts::kMaxLineBytes - 1, 'a') + "\xC3\xA9\xC3\xA9" + std::string(3000, 'b');
+        FILE* f = fopen("swtest-prompts3.txt", "wb");
+        fputs(("\xEF\xBB\xBF[house_rules]\r\n" + accents + "\r\nSecond rule.\r\n").c_str(), f);
+        fclose(f);
+        prompts::load(L"swtest-prompts3.txt");
+        const std::string rules = prompts::text(prompts::kHouseRules);
+        CHECK(prompts::overridden(prompts::kHouseRules) && prompts::list(prompts::kHouseRules).size() == 2);
+        CHECK(rules == std::string(prompts::kMaxLineBytes - 1, 'a') + "\nSecond rule.");  // the é that would straddle the cap goes
+        prompts::load(L"");
+        DeleteFileW(L"swtest-prompts3.txt");
+    }
     {   // names, trades and their ages: built-in, parsed, and replaced from a file
         const std::vector<prompts::Trade> t = prompts::trades();
         CHECK(t.size() == 18 && t[0].what == "a tourist from up north" && t[0].minAge == 0 && t[0].maxAge == 5);

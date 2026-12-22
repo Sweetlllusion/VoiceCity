@@ -6,7 +6,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <sstream>
 #include <unordered_map>
 
 #include "describe.h"
@@ -25,17 +24,10 @@ namespace {
 const std::string kNone;
 
 template <typename K>
-void loadTable(const wchar_t* file, std::unordered_map<K, std::string>& into, const char* what) {
-    std::istringstream in(textfile::readFile(g_dir + L"\\" + file));
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line.empty() || line[0] == '#') continue;
-        char h[40] = "", rest[340] = "";
-        if (sscanf_s(line.c_str(), "%39s %339[^\r\n]", h, unsigned(sizeof(h)), rest, unsigned(sizeof(rest))) != 2) continue;
-        unsigned long long k = strtoull(h, nullptr, 16);
-        if (k && rest[0]) into[static_cast<K>(k)] = rest;
-    }
-    logf("%s: %zu in %ls", what, into.size(), file);
+std::unordered_map<K, std::string> loadTable(const wchar_t* file, const char* what) {
+    auto t = textfile::readKeyed<K>(g_dir + L"\\" + file);
+    if (!t.empty()) logf("%s: %zu in %ls", what, t.size(), file);
+    return t;
 }
 
 // A block of memory the game's own list lives in must be readable before it is read (the game's array, not ours).
@@ -287,17 +279,13 @@ void aroundFacts(const Snapshot& s, std::vector<Fact>& v) {
 }  // namespace
 
 const std::string& modelName(uint64_t key) {
-    static std::unordered_map<uint64_t, std::string> t;
-    static bool loaded = false;
-    if (!loaded) loaded = true, loadTable(L"ViceVersa.pednames.txt", t, "models named");
+    static const std::unordered_map<uint64_t, std::string> t = loadTable<uint64_t>(L"ViceVersa.pednames.txt", "models named");
     auto it = t.find(key);
     return it == t.end() ? kNone : it->second;
 }
 
 const std::string& scenarioNameOf(uint32_t hash) {
-    static std::unordered_map<uint32_t, std::string> t;
-    static bool loaded = false;
-    if (!loaded) loaded = true, loadTable(L"ViceVersa.scenarios.txt", t, "scenarios named");
+    static const std::unordered_map<uint32_t, std::string> t = loadTable<uint32_t>(L"ViceVersa.scenarios.txt", "scenarios named");
     auto it = t.find(hash);
     return it == t.end() ? kNone : it->second;
 }
