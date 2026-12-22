@@ -109,18 +109,25 @@ void lookUp() {
                                           : "drawn by the mod (this ViceHook has no hudSubtitle: 0.14 or later has)");
 }
 
-// The line as the game's renderer takes it: "Who: text", no control characters, at most 511 bytes (cut at a character).
-std::string forGame(const Item& it) {
-    std::string s = it.who.empty() ? it.text : it.who + ": " + it.text;
+}  // namespace
+
+std::string forGame(const std::string& who, const std::string& text, bool grey) {
+    // The game's markup: "~COLOR_GREY~ ... ~s~" is how its text tables grey a line out (a radio advert's subtitle); a '~'
+    // of the words themselves would open a token, so it goes.
+    static const char kGrey[] = "~COLOR_GREY~", kEnd[] = "~s~";
+    const size_t room = 511 - (grey ? sizeof(kGrey) - 1 + sizeof(kEnd) - 1 : 0);
+    std::string s = who.empty() ? text : who + ": " + text;
     for (char& c : s)
-        if (static_cast<unsigned char>(c) < 0x20) c = ' ';
-    if (s.size() > 511) {
-        size_t n = 508;
+        if (static_cast<unsigned char>(c) < 0x20 || c == '~') c = ' ';
+    if (s.size() > room) {
+        size_t n = room - 3;
         while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) n--;
         s = s.substr(0, n) + "...";
     }
-    return s;
+    return grey ? kGrey + s + kEnd : s;
 }
+
+namespace {
 
 void stopCur() {
     if (g_has && g_cur.handle && g_hudSubtitleClear) g_hudSubtitleClear(g_cur.handle);
@@ -133,7 +140,8 @@ void start(const Item& it, ULONGLONG now) {
     lookUp();
     if (g_useGame && g_hudSubtitle) {
         g_sending = true;
-        g_cur.handle = g_hudSubtitle(forGame(it).c_str(), static_cast<int>(std::min<ULONGLONG>(it.durMs, 30000)));
+        g_cur.handle =
+            g_hudSubtitle(forGame(it.who, it.text, it.ambient).c_str(), static_cast<int>(std::min<ULONGLONG>(it.durMs, 30000)));
         g_sending = false;
         if (!g_cur.handle && !g_gameFailedLogged) {
             g_gameFailedLogged = true;
@@ -297,8 +305,8 @@ void draw(ULONGLONG now) {
         drawText(g_cur.who.c_str(), 0.5f, y, kSize * 0.72f, withAlpha(g_cur.whoColor, k), 1);
         y += whoH;
     }
-    for (const std::string& l : lay.lines) {
-        drawText(l.c_str(), 0.5f, y, kSize, withAlpha(0xFFFFFFFF, k), 1);
+    for (const std::string& l : lay.lines) {  // a line of the game's own in grey, as the game's renderer shows it
+        drawText(l.c_str(), 0.5f, y, kSize, withAlpha(g_cur.ambient ? 0xB4B4B4FF : 0xFFFFFFFF, k), 1);
         y += lineH;
     }
 }

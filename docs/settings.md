@@ -36,6 +36,14 @@ What the NPC does with its body while you talk (actor.cpp).
 | `positional` | 1 |  |  | v9 | yes | **Positional voice.** Its voice is panned and softened by where it stands. |
 | `live_context` | 1 |  |  | v9 | yes | **Live context.** The model is told what the NPC is doing and what changes around you. |
 
+## On screen
+
+What the mod shows besides your conversations (ambient.cpp, subtitle.cpp).
+
+| Key | Default | Range | Needs | Since | Tested | What it does |
+|---|---|---|---|---|---|---|
+| `ambient_subtitles` | 1 |  |  | v13 | yes | **Subtitles for passers-by.** The words of what passers-by say by themselves (a greeting, a remark), which the game shows no subtitle for, in grey, when the mod is sure of them (needs ViceVersa.ambient.txt). Off hides them; the model is told them all the same. ViceVersa.voice.ini's ambient_subtitles is read only when this file does not set it. |
+
 ## Memory
 
 What an NPC remembers, for how long, and what is logged.

@@ -35,6 +35,14 @@
       ]
     },
     {
+      "id": "screen",
+      "title": "On screen",
+      "blurb": "What the mod shows besides your conversations (ambient.cpp, subtitle.cpp).",
+      "settings": [
+        { "key": "ambient_subtitles", "type": "bool", "default": 1, "since": "v13", "tested": true, "title": "Subtitles for passers-by", "help": "The words of what passers-by say by themselves (a greeting, a remark), which the game shows no subtitle for, in grey, when the mod is sure of them (needs ViceVersa.ambient.txt). Off hides them; the model is told them all the same. ViceVersa.voice.ini's ambient_subtitles is read only when this file does not set it." }
+      ]
+    },
+    {
       "id": "memory",
       "title": "Memory",
       "blurb": "What an NPC remembers, for how long, and what is logged.",

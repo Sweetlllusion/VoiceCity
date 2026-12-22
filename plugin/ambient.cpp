@@ -64,10 +64,8 @@ std::unordered_set<uint32_t> g_unnamed;
 }  // namespace
 
 void load() {
-    if (!g_settings.subtitles) {
-        logf("ambient: ambient_subtitles=0, the game's own lines get no subtitles");
-        return;
-    }
+    if (!g_settings.subtitles)
+        logf("ambient: ambient_subtitles=0: the game's own lines get no subtitles; the model is told their words all the same");
     // A std::thread holds the DLL until it returns (instance.h), so a reload (Insert) can't unmap the code it runs.
     g_path = g_dir + L"\\ViceVersa.ambient.txt";
     std::thread([] { read(g_path); }).detach();

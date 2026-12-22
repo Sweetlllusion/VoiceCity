@@ -19,7 +19,11 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
     about 270,000 contexts of 780 voices.
   - Which take the game plays is not read, so the words of a context whose takes differ are not shown (see Fixed: the
     search for it froze the game).
-  - The words also tell the model what an NPC said before you spoke to it, quoted.
+  - The words also tell the model what an NPC said before you spoke to it, quoted, whether they are shown or not.
+  - They are shown in grey (the game's own `~COLOR_GREY~` markup), apart from the lines of your conversations.
+  - The launcher's Settings tab turns them off ("Subtitles for passers-by": `ambient_subtitles` is now a key of
+    `ViceVersa.llm.ini`; one in `ViceVersa.voice.ini` is read only when `ViceVersa.llm.ini` has none). Before, turning
+    them off also kept their words from the model.
   ([docs](docs/voice.md#subtitles))
 - **Subtitles through the game's own renderer** (ViceHook 0.14 or later; `game_subtitles=1`, the default). With an older
   ViceHook, or `game_subtitles=0`, the mod's overlay draws them as before.

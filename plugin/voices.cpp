@@ -139,7 +139,8 @@ void loadSettings() {
     textfile::forEachSetting(readFile(g_dir + L"\\ViceVersa.voice.ini"), [](const std::string& k, const std::string& v) {
         if (k == "subtitles") g_settings.subtitles = atoi(v.c_str()) != 0;
         else if (k == "game_subtitles") subtitle::g_useGame = atoi(v.c_str()) != 0;
-        else if (k == "ambient_subtitles") ambient::g_settings.subtitles = atoi(v.c_str()) != 0;
+        else if (k == "ambient_subtitles" && !ambient::g_settings.subtitlesSet)  // ViceVersa.llm.ini's comes first
+            ambient::g_settings.subtitles = atoi(v.c_str()) != 0;
         else if (k == "ambient_range") ambient::g_settings.range = static_cast<float>(atof(v.c_str()));
         else if (k == "pin_voice") g_settings.pin = atoi(v.c_str()) != 0;
         else if (k == "read_voice") g_settings.readVoice = atoi(v.c_str()) != 0;

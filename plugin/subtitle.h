@@ -26,8 +26,11 @@ void say(const std::string& who, const std::string& text, ULONGLONG now, ULONGLO
 void sayWhen(std::function<bool()> started, const std::string& who, const std::string& text, ULONGLONG now, ULONGLONG durMs = 0,
              uint32_t whoColor = 0);
 // A line of the game's own that has no subtitle in the game (ambient.h): shown only while nothing of the mod's is showing
-// or waiting, and given way to at once when one comes.
+// or waiting, and given way to at once when one comes. In grey, as the game greys out a line that is not the scene's.
 void ambient(const std::string& who, const std::string& text, ULONGLONG now, ULONGLONG durMs);
+// The line as the game's renderer takes it: "Who: text", no control characters and no '~' (the game's markup), at most 511
+// bytes (cut at a character); `grey` wraps it in the game's own grey, "~COLOR_GREY~...~s~".
+std::string forGame(const std::string& who, const std::string& text, bool grey);
 // Draws what is showing; call it every frame, from the script fiber.
 void draw(ULONGLONG now);
 // What is showing (for tests and the overlay).

@@ -343,6 +343,22 @@ void vote(uint32_t key, const Entity& e, ULONGLONG now) {
     }
 }
 
+// The game's markup in its lines (a colour, "~COLOR_GREY~"; not ~n~ nor the timing ~sl:...~), each token logged once with
+// the line it came in: the game greys out a line that is not the scene's in its missions, and this says whether it does it
+// in the words or with the add with a speaker's colour (logged with every line).
+void noteMarkup(const Raw& r) {
+    static std::set<std::string> seen;
+    for (size_t i = r.text.find('~'); i != std::string::npos && seen.size() < 30; i = r.text.find('~', i + 1)) {
+        const size_t j = r.text.find('~', i + 1);
+        if (j == std::string::npos || j - i > 40) break;
+        const std::string tok = r.text.substr(i, j - i + 1);
+        i = j;
+        if (tok == "~n~" || tok.rfind("~sl:", 0) == 0 || !seen.insert(tok).second) continue;
+        logf("game lines: the game's markup %s in a line%s (colour %08x): \"%.80s\"", tok.c_str(),
+             r.withSpeaker ? " with a speaker" : "", r.colour, r.text.c_str());
+    }
+}
+
 std::string heldVoice(const Entity& e) {
     const pedvoice::Held h = pedvoice::read(e);
     if (!h.asked) return "not read";
@@ -433,6 +449,7 @@ void tick(const Entity& me, ULONGLONG now) {
         case Kind::Log: logf("game conversation: %s", r.text.c_str()); break;
         case Kind::PedAdded: pedAdded(r, me); break;
         case Kind::Subtitle: {
+            noteMarkup(r);
             Pending p;
             clean(r.text, p.text, p.name);
             p.at = r.at, p.nameKey = r.nameKey, p.colour = r.colour, p.withSpeaker = r.withSpeaker;

@@ -68,6 +68,6 @@ subtitles=1
 # Through the game's own subtitle renderer (ViceHook 0.14 or later); 0 draws them with the mod's overlay.
 game_subtitles=1
 # The words of the game's own ambient lines (what passers-by say by themselves), from ViceVersa.ambient.txt, when they are
-# certain; said within ambient_range metres of you.
-ambient_subtitles=1
+# certain, in grey; said within ambient_range metres of you. Whether they are shown is ambient_subtitles in
+# ViceVersa.llm.ini (the launcher's Settings tab); an ambient_subtitles line here is read only when that file has none.
 ambient_range=20

@@ -201,7 +201,10 @@ rest (ambient chatter, phone calls, which the game has no text for) are made by 
 of an ambient line itself and the mod does not know which (a search of the ped's memory for it froze the game 2.5 s a
 look and never found it, so it was taken out). A line is shown only when its words are certain: the context has one take,
 or all its takes say the same thing (about five lines in six), and the ped's voice must be certain too. Lines within
-`ambient_range` metres (20) are shown, the mod's own lines always first. `ambient_subtitles=0` turns them off. The same
+`ambient_range` metres (20) are shown, the mod's own lines always first, and in grey: the game's own markup for a line that
+is not the scene's (`~COLOR_GREY~`, as its radio adverts' subtitles have), so they stand apart from your conversations.
+The launcher's **Settings** tab turns them off ("Subtitles for passers-by", `ambient_subtitles` in `ViceVersa.llm.ini`; an
+`ambient_subtitles` line in `ViceVersa.voice.ini` is read only when `ViceVersa.llm.ini` has none). Shown or not, the same
 words tell the model what an NPC said just before you spoke to it, in quotes, instead of the kind of line it was.
 
 **A conversation of the game's own** (a mission's, a story character's) is subtitled by the game. With ViceHook 0.27 or

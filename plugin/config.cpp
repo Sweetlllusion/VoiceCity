@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <string>
 
+#include "ambient.h"
 #include "chronicle.h"
 #include "convlog.h"
 #include "initiative.h"
@@ -53,6 +54,10 @@ const char kLlmIni[] =
     "# aloud), hush (what it is saying is cut off and its voice turned down for the scene), positional (its voice is panned\n"
     "# and softened by where it stands), live_context (the model is told what it is doing and what changes). 1 on, 0 off.\n"
     "acts=1\nlipsync=0\nhush=1\npositional=1\nlive_context=1\n"
+    "# ambient_subtitles: the words of what passers-by say by themselves (a greeting, a remark), which the game shows none\n"
+    "# for, as grey subtitles, when the mod is sure of them (ViceVersa.ambient.txt). 0 hides them; the model is told them all\n"
+    "# the same.\n"
+    "ambient_subtitles=1\n"
     "# memory_minutes: an NPC forgets you this long after you stopped talking to it, and the scenes, mood and acts of before go\n"
     "# with it (a story character's notes too). conversation_log=1 writes ViceVersa.conversations.jsonl, one JSON object a\n"
     "# line for each scene, turn and act (tools\\conversations.py reads it).\n"
@@ -102,6 +107,7 @@ void readKeyValues(const std::string& text, LlmConfig& cfg) {
         else if (k == "hush") cfg.hush = atoi(v.c_str()) != 0;
         else if (k == "positional") cfg.positional = atoi(v.c_str()) != 0;
         else if (k == "live_context") cfg.liveContext = atoi(v.c_str()) != 0;
+        else if (k == "ambient_subtitles") ambient::g_settings.subtitles = atoi(v.c_str()) != 0, ambient::g_settings.subtitlesSet = true;
         else if (k == "memory_minutes") cfg.memoryMinutes = atoi(v.c_str());
         else if (k == "conversation_log") cfg.convLog = atoi(v.c_str()) != 0;
         else if (k == "long_term_memory") roster::g_settings.longTerm = atoi(v.c_str()) != 0;

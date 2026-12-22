@@ -36,7 +36,7 @@ describes each). **Checked** says how far a feature has been proven:
 | **Editable prompts**: talk styles, on-mind lines, traits, **names**, **trades with ages**, house rules, opening rules, fallback lines | `prompts_file` | on (file absent = built-in text) | unit |
 | Subtitles, push to talk, free-text speech with names repaired in what the recogniser heard | `ViceVersa.voice.ini` | on | game |
 | Subtitles through the game's own renderer (ViceHook 0.14 or later), else drawn by the mod | `game_subtitles` | on | build only; not yet in game |
-| **Ambient subtitles**: the words of what passers-by say by themselves, when certain; quoted to the model too | `ambient_subtitles`, `ambient_range`, `ViceVersa.ambient.txt` | on | build only; not yet in game |
+| **Ambient subtitles**: the words of what passers-by say by themselves, when certain, in grey; quoted to the model too, shown or not | `ambient_subtitles` (launcher Settings), `ambient_range`, `ViceVersa.ambient.txt` | on | game (grey: build only) |
 | **Mood clips**: an answer cloned from the voice's own takes of its mood (flirty, excited, sad, angry...), or of the nearest one it has | `mood_voices`, `ViceVersa.refs\moods` | on | clips made offline; not yet in game |
 | **Story voices**: a mission or encounter NPC whose voice the index lacks speaks in a clip of its own recordings | `ViceVersa.refs\story` | on (with the clips) | clips made offline; not yet in game |
 | **Game lines**: the game's own subtitles read as they show (ViceHook 0.27), given to the speaker, told to the model | none | on | build only; not yet in game |
