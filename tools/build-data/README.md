@@ -43,6 +43,7 @@ Scripts that need a path take it as an argument or from these environment variab
 | `mood_contexts.py` | `moods.tsv`: the manner of each speech context (a language model sorts them) | [a clip per mood](#a-clip-per-mood-optional) |
 | `make_story_refs.py` | `ViceVersa.refs\story`: a clip per voice of the game's own conversations | [mission and story voices](#mission-and-story-voices-optional) |
 | `story_dossiers.py` | dossiers of the story's characters, then `ViceVersa.characters.txt` from their briefs | [briefs](#briefs-for-the-storys-characters) |
+| `speaker_names.py` | `ViceVersa.speakers.txt`: the names the game's conversations show their speakers by | [speakers' names](#the-speakers-names) |
 
 Each script's header says its exact usage, inputs and outputs. Each stands alone: `python -I` keeps a script's own
 folder off the import path, so the few helpers they share are repeated, and must be changed together: the game's hash
@@ -174,6 +175,19 @@ short one. The models are how the mod knows the character when the game's memory
    persona, or tell what happens later in the story.
 3. **The file**: `python -I story_dossiers.py --assemble dossiers briefs-*.jsonl ViceVersa.characters.txt`, then copy it
    into your mods folder. A brief that breaks the format is left out and said; edit the file freely afterwards.
+
+### The speakers' names
+
+The game hands each line of its conversations to the subtitle renderer with the key of the speaker's name in its text
+tables, not with a voice. `ViceVersa.speakers.txt` (`<name key> <name>`) names the keys of the characters the mod knows,
+so that the mod gives each line to the right ped even when two speak at once
+([docs/voice.md](../../docs/voice.md#subtitles)). Make it after `ViceVersa.characters.txt`, and again whenever that changes:
+
+`python -I speaker_names.py english-text.json ViceVersa.characters.txt ViceVersa.speakers.txt`
+
+then copy it into your mods folder. A character has several keys for its name, under labels not all known, so the script
+takes every key whose text is a character's whole name or first name: about 1,500 keys of 500 names, 25 KB. Without the
+file, a line goes to the ped speaking as it shows, and a speaker's key is tied to a ped once two of its lines agree.
 
 ## Richer data (optional)
 

@@ -1,10 +1,13 @@
 // The game's string hash, and the shape of a line's name: a context name, or #hex for a line whose name is
-// unknown (one heard from a voice on the game's own menu). Nothing here calls the game.
+// unknown (one heard from a voice on the game's own menu); a speaker's name matched to a character's. Nothing here
+// calls the game.
 #pragma once
 
+#include <cctype>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 namespace text {
 
@@ -45,6 +48,20 @@ inline uint32_t speechHash(const char* line) { return line[0] == '#' ? unmix(ful
 inline bool endsWith(const char* s, const char* tail) {
     size_t n = strlen(s), t = strlen(tail);
     return n >= t && strcmp(s + n - t, tail) == 0;
+}
+
+// True when `shown`, a name a subtitle shows a speaker by, is this character's `name`: the whole name, or its first word
+// ("Ann" for "Ann Smith"), whatever the case. Empty names match nothing.
+inline bool isNameOf(const std::string& shown, const std::string& name) {
+    auto same = [&shown](const std::string& s, size_t n) {
+        if (shown.size() != n) return false;
+        for (size_t i = 0; i < n; i++)
+            if (tolower(static_cast<unsigned char>(shown[i])) != tolower(static_cast<unsigned char>(s[i]))) return false;
+        return true;
+    };
+    if (shown.empty() || name.empty()) return false;
+    const size_t sp = name.find(' ');
+    return same(name, name.size()) || (sp != std::string::npos && same(name, sp));
 }
 
 }  // namespace text

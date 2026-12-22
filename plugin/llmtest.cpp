@@ -1702,6 +1702,11 @@ static void testCharacterLines() {
     // The voice name ADD_PED_TO_CONVERSATION is given hashes to the voice id of dialogue_links.json, whatever its case.
     CHECK(text::joaat("cal") == 0xf7550e55u && text::joaat("CAL") == 0xf7550e55u && text::joaat("jason") == 0x257e5bacu &&
           text::joaat("lucia") == 0x2fe5af54u && text::joaat("lori_heder") == 0xb9b8484du);
+    // The name a conversation's subtitle shows its speaker by (ViceVersa.speakers.txt) is a character's whole name or its
+    // first word, whatever the case; never a part of a word, nor its surname alone.
+    CHECK(text::isNameOf("Ann", "Ann Smith") && text::isNameOf("ann smith", "Ann Smith") && text::isNameOf("JASON", "Jason"));
+    CHECK(!text::isNameOf("An", "Ann Smith") && !text::isNameOf("Smith", "Ann Smith") && !text::isNameOf("Anne", "Ann") &&
+          !text::isNameOf("", "Ann") && !text::isNameOf("Ann", "") && !text::isNameOf("Ann Smith", "Ann"));
 }
 
 // textfile.h: the ini reader (ViceVersa.llm.ini, ViceVersa.voice.ini).

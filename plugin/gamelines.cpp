@@ -1,6 +1,7 @@
 // See gamelines.h.
 #include "gamelines.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -9,7 +10,9 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <unordered_map>
 
+#include "characters.h"
 #include "live.h"
 #include "log.h"
 #include "main.h"
@@ -18,6 +21,7 @@
 #include "pedvoice.h"
 #include "subtitle.h"
 #include "text.h"
+#include "textfile.h"
 #include "voices.h"
 
 using namespace game;
@@ -47,11 +51,13 @@ constexpr uint64_t kCurrentLine = 0x76F3D6A5B7FCA811ull;  // GET_CURRENT_SCRIPTE
 // pattern subtitle_add, game+0x27F76F0), checked by hookInstall before it hooks anything.
 const uint8_t kAddBytes[] = {0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x4D, 0x89, 0xC6, 0x89, 0xD5, 0x48, 0x89, 0xCE,
                              0xB8, 0xFE, 0xFF, 0xFF, 0xFF, 0xBF, 0x01, 0x00, 0x00, 0x00, 0xF0, 0x0F, 0xC1, 0xBE, 0xB8, 0x00, 0x00, 0x00};
-// Its add with a speaker, u32(data, ms, const char* utf8, u32 speaker hash, u32 speaker colour) -> handle
+// Its add with a speaker, u32(data, ms, const char* utf8, u32 speaker, u32 colour) -> handle
 // (SubtitleData::AddSubtitleSpeaker, game+0x27F78E0 in build 1.0.2.1: 0x1F0 after the add; named in VISE, MIT,
 // core/include/vise/subtitle.hpp): push r15 r14 r12 rsi rdi rbp rbx; mov eax, 0x1830; call __chkstk. The game's own
 // conversations show their lines through this one, never through the add: up to 2026-12-22 only the add was hooked, and
-// no line of a mission was ever taken while the player saw them on screen.
+// no line of a mission was ever taken while the player saw them on screen. The speaker is not a voice but the key of the
+// speaker's name in the game's text tables (seen in play: each of a conversation's two speakers had its own key, whose
+// text is that character's first name; ViceVersa.speakers.txt names them).
 constexpr ptrdiff_t kAddSpeakerFromAdd = 0x1F0;
 const uint8_t kAddSpeakerBytes[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0xB8, 0x30, 0x18, 0x00, 0x00, 0xE8};
 
@@ -69,7 +75,7 @@ struct Raw {
     ULONGLONG at;
     std::string voice;      // PedAdded: the voice name the script gave the ped ("CAL"), when it is a name
     uint32_t voiceHash = 0;  // PedAdded: else the voice as a hash, the low half of the cell (build 1.0.2.1 passes that)
-    uint32_t speaker = 0, colour = 0;  // Subtitle: the speaker and colour the game gave a line with a speaker
+    uint32_t nameKey = 0, colour = 0;  // Subtitle: the speaker's name key and colour the game gave a line with a speaker
     bool withSpeaker = false;
 };
 std::mutex g_mu;
@@ -122,7 +128,7 @@ uint32_t addSpeakerDetour(void* data, uint32_t ms, const char* utf8, uint32_t sp
         char buf[1024];
         if (copyGuarded(utf8, buf, sizeof(buf))) {
             Raw r{Kind::Subtitle, buf, ms, Entity(), GetTickCount64()};
-            r.speaker = speaker, r.colour = colour, r.withSpeaker = true;
+            r.nameKey = speaker, r.colour = colour, r.withSpeaker = true;
             push(std::move(r));
             g_taken++;
         }
@@ -186,9 +192,18 @@ void onCurrentLine(uint64_t, const uint64_t* args, int argc, const uint64_t* ret
 struct Pending {
     std::string text, name;
     ULONGLONG at;
-    uint32_t speaker = 0, colour = 0;  // a line with a speaker's (AddSubtitleSpeaker): what the game gave
+    uint32_t nameKey = 0, colour = 0;  // a line with a speaker's (AddSubtitleSpeaker): what the game gave
     bool withSpeaker = false;
 };
+using PedKey = std::pair<uint64_t, uint64_t>;
+// ViceVersa.speakers.txt: "<name key 8 hex> <name>" (tools/build-data/speaker_names.py, from the game's text tables): the
+// name each key of a line with a speaker stands for, for the characters the mod knows (ViceVersa.characters.txt and the
+// protagonists). Read at start.
+std::unordered_map<uint32_t, std::string> g_names;
+// The ped each name key was found to be in this session: by its name, or by who was speaking when two of its lines
+// showed (g_votes). A key's lines all go to its ped while it is near, even one that shows while another ped still speaks.
+std::map<uint32_t, PedKey> g_byKey;
+std::map<uint32_t, std::map<PedKey, int>> g_votes;
 std::deque<Pending> g_pending;
 std::deque<Line> g_lines;  // the last lines, oldest first
 std::set<uint64_t> g_toldVoice;  // peds whose held voice has been logged
@@ -226,19 +241,30 @@ void clean(std::string s, std::string& text, std::string& name) {
     text = out;
 }
 
+Entity pedOf(const PedKey& k) {
+    Entity e;
+    e.a = k.first, e.b = k.second;
+    return e;
+}
+
+float distance2(const Entity& a, const Entity& b) {
+    const Vector3 p = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, a, false), q = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, b, false);
+    const float dx = p.x - q.x, dy = p.y - q.y, dz = p.z - q.z;
+    return dx * dx + dy * dy + dz * dz;
+}
+
 // Who is speaking now: a ped near you whose speech plays, one in a conversation of the game's first, the nearest first;
-// your character when the subtitle names it, or when nobody else speaks.
-Entity speakerNow(const Entity& me, const std::string& name) {
+// your character when the subtitle names it, or when nobody else speaks. Never a ped of `others` (the peds other speakers'
+// keys were found to be): when two overlap, the one still speaking is not the new line's.
+Entity speakerNow(const Entity& me, const std::string& name, const std::set<PedKey>& others) {
     static const bool convKnown = nativeExists(N::IS_PED_IN_ANY_CONVERSATION);
-    const bool meSpeaking = npc::speaking(me);
+    const bool meSpeaking = npc::speaking(me) && !others.count({me.a, me.b});
     if (meSpeaking && !name.empty() && name == mind::g_you.name) return me;
-    const Vector3 mp = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, me, false);
     Entity best;
     float bestScore = 1e9f;
     for (const Entity& e : live::nearbyPeds(me)) {
-        if (!exists(e) || !npc::speaking(e)) continue;
-        const Vector3 p = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, e, false);
-        const float dx = p.x - mp.x, dy = p.y - mp.y, dz = p.z - mp.z, d = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (others.count({e.a, e.b}) || !exists(e) || !npc::speaking(e)) continue;
+        const float d = std::sqrt(distance2(e, me));
         if (d > 40.f) continue;
         const bool inConv = convKnown && vh::invoke<bool>(N::IS_PED_IN_ANY_CONVERSATION, e, false);
         const float score = d - (inConv ? 100.f : 0.f);
@@ -248,22 +274,64 @@ Entity speakerNow(const Entity& me, const std::string& name) {
     return best;
 }
 
-// The ped a line with a speaker is from, when the speaker is a voice: your character's, or the voice one of the game's
-// conversations gave a ped near you (g_given). Else none, and speakerNow guesses.
-Entity speakerByVoice(const Entity& me, uint32_t voice) {
-    if (!voice) return Entity();
-    if (voices::known(me).voice == voice) return me;
-    const Vector3 mp = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, me, false);
+// The ped of that name near you (60 m): your character, a ped one of the game's conversations gave a character's voice,
+// else a ped near you whose voice is already known to be that character's. Else none.
+Entity speakerByName(const Entity& me, const std::string& shown) {
+    if (shown.empty()) return Entity();
+    if (text::isNameOf(shown, mind::g_you.name)) return me;
+    constexpr float kNear = 60.f * 60.f;
+    Entity best;
+    float bestD = kNear;
     for (const auto& [key, v] : g_given) {
-        if (v != voice) continue;
-        Entity e;
-        e.a = key.first, e.b = key.second;
-        if (!exists(e)) continue;
-        const Vector3 p = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, e, false);
-        const float dx = p.x - mp.x, dy = p.y - mp.y, dz = p.z - mp.z;
-        if (dx * dx + dy * dy + dz * dz <= 60.f * 60.f) return e;
+        const characters::Character* c = characters::of(v);
+        const Entity e = pedOf(key);
+        if (!c || !text::isNameOf(shown, c->name) || !exists(e)) continue;
+        if (const float d = distance2(e, me); d < bestD) bestD = d, best = e;
     }
-    return Entity();
+    if (best.valid()) return best;
+    for (const Entity& e : live::nearbyPeds(me)) {
+        const characters::Character* c = characters::of(voices::known(e).voice);
+        if (!c || !text::isNameOf(shown, c->name) || !exists(e)) continue;
+        if (const float d = distance2(e, me); d < bestD) bestD = d, best = e;
+    }
+    return best;
+}
+
+// The ped a line with a speaker is from. `how` says how it was found, for the log.
+Entity speakerOf(const Entity& me, uint32_t key, const std::string& shown, const char*& how) {
+    how = "";
+    if (const auto it = g_byKey.find(key); it != g_byKey.end()) {
+        const Entity e = pedOf(it->second);
+        if (exists(e) && (e == me || distance2(e, me) <= 60.f * 60.f)) {
+            how = "its key's ped";
+            return e;
+        }
+        g_byKey.erase(it);  // gone, or left: found again from its name or its next lines
+    }
+    const Entity e = speakerByName(me, shown);
+    if (e.valid()) {
+        if (g_byKey.size() > 200) g_byKey.clear();
+        g_byKey[key] = {e.a, e.b};
+        how = "by its name";
+    }
+    return e;
+}
+
+// A line of a key no name found went to the ped speaking when it showed: once two of that key's lines did, the key is
+// that ped's for the session.
+void vote(uint32_t key, const Entity& e) {
+    if (!e.valid() || g_byKey.count(key)) return;
+    if (g_votes.size() > 200) g_votes.clear();
+    auto& v = g_votes[key];
+    const int n = ++v[{e.a, e.b}];
+    int most = 0;
+    for (const auto& [ped, c] : v)
+        if (!(ped == PedKey{e.a, e.b})) most = (std::max)(most, c);
+    if (n >= 2 && n > most) {
+        if (g_byKey.size() > 200) g_byKey.clear();
+        g_byKey[key] = {e.a, e.b};
+        logf("game lines: speaker %08x is %s from now on (%d of its lines showed as it spoke)", key, npc::tag(e).c_str(), n);
+    }
 }
 
 std::string heldVoice(const Entity& e) {
@@ -330,6 +398,11 @@ void start(HMODULE module) {
          : speakerHook ? ", with a speaker's (the game's conversations) too"
                        : ", but not those with a speaker's (its bytes differ from build 1.0.2.1's): the game's conversations are not read",
          watched);
+    if (speakerHook) {
+        g_names = textfile::readKeyed<uint32_t>(g_dir + L"\\ViceVersa.speakers.txt");
+        logf("game lines: %zu speakers' names (ViceVersa.speakers.txt)%s", g_names.size(),
+             g_names.empty() ? ": a conversation's line goes to the ped speaking as it shows, until two of a speaker's agree" : "");
+    }
 }
 
 void tick(const Entity& me, ULONGLONG now) {
@@ -353,7 +426,7 @@ void tick(const Entity& me, ULONGLONG now) {
         case Kind::Subtitle: {
             Pending p;
             clean(r.text, p.text, p.name);
-            p.at = r.at, p.speaker = r.speaker, p.colour = r.colour, p.withSpeaker = r.withSpeaker;
+            p.at = r.at, p.nameKey = r.nameKey, p.colour = r.colour, p.withSpeaker = r.withSpeaker;
             // One line handed to both adds (if one calls the other) is one line.
             const bool twice = !g_pending.empty() && g_pending.back().text == p.text && r.at - g_pending.back().at < 300;
             if (!p.text.empty() && !twice) g_pending.push_back(p);
@@ -361,33 +434,42 @@ void tick(const Entity& me, ULONGLONG now) {
         }
         }
     }
-    // Each subtitle to its speaker: the ped whose voice the game named, else the ped speaking when it showed; one with
-    // nobody speaking yet waits a moment for its voice.
+    // Each subtitle to its speaker: for a line of the game's conversations, the ped its speaker's name key was found to
+    // be, or the ped of that name; else the ped speaking when it showed. One with nobody speaking yet waits a moment for
+    // its voice.
     for (auto it = g_pending.begin(); it != g_pending.end();) {
-        Entity who = me.valid() ? speakerByVoice(me, it->speaker) : Entity();
-        const bool byVoice = who.valid();
-        if (!who.valid() && me.valid()) who = speakerNow(me, it->name);
+        const auto nm = it->withSpeaker ? g_names.find(it->nameKey) : g_names.end();
+        const std::string shown = nm != g_names.end() ? nm->second : std::string();
+        const char* how = "";
+        Entity who = me.valid() && it->withSpeaker ? speakerOf(me, it->nameKey, shown, how) : Entity();
+        const bool byKey = who.valid();
+        if (!who.valid() && me.valid()) {
+            std::set<PedKey> others;  // the peds of the other speakers' keys
+            if (it->withSpeaker)
+                for (const auto& [key, ped] : g_byKey)
+                    if (key != it->nameKey) others.insert(ped);
+            who = speakerNow(me, it->name.empty() ? shown : it->name, others);
+        }
         if (!who.valid() && now - it->at < 1500) {
             ++it;
             continue;
         }
+        if (it->withSpeaker && !byKey) vote(it->nameKey, who);
         Line l;
-        l.text = it->text, l.name = it->name, l.speaker = who, l.you = who.valid() && who == me, l.at = it->at;
-        l.speakerHash = it->speaker;
+        l.text = it->text, l.name = it->name.empty() ? shown : it->name, l.speaker = who, l.you = who.valid() && who == me;
+        l.at = it->at, l.nameKey = it->nameKey;
         std::string voice;
         if (who.valid() && !l.you && g_toldVoice.insert(who.a ^ (who.b * 0x9E3779B97F4A7C15ull)).second)
             voice = ", voice held " + heldVoice(who);
-        std::string named;  // what the game said of the speaker, for the research: a voice of its conversations, or a hash
+        std::string named;  // the key of the speaker's name the game gave, its name when known, and how its ped was found
         if (it->withSpeaker) {
-            const std::string story = voices::storyLabel(it->speaker);
-            char b[64];
-            snprintf(b, sizeof(b), "; speaker %08x%s%s%s, colour %08x", it->speaker, story.empty() ? "" : " (", story.c_str(),
-                     story.empty() ? "" : ")", it->colour);
+            char b[96];
+            snprintf(b, sizeof(b), "; speaker %08x%s%s%s, colour %08x%s%s", it->nameKey, shown.empty() ? " (no name known)" : " (\"",
+                     shown.c_str(), shown.empty() ? "" : "\")", it->colour, *how ? ", " : "", how);
             named = b;
-            if (byVoice) named += ", found by its voice";
         }
         logf("game line: %s%s%s%s: \"%s\"", !who.valid() ? "nobody speaking near" : l.you ? "you" : npc::tag(who).c_str(),
-             l.name.empty() ? "" : (" (\"" + l.name + "\")").c_str(), voice.c_str(), named.c_str(), l.text.c_str());
+             it->name.empty() ? "" : (" (\"" + it->name + "\")").c_str(), voice.c_str(), named.c_str(), l.text.c_str());
         g_lines.push_back(std::move(l));
         it = g_pending.erase(it);
     }

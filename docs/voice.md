@@ -207,12 +207,16 @@ words tell the model what an NPC said just before you spoke to it, in quotes, in
 **A conversation of the game's own** (a mission's, a story character's) is subtitled by the game. With ViceHook 0.27 or
 later the mod reads those subtitles as the game shows them, gives each to its speaker, and tells the model what was said
 in that exchange when you talk to one of its people afterwards (`game line:` in the log). The game hands a conversation's
-line to its renderer with the speaker's hash (the renderer's add with a speaker, game+0x27F78E0 in build 1.0.2.1, named in
-[VISE](https://github.com/letilav0/VISE)): the line goes to the ped holding that voice near you, else to the ped speaking
-when it showed. The log's `game lines:` line at start says whether both adds are hooked ("with a speaker's ... too"). The
-voice the mission gives each of its people (`ADD_PED_TO_CONVERSATION`, a hash in build
-1.0.2.1) is what the mod speaks them in afterwards, with that voice's brief: the log says `voices: NPC #N now has voice ...`
-when a watched NPC takes it.
+line to its renderer with the key of the speaker's name in its text tables (the renderer's add with a speaker,
+game+0x27F78E0 in build 1.0.2.1, named in [VISE](https://github.com/letilav0/VISE)). With `ViceVersa.speakers.txt`
+([`speaker_names.py`](../tools/build-data/README.md#the-speakers-names)) the mod knows the name and gives the line to your
+character or to the ped near you that is that character, even while another still speaks (`by its name` in the log).
+Without it, or for a speaker it has no name for, a line goes to the ped speaking as it shows, and once two of a speaker's
+lines agree, the rest of that speaker's lines go to that ped (`game lines: speaker ... is NPC #N from now on`). The words
+are in your game's language; the model is told they were spoken in English. The log's `game lines:` line at start says
+whether both adds are hooked ("with a speaker's ... too") and how many names the file gives. The voice the mission gives
+each of its people (`ADD_PED_TO_CONVERSATION`, a hash in build 1.0.2.1) is what the mod speaks them in afterwards, with
+that voice's brief: the log says `voices: NPC #N now has voice ...` when a watched NPC takes it.
 
 ### Default voices (no game data)
 

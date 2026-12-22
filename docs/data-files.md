@@ -46,6 +46,7 @@ None of it is required: [first-run.md](first-run.md) says what each file adds, a
 | `ViceVersa.personas.txt`, `ViceVersa.voiceprofiles.jsonl`, `ViceVersa.voicegenders*.txt` | a persona and measurements per voice | made from the above |
 | `ViceVersa.streets.txt`, `ViceVersa.places.txt`, `ViceVersa.looks.txt` | street, interior and ped-model names | your game's map data; samples in [`config/`](../config) |
 | `ViceVersa.characters.txt` | the story's characters by voice, `<voice>\|<name>\|<persona>\|<relation>\|<models>`: who they are, what they are to Jason and to Lucia (`{you}`), and the ped models they are known by when their voice cannot be read | a language model reading your game's conversations (`tools/build-data/story_dossiers.py`), or you |
+| `ViceVersa.speakers.txt` | the names the game's conversations show their speakers by, `<name key> <name>`, for the characters of `ViceVersa.characters.txt` | your game's text tables (`tools/build-data/speaker_names.py`) |
 
 `ViceVersa.personas.txt` and `ViceVersa.looks.txt` are partly *written by you* (the launcher edits them), but their voice ids
 and base content come from the game, so treat them as private too.

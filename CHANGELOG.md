@@ -60,9 +60,13 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   the ped speaking. When you talk to one of its people afterwards, the model is told the words of that exchange, and the
   Live tab lists them. The game shows its conversations' lines through a second function of its renderer, the add with a
   speaker (named in [VISE](https://github.com/letilav0/VISE), MIT), and the mod reads both: before, it read only the plain
-  add, and not one line of a mission was taken in play, with the game's subtitles on and the lines on screen. A line goes
-  to the ped whose voice the game names for it, when that is your character or a ped a conversation gave that voice, else
-  to the ped speaking when it showed. Not checked in play yet.
+  add, and not one line of a mission was taken in play, with the game's subtitles on and the lines on screen. The game
+  gives each line the key of its speaker's name in its text tables: `ViceVersa.speakers.txt` names those of the
+  characters the mod knows (`tools/build-data/speaker_names.py`), and a line goes to your character or to the ped near
+  you that is that character, even while another still speaks. A speaker with no known name is tied to the ped speaking
+  as two of its lines show. In the first conversation read in play, one line of ten had gone to the wrong one of its two
+  speakers before. The words are in the game's language (a French game's subtitles are French); the model is told they
+  were spoken in English. ([docs](docs/voice.md#subtitles))
 - `make_refs.py`: the takes it picks spread over the voice's contexts, as they were meant to (they did not).
 - Builds against the ViceHook 0.27 SDK; the newer functions are looked up at run time, so ViceHook 0.3.4 still loads it.
 - Voice engine choice in the launcher: `omni` (audio.cpp, the default) or `LuxTTS` (a second voice out, `scripts/luxtts-server.py`,

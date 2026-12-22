@@ -147,7 +147,9 @@ struct GameTalk {
 
 // A conversation of the game's own (a mission's lines, a scripted exchange) in the last few minutes: the model must not
 // act as if they had never met when the player thanks them for what was said. Its words, when the game showed them as
-// subtitles (gamelines.h): the last of that exchange, who said each; else only that it happened.
+// subtitles (gamelines.h): the last of that exchange, who said each; else only that it happened. The words are the
+// subtitles' language (a French game's are French): the model is told they were spoken in English, so that it neither
+// answers in that language nor takes the NPC for one who speaks it.
 GameTalk addGameTalk(const npc::Watch& w, dlg::Mind& m, ULONGLONG now) {
     GameTalk talk;
     talk.secondsAgo = w.gameTalkAt && now >= w.gameTalkAt ? static_cast<long long>((now - w.gameTalkAt) / 1000) : -1;
@@ -163,7 +165,8 @@ GameTalk addGameTalk(const npc::Watch& w, dlg::Mind& m, ULONGLONG now) {
                     l.text + "\"";
         }
         m.scene += std::string(" ") + (ago < 60000 ? "Just before" : "A few minutes before") + ", " + he(w.male) +
-                   " was in an exchange that was part of something going on here. Its last words, as they were said:" + said + " " +
+                   " was in an exchange that was part of something going on here. Its last words (quoted here perhaps in "
+                   "another language; they were spoken in English):" + said + " " +
                    He(w.male) + " remembers all of it and does not contradict it.";
     } else if (talk.secondsAgo >= 0 && talk.secondsAgo <= 300) {
         const bool withYou = std::find(w.prior.begin(), w.prior.end(), std::string("SpokeToPlayer")) != w.prior.end();

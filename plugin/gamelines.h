@@ -1,11 +1,17 @@
 // What the game's own conversations say: the words of the subtitles the game shows (a mission's lines, a story
-// character's), taken as its subtitle renderer is handed them, each given to its speaker: the ped whose voice the game names
-// for the line, else the ped speaking when it showed. The model is told what an NPC said in such an exchange, and with
-// whom, instead of only that it had one.
+// character's), taken as its subtitle renderer is handed them, each given to its speaker. The model is told what an NPC
+// said in such an exchange, and with whom, instead of only that it had one.
 //
 // Needs ViceHook 0.27 or later (gameFn "uilog.subtitle.add" and hookInstall, looked up so an older ViceHook still loads
 // the plugin). Two functions are hooked, the add and the add with a speaker (0x1F0 after it), each only when its first
 // bytes are those of the build studied. Lines the mod hands the same renderer itself (subtitle.h) are not taken.
+//
+// A line of the game's conversations comes with the key of its speaker's name in the game's text tables (not a voice).
+// ViceVersa.speakers.txt names the keys of the characters the mod knows (tools/build-data/speaker_names.py): the line goes
+// to your character, or to the ped near you that is that character (by the voice a conversation gave it, or its own). A
+// key with no name goes to the ped speaking as its line shows, and is that ped's for the session once two of its lines
+// agree. A line with no speaker goes to the ped speaking as it shows. The words are those of the game's language: a
+// French game's subtitles are French, although the characters speak English.
 //
 // The conversations the game's scripts set up are watched too (nativeWatch): CREATE_NEW_SCRIPTED_CONVERSATION and the
 // current line are logged for the research; ADD_PED_TO_CONVERSATION gives a ped a voice (a name, or in build 1.0.2.1 its
@@ -16,7 +22,9 @@
 //
 // Up to 2026-12-22, no subtitle of the game's own conversations was taken in play (no "game line:" in ViceVersa.log), with
 // the game's subtitles on and a mission's lines on screen: they go through the renderer's add with a speaker
-// (AddSubtitleSpeaker), which is hooked too since then.
+// (AddSubtitleSpeaker), which is hooked too since then. The first conversation read that way (two story characters on a
+// stoop, ten lines) gave each speaker one key throughout; the ped speaking as a line showed was the wrong one for one line
+// of ten, where the two voices overlapped.
 #pragma once
 
 #include <windows.h>
@@ -30,11 +38,11 @@ namespace gamelines {
 
 struct Line {
     std::string text;      // the words, the markup taken out
-    std::string name;      // the speaker's name when the subtitle gives one ("Steve: ..."), else ""
-    Entity speaker;        // the ped that was speaking when it showed; none when nobody near was
+    std::string name;      // the speaker's name: the subtitle's ("Steve: ..."), else its name key's; else ""
+    Entity speaker;        // the ped that said it; none when nobody near was found
     bool you = false;      // the speaker was your character
     ULONGLONG at = 0;
-    uint32_t speakerHash = 0;  // the speaker the game gave a line of its conversations (AddSubtitleSpeaker), else 0
+    uint32_t nameKey = 0;  // the key of the speaker's name a line of the game's conversations came with, else 0
 };
 
 // The hook and the watchers, from the script fiber at start. `module`: this plugin, for hookInstall.
