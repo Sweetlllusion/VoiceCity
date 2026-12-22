@@ -156,6 +156,10 @@ plugin\build\Release\llmtest.exe talk scene=2            # the scene before the 
 Both find the log and the ini in your mods folder (or take a log path, and `ini=<path>`). The log does not say which recorded
 lines an NPC's voice had, so the replay offers the usual list; everything else is as it was. Each turn is one request.
 
+`llmtest system-prompt` prints the system prompt itself, as the mod sends it with the built-in prompts; add `prompts` to use
+your mods folder's `ViceVersa.prompts.txt` instead (or `prompts=<path>`), `json` for the JSON answer format, `lucia` to play
+Lucia. It sends nothing.
+
 ## Running a model locally
 
 ### llama.cpp (recommended)

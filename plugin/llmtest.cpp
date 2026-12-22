@@ -1979,6 +1979,30 @@ int main(int argc, char** argv) {
         printf("%4lu ms: done, ok %d status %d\n", GetTickCount() - t0, r.ok, r.status);
         return 0;
     }
+    // llmtest system-prompt [json] [lucia] [prompts[=<path>]]: the system prompt as the mod sends it, with the built-in prompts
+    // or, given `prompts`, those of the mods folder's ViceVersa.prompts.txt (or of the file named). Nothing is sent.
+    if (argc >= 2 && std::string(argv[1]) == "system-prompt") {
+        dlg::You you;
+        for (int i = 2; i < argc; i++) {
+            const std::string a = argv[i];
+            if (a == "json") dlg::g_answerFormat = dlg::Format::Json;
+            if (a == "lucia") you.name = "Lucia", you.male = false;
+            if (a == "prompts" || a.rfind("prompts=", 0) == 0) {
+                const std::string path = modsFile(a.size() > 8 ? a.substr(8) : std::string(), "ViceVersa.prompts.txt");
+                if (path.empty() || !std::ifstream(path).good()) {
+                    fprintf(stderr, "No ViceVersa.prompts.txt found: give prompts=<path>.\n");
+                    return 1;
+                }
+                const int n = MultiByteToWideChar(CP_ACP, 0, path.data(), static_cast<int>(path.size()), nullptr, 0);  // argv is ANSI
+                std::wstring wide(static_cast<size_t>(n), L'\0');
+                MultiByteToWideChar(CP_ACP, 0, path.data(), static_cast<int>(path.size()), wide.data(), n);
+                prompts::load(wide);
+            }
+        }
+        for (int i = 0; i < dlg::kYouLineCount; i++) you.lines.push_back(dlg::kYouLines[i].name);
+        fputs(dlg::systemPrompt(you).c_str(), stdout);
+        return 0;
+    }
     if (argc >= 3 && std::string(argv[1]) == "--write-prompt-defaults") {  // llmtest --write-prompt-defaults <file>: the built-in prompt text, as the launcher shows it
         FILE* f = fopen(argv[2], "wb");
         if (!f) return 1;

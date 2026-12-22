@@ -41,6 +41,10 @@ All four checks run without the game ([docs/development.md](docs/development.md)
 - `python -I tools/check-settings.py --markdown` (every ini key needs a schema entry; regenerates docs/settings.md)
 - `node --test launcher/test/lib.test.js`
 
+To read the system prompt the mod sends (after a change to `director.cpp` or to a built-in prompt):
+`llmtest.exe system-prompt` (add `json` for the JSON answer format, `lucia` to play Lucia, `prompts=<path>` for a prompts
+file instead of the built-in text).
+
 The plugin itself needs ViceHook's SDK ([docs/building.md](docs/building.md)). Python scripts run with `python -I`.
 
 ## Rules
