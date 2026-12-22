@@ -48,8 +48,10 @@ struct Settings {
 };
 inline Settings g_settings;
 
-void load();  // the two files and the settings, from the mods folder
-bool ready();
+// Once, at startup, from the mods folder: the settings (ViceVersa.voice.ini), the voice profiles and twins, the voices'
+// sexes, the index of repertoires (ViceVersa.voices.txt), the lines (ViceVersa.lines.txt) and the story voices with a clip.
+void load();
+bool ready();  // the index was found: identify() can answer
 
 // The ped's voice (asked once, then remembered while the ped exists). `pin`: set the voice of an ambiguous ped.
 // A story character's voice (one of the game's conversations, with a clip) is found by what the game's memory holds,

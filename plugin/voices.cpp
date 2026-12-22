@@ -238,6 +238,105 @@ bool wantsPin(const Id& id) {
     return g_settings.pin && id.voice && !id.genderWrong && !id.read && (id.candidates > 1 || id.distance > 0);
 }
 
+// --- The files load() reads, in its order.
+
+// The sex of a voice, from two files read after the profiles, the measured one last so it wins: ViceVersa.voicegenders.txt
+// is learned in game from exact matches (sparse, certain), ViceVersa.voicegenders.audio.txt is measured on the voice's
+// own recordings by tools/voice-profiles.py (an age-gender classifier on the reference clip and on every take; the game's
+// own table wins there). Clone pitch, the first method, disagreed with it on 32% of voices and was dropped. One voice a
+// line: "<voice hex> male|female".
+void loadGenders(const std::wstring& path, const char* label) {
+    size_t n = 0;
+    std::istringstream in(readFile(path));
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        char hexs[16] = "";
+        char sex[16] = "";
+        if (sscanf_s(line.c_str(), "%15s %15s", hexs, unsigned(sizeof(hexs)), sex, unsigned(sizeof(sex))) != 2) continue;
+        uint32_t voice = static_cast<uint32_t>(strtoul(hexs, nullptr, 16));
+        if (voice) g_voiceMale[voice] = strncmp(sex, "male", 4) == 0, n++;
+    }
+    if (n) logf("voices: %zu voices whose sex is %s", n, label);
+}
+
+// A voice's mask: one big hex number, bit 0 last; bit i set when the voice has lines for probe i.
+std::vector<uint64_t> maskBits(std::string hexs) {
+    std::vector<uint64_t> bits((g_probes.size() + 63) / 64, 0);
+    while (!hexs.empty() && (hexs.back() == '\r' || hexs.back() == ' ')) hexs.pop_back();
+    for (size_t i = 0; i < hexs.size(); i++) {
+        char c = hexs[hexs.size() - 1 - i];
+        unsigned d = c >= 'a' ? c - 'a' + 10 : c >= 'A' ? c - 'A' + 10 : c - '0';
+        for (int b = 0; b < 4; b++)
+            if (d >> b & 1) {
+                size_t bit = i * 4 + static_cast<size_t>(b);
+                if (bit / 64 < bits.size()) bits[bit / 64] |= 1ull << (bit % 64);
+            }
+    }
+    return bits;
+}
+
+// ViceVersa.voices.txt (tools/build-data/make_fingerprint.py): the probes ("probe <context hash>"), then each voice's repertoire over them
+// ("voice <voice hex> <mask>"). Voices with the same mask share a speaker() (the lowest of them).
+void loadIndex() {
+    std::istringstream in(readFile(g_dir + L"\\ViceVersa.voices.txt"));
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.rfind("probe ", 0) == 0) {
+            g_probes.push_back(static_cast<uint32_t>(strtoul(line.c_str() + 6, nullptr, 16)));
+        } else if (line.rfind("voice ", 0) == 0) {
+            size_t sp = line.find(' ', 6);
+            if (sp == std::string::npos) continue;
+            g_masks.push_back({static_cast<uint32_t>(strtoul(line.c_str() + 6, nullptr, 16)), maskBits(line.substr(sp + 1))});
+        }
+    }
+    std::map<std::vector<uint64_t>, uint32_t> lowest;  // a mask -> the lowest voice that has it
+    for (const VoiceMask& m : g_masks) {
+        auto [it, fresh] = lowest.emplace(m.bits, m.id);
+        if (!fresh && m.id < it->second) it->second = m.id;
+    }
+    for (const VoiceMask& m : g_masks) g_speaker[m.id] = lowest[m.bits];
+}
+
+// ViceVersa.lines.txt (tools/build-data/make_lines.py): "player male|female <voice hex>" for the protagonists' voices, then for each
+// voice "v <voice hex>" and its takes, one a line: "<context>\t<variation>\t<milliseconds>\t<words>". Returns the takes read.
+size_t loadLines() {
+    size_t takes = 0;
+    std::istringstream in(readFile(g_dir + L"\\ViceVersa.lines.txt"));
+    std::string line;
+    std::unordered_map<std::string, std::vector<Take>>* cur = nullptr;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("player ", 0) == 0) {
+            bool male = line.compare(7, 4, "male") == 0;
+            size_t sp = line.find(' ', 7);
+            if (sp != std::string::npos) g_playerVoice[male ? 1 : 0] = static_cast<uint32_t>(strtoul(line.c_str() + sp + 1, nullptr, 16));
+        } else if (line.rfind("v ", 0) == 0) {
+            cur = &g_lines[static_cast<uint32_t>(strtoul(line.c_str() + 2, nullptr, 16))];
+        } else if (cur && !line.empty()) {
+            size_t a = line.find('\t'), b = a == std::string::npos ? a : line.find('\t', a + 1),
+                   c = b == std::string::npos ? b : line.find('\t', b + 1);
+            if (c == std::string::npos) continue;
+            (*cur)[line.substr(0, a)].push_back({atoi(line.c_str() + a + 1), atoi(line.c_str() + b + 1), line.substr(c + 1)});
+            takes++;
+        }
+    }
+    return takes;
+}
+
+// ViceVersa.refs\story\story.idx (tools/build-data/make_story_refs.py): "<voice> <label> <seconds> <lines> <f0> <sex>"
+// for each voice of the game's conversations; seconds 0 means no clip, and such a voice is left out of g_story.
+void loadStory() {
+    std::istringstream in(readFile(g_dir + L"\\ViceVersa.refs\\story\\story.idx"));
+    std::string line;
+    while (std::getline(in, line)) {
+        char v[16] = "", label[96] = "";
+        float secs = 0;
+        if (sscanf_s(line.c_str(), "%15s %95s %f", v, unsigned(sizeof(v)), label, unsigned(sizeof(label)), &secs) == 3 && secs > 0)
+            g_story[static_cast<uint32_t>(strtoul(v, nullptr, 16))] = label;
+    }
+}
+
 }  // namespace
 
 void load() {
@@ -245,99 +344,14 @@ void load() {
     loadProfiles();
     for (const auto& p : g_profiles)
         if (p.second.sex >= 0) g_voiceMale[p.first] = p.second.sex == 1;  // the two files below, which can only agree, still win
-    // The sex of a voice, from two files, the measured one last so it wins: ViceVersa.voicegenders.txt is learned in
-    // game from exact matches (sparse, certain), ViceVersa.voicegenders.audio.txt is measured on the voice's own
-    // recordings by tools/voice-profiles.py (an age-gender classifier on the reference clip and on every take; the
-    // game's own table wins there). Clone pitch, the first method, disagreed with it on 32% of voices and was dropped.
-    auto loadGenders = [](const std::wstring& path, const char* label) {
-        size_t n = 0;
-        std::string s = readFile(path);
-        std::istringstream in(s);
-        std::string line;
-        while (std::getline(in, line)) {
-            if (line.empty() || line[0] == '#') continue;
-            char hexs[16] = "";
-            char sex[16] = "";
-            if (sscanf_s(line.c_str(), "%15s %15s", hexs, unsigned(sizeof(hexs)), sex, unsigned(sizeof(sex))) != 2) continue;
-            uint32_t voice = static_cast<uint32_t>(strtoul(hexs, nullptr, 16));
-            if (voice) g_voiceMale[voice] = strncmp(sex, "male", 4) == 0, n++;
-        }
-        if (n) logf("voices: %zu voices whose sex is %s", n, label);
-    };
     loadGenders(g_dir + L"\\ViceVersa.voicegenders.txt", "known from an exact match in game");
     loadGenders(g_dir + L"\\ViceVersa.voicegenders.audio.txt", "measured on the voice's own recordings");
-    {
-        std::string s = readFile(g_dir + L"\\ViceVersa.voices.txt");
-        std::istringstream in(s);
-        std::string line;
-        while (std::getline(in, line)) {
-            if (line.rfind("probe ", 0) == 0) {
-                g_probes.push_back(static_cast<uint32_t>(strtoul(line.c_str() + 6, nullptr, 16)));
-            } else if (line.rfind("voice ", 0) == 0) {
-                size_t sp = line.find(' ', 6);
-                if (sp == std::string::npos) continue;
-                VoiceMask m;
-                m.id = static_cast<uint32_t>(strtoul(line.c_str() + 6, nullptr, 16));
-                m.bits.assign((g_probes.size() + 63) / 64, 0);
-                std::string hexs = line.substr(sp + 1);
-                while (!hexs.empty() && (hexs.back() == '\r' || hexs.back() == ' ')) hexs.pop_back();
-                // The mask is one big hex number, bit 0 last.
-                for (size_t i = 0; i < hexs.size(); i++) {
-                    char c = hexs[hexs.size() - 1 - i];
-                    unsigned d = c >= 'a' ? c - 'a' + 10 : c >= 'A' ? c - 'A' + 10 : c - '0';
-                    for (int b = 0; b < 4; b++)
-                        if (d >> b & 1) {
-                            size_t bit = i * 4 + static_cast<size_t>(b);
-                            if (bit / 64 < m.bits.size()) m.bits[bit / 64] |= 1ull << (bit % 64);
-                        }
-                }
-                g_masks.push_back(std::move(m));
-            }
-        }
-        std::map<std::vector<uint64_t>, uint32_t> lowest;  // a mask -> the lowest voice that has it
-        for (const VoiceMask& m : g_masks) {
-            auto [it, fresh] = lowest.emplace(m.bits, m.id);
-            if (!fresh && m.id < it->second) it->second = m.id;
-        }
-        for (const VoiceMask& m : g_masks) g_speaker[m.id] = lowest[m.bits];
-    }
-    size_t takesN = 0;
-    {
-        std::string s = readFile(g_dir + L"\\ViceVersa.lines.txt");
-        std::istringstream in(s);
-        std::string line;
-        std::unordered_map<std::string, std::vector<Take>>* cur = nullptr;
-        while (std::getline(in, line)) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            if (line.rfind("player ", 0) == 0) {  // player male|female <voice hex>
-                bool male = line.compare(7, 4, "male") == 0;
-                size_t sp = line.find(' ', 7);
-                if (sp != std::string::npos) g_playerVoice[male ? 1 : 0] = static_cast<uint32_t>(strtoul(line.c_str() + sp + 1, nullptr, 16));
-            } else if (line.rfind("v ", 0) == 0) {
-                cur = &g_lines[static_cast<uint32_t>(strtoul(line.c_str() + 2, nullptr, 16))];
-            } else if (cur && !line.empty()) {
-                size_t a = line.find('\t'), b = a == std::string::npos ? a : line.find('\t', a + 1),
-                       c = b == std::string::npos ? b : line.find('\t', b + 1);
-                if (c == std::string::npos) continue;
-                (*cur)[line.substr(0, a)].push_back(
-                    {atoi(line.c_str() + a + 1), atoi(line.c_str() + b + 1), line.substr(c + 1)});
-                takesN++;
-            }
-        }
-    }
-    {  // "<voice> <label> <seconds> <lines> <f0> <sex>"; seconds 0: no clip
-        std::istringstream in(readFile(g_dir + L"\\ViceVersa.refs\\story\\story.idx"));
-        std::string line;
-        while (std::getline(in, line)) {
-            char v[16] = "", label[96] = "";
-            float secs = 0;
-            if (sscanf_s(line.c_str(), "%15s %95s %f", v, unsigned(sizeof(v)), label, unsigned(sizeof(label)), &secs) == 3 && secs > 0)
-                g_story[static_cast<uint32_t>(strtoul(v, nullptr, 16))] = label;
-        }
-    }
+    loadIndex();
+    const size_t takes = loadLines();
+    loadStory();
     logf("voices: %zu probes, %zu voices with a repertoire, %zu with lines (%zu takes), %zu voices of the game's conversations "
          "with a clip; subtitles %s, voice pinning %s",
-         g_probes.size(), g_masks.size(), g_lines.size(), takesN, g_story.size(), g_settings.subtitles ? "on" : "off",
+         g_probes.size(), g_masks.size(), g_lines.size(), takes, g_story.size(), g_settings.subtitles ? "on" : "off",
          g_settings.pin ? "on" : "off");
 }
 
