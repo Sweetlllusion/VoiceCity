@@ -28,13 +28,14 @@ namespace {
 
 // ViceHook's functions newer than the SDK the plugin must still load under (0.3.4): looked up by name.
 // The types are declared here, as ViceHook 0.27's main.h has them, so the plugin also builds against an older SDK.
+// No eventSubscribe to mission_started / mission_ended: while a plugin listens to them, ViceHook searches the script
+// heaps on the game's frame (100 to 300 ms) every 20 times what the last search took. Up to 2026-12-22 the plugin did, only
+// to log them: none was ever logged, and the game hitched for 160 ms every 3.2 s.
 using Watcher = void (*)(uint64_t id, const uint64_t* args, int argc, const uint64_t* ret);
-using EventHandler = void (*)(const char* name, const char* json, void* ctx);
 using GameFnFn = void* (*)(const char*);
 using HookInstallFn = int (*)(HMODULE, void*, void*, void**, const void*, int);
 using NativeWatchFn = BOOL (*)(uint64_t, Watcher);
 using MemReadFn = BOOL (*)(const void*, void*, size_t);
-using EventSubscribeFn = int (*)(HMODULE, const char*, EventHandler, void*);
 MemReadFn g_memRead;
 
 // The conversation natives the game's scripts call (ids of the native table this plugin's natives.h comes from).
@@ -153,8 +154,6 @@ void onCurrentLine(uint64_t, const uint64_t* args, int argc, const uint64_t* ret
           GetTickCount64()});
 }
 
-void onMission(const char* name, const char* json, void*) { logf("game conversation: event %s %s", name, json ? json : ""); }
-
 // A line waiting for its speaker: the voice may start a moment after the words show.
 struct Pending {
     std::string text, name;
@@ -259,7 +258,6 @@ void start(HMODULE module) {
     auto gameFn = reinterpret_cast<GameFnFn>(GetProcAddress(vh, "gameFn"));
     auto hookInstall = reinterpret_cast<HookInstallFn>(GetProcAddress(vh, "hookInstall"));
     auto nativeWatchFn = reinterpret_cast<NativeWatchFn>(GetProcAddress(vh, "nativeWatch"));
-    auto subscribe = reinterpret_cast<EventSubscribeFn>(GetProcAddress(vh, "eventSubscribe"));
     g_memRead = reinterpret_cast<MemReadFn>(GetProcAddress(vh, "memRead"));
     void* add = gameFn ? gameFn("uilog.subtitle.add") : nullptr;
     int hook = 0;
@@ -271,13 +269,12 @@ void start(HMODULE module) {
         for (auto [id, fn] : {std::pair<uint64_t, Watcher>{kCreateConversation, &onCreate}, {kAddPedToConversation, &onAddPed},
                               {kCurrentLine, &onCurrentLine}})
             watched += nativeWatchFn(id, fn) ? 1 : 0;
-    if (subscribe) subscribe(module, "mission_started", &onMission, nullptr), subscribe(module, "mission_ended", &onMission, nullptr);
-    logf("game lines: %s; %d of 3 conversation natives watched%s",
+    logf("game lines: %s; %d of 3 conversation natives watched",
          hook ? "the game's subtitles are read as they show"
               : !gameFn ? "this ViceHook has no gameFn (0.20 or later has): the game's subtitles are not read"
               : !add    ? "this game build's subtitle renderer was not found: its subtitles are not read"
                         : "the subtitle renderer could not be hooked (ViceHook.log says why): its subtitles are not read",
-         watched, subscribe ? ", missions' start and end logged" : "");
+         watched);
 }
 
 void tick(const Entity& me, ULONGLONG now) {

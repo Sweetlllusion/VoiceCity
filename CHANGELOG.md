@@ -164,6 +164,9 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- **The game hitched for about 160 ms every few seconds, all session long**: the mod asked ViceHook for the missions'
+  start and end, only to log them (none ever was). While a plugin asks, ViceHook searches the game's script heaps on the
+  game's frame, 100 to 300 ms each time, every 20 times what the last search took. The mod no longer asks.
 - **Insert (reload the plugins) switched the mod off for the rest of the game**: the audio thread held the plugin until
   told to stop, and only the plugin's unloading told it, so the old copy was never unloaded. It kept its claim to the game,
   and every new copy stood aside ("another copy of Vice Versa runs in this game"). The mod now lets go in ViceHook's unload

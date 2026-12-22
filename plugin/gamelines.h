@@ -9,8 +9,9 @@
 // The conversations the game's scripts set up are watched too (nativeWatch): CREATE_NEW_SCRIPTED_CONVERSATION and the
 // current line are logged for the research; ADD_PED_TO_CONVERSATION gives a ped a voice (a name, or in build 1.0.2.1 its
 // hash), the id of a story voice (voiceGiven), so voices::identify plays a mission's character in the voice the mission
-// gives it, and with its brief. With the missions' start and end (events), they are the "game conversation:" lines of
-// ViceVersa.log, with the voice the game holds for each speaker.
+// gives it, and with its brief. They are the "game conversation:" lines of ViceVersa.log, with the voice the game holds for
+// each speaker. The missions' start and end are not asked for: ViceHook's check for them stalls the game's frame
+// (gamelines.cpp).
 //
 // Up to 2026-12-22, no subtitle of the game's own conversations was taken in play (no "game line:" in ViceVersa.log): either
 // the game's subtitles were off, or its conversations show theirs through another function.
