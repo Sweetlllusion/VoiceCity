@@ -4,12 +4,12 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
 #include "actor.h"
 #include "ambientfile.h"
-#include "instance.h"
 #include "live.h"
 #include "log.h"
 #include "mind.h"
@@ -63,20 +63,9 @@ void load() {
         logf("ambient: ambient_subtitles=0, the game's own lines get no subtitles");
         return;
     }
-    // The thread holds the DLL (instance::hold) and lets it go as it ends, so a reload (Insert) can't unmap the code it runs.
-    HMODULE self = instance::hold();
-    if (!self) return;
+    // A std::thread holds the DLL until it returns (instance.h), so a reload (Insert) can't unmap the code it runs.
     g_path = g_dir + L"\\ViceVersa.ambient.txt";
-    HANDLE t = CreateThread(
-        nullptr, 0,
-        [](LPVOID m) -> DWORD {
-            read(g_path);
-            instance::letGo(static_cast<HMODULE>(m));
-            return 0;
-        },
-        self, 0, nullptr);
-    if (t) CloseHandle(t);
-    else FreeLibrary(self);
+    std::thread([] { read(g_path); }).detach();
 }
 
 void shutdown() { g_stop = true; }

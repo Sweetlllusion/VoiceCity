@@ -419,8 +419,8 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
 }
 
 // ViceHook's reload (Insert, the console's `reload`) runs this on the script thread just before it frees this copy and
-// loads the next (instance.h): the claim goes first, so the next copy runs; then our threads are told to stop. They hold
-// the DLL until they end (instance::hold), so it is unmapped once none runs our code. It can't wait: it only asks.
+// loads the next (instance.h): the claim goes first, so the next copy runs; then our threads are told to stop. Each holds
+// the DLL until it returns (std::thread, instance.h), so it is unmapped once none runs our code. It can't wait: it only asks.
 void onUnload() {
     if (instance::live(g_module)) logf("ViceHook is reloading the plugins: this copy lets the next one run");
     instance::release(g_module);
@@ -463,7 +463,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         keyboardHandlerRegister(onKey);
         registerUnload(module);
     } else if (reason == DLL_PROCESS_DETACH) {
-        // After a reload this may come late, on the last of our threads to end (instance::hold): what it does is safe
+        // After a reload this may come late, on the last of our threads to return (instance.h): what it does is safe
         // from any thread, and the claim it would give up went in onUnload already.
         keyboardHandlerUnregister(onKey);
         scriptUnregister(module);

@@ -95,7 +95,8 @@ that the same 600 invented personas are generated, bit for bit, so a change to t
 - A late answer is dropped for the turn it belonged to (`model`).
 - A reload (Insert) runs the plugin's unload handler (ViceHook's `unloadHandlerRegister`, `viceversa.cpp`): the copy gives
   up its claim to the game, so the next copy runs (`instance.h`), and tells its threads (audio, the model link, the ambient
-  read) to stop. Each of them holds the DLL until it ends (`instance::hold`), so no code is unmapped under one.
+  read) to stop. Each is a `std::thread`, which holds the DLL until its function returns (the C runtime's
+  `_beginthreadex`), so no code is unmapped under one. None may end itself with `ExitThread`: that reference would stay.
 - Files are opened with sharing allowed, so the launcher can read them while the game runs; the launcher refuses to *change*
   the plugin's own files (memory) while the game is open.
 - `plugin/CMakeLists.txt` links the runtime statically; the plugin has no dependencies beside Windows, ViceHook and miniaudio.

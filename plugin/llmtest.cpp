@@ -720,8 +720,6 @@ static void testOneLiveCopy() {
     SetEnvironmentVariableW(L"VICEVERSA_LIVE_COPY", nullptr);
     CHECK(!instance::isViceHookCopy(GetModuleHandleW(nullptr)));  // this program, run in place
     CHECK(instance::viceHookLoad(GetModuleHandleW(nullptr)) == 0);
-    CHECK(instance::hold() == nullptr);  // a program is never unloaded: nothing for a thread to hold
-    instance::letGo(nullptr);            // returns, and the thread ends as usual
 }
 
 // A voice record named back (pedvoice.h): a manager and its chunks laid out as build 1.0.2.1 has them. Twins are two

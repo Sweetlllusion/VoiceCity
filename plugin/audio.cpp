@@ -15,8 +15,6 @@
 #include <thread>
 #include <vector>
 
-#include "instance.h"
-
 // Only what we use: WASAPI, WAV decoding, the engine. No encoders, generators, other formats or backends.
 #define MA_ENABLE_ONLY_SPECIFIC_BACKENDS
 #define MA_ENABLE_WASAPI
@@ -92,11 +90,11 @@ void post(std::function<void()> f) {
         g_tasks.push_back(std::move(f));
         if (!g_threadStarted) {
             g_threadStarted = true;
-            // The thread holds the DLL (instance::hold): a reload frees the plugin while this thread still closes the
-            // devices, and code unmapped under it would crash the game. shutdown (ViceHook's unload handler) ends it.
-            std::thread([held = instance::hold()] {
+            // A std::thread holds the DLL until it returns (instance.h): a reload frees the plugin while this thread
+            // still closes the devices. shutdown (ViceHook's unload handler) ends it.
+            std::thread([] {
                 // COM for WASAPI, on the thread that touches the devices.
-                CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
                 for (;;) {
                     std::function<void()> t;
                     {
@@ -108,7 +106,7 @@ void post(std::function<void()> f) {
                     }
                     t();
                 }
-                instance::letGo(held);
+                if (com) CoUninitialize();
             }).detach();
         }
     }

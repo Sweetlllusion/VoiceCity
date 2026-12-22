@@ -9,11 +9,14 @@
 // The claim lives in the process's environment, with the process id, so a variable a child process inherits means nothing.
 //
 // A reload (Insert) ends every plugin's script, frees the plugins, then loads them all again as a new load. The running copy
-// gives its claim up in ViceHook's unload handler (viceversa.cpp), not in DLL_PROCESS_DETACH: its threads hold the DLL (hold)
-// until they end, so the detach may come seconds after the next copy has loaded. Insert itself never reaches a plugin's
-// keyboard handler: ViceHook keeps its own keys. Up to 2026-12-22 the audio thread waited for a stop that only the detach
-// sent, so a reload left the old copy mapped with its script ended and its claim kept, and every new copy stood aside: no
-// mod at all until the game was restarted. A claim of an earlier load now loses to the reload's copy whatever kept it.
+// gives its claim up in ViceHook's unload handler (viceversa.cpp), not in DLL_PROCESS_DETACH: its threads hold the DLL until
+// they end, so the detach may come seconds after the next copy has loaded. (A std::thread holds the DLL its function is in:
+// _beginthreadex takes a reference, and lets it go with FreeLibraryAndExitThread as the function returns. So our threads
+// return once told to stop, and none ends itself otherwise: an ExitThread of ours would keep that reference for good.)
+// Insert itself never reaches a plugin's keyboard handler: ViceHook keeps its own keys. Up to 2026-12-22 the threads waited
+// for a stop that only the detach sent, so a reload left the old copy mapped with its script ended and its claim kept, and
+// every new copy stood aside: no mod at all until the game was restarted. A claim of an earlier load now loses to the
+// reload's copy whatever kept it.
 #pragma once
 
 #include <windows.h>
@@ -42,12 +45,5 @@ bool live(const void* self);
 void release(const void* self);
 // What holds the claim now, for the log: "a copy ViceHook made", "a copy loaded in place", or "nothing".
 std::string holder();
-
-// A thread of ours that may still run when ViceHook frees this copy holds the DLL: hold() as the thread is made, letGo()
-// as its last call. The DLL is then unmapped only once no thread of ours runs its code. hold() gives null in a program
-// (llmtest: nothing to hold); letGo(null) returns, so the thread ends as usual. letGo(a DLL) frees it and ends the thread
-// at once (FreeLibraryAndExitThread): nothing of ours runs after.
-HMODULE hold();
-void letGo(HMODULE held);
 
 }  // namespace instance

@@ -85,15 +85,4 @@ std::string holder() {
     const Claim c = current();
     return c.rank == kViceHookCopy ? "a copy ViceHook made" : c.rank == kInPlace ? "a copy loaded in place" : "nothing";
 }
-
-HMODULE hold() {
-    HMODULE self = nullptr;
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&hold), &self)) return nullptr;
-    return self == GetModuleHandleW(nullptr) ? nullptr : self;  // the program itself is never unloaded
-}
-
-void letGo(HMODULE held) {
-    if (held) FreeLibraryAndExitThread(held, 0);
-}
-
 }  // namespace instance
