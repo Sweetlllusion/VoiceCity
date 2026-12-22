@@ -31,6 +31,7 @@ constexpr ULONGLONG kIdleMs = 25000;     // a stage nobody touched for this long
 constexpr ULONGLONG kFaceEveryMs = 1500;  // how often it is checked that the NPC still faces you
 constexpr ULONGLONG kFollowMaxMs = 120000;  // a follower stops following after this
 constexpr ULONGLONG kActCooldownMs = 8000;  // between two acts of the same NPC
+constexpr ULONGLONG kKeepAfterActMs = 60000;  // a stage with no scene (an escapee) is watched this long after its act
 constexpr float kLeaveDist = 18.f;         // you walked away this far: the scene is over
 
 struct Take {
@@ -93,6 +94,17 @@ Stage* stageOf(const Entity& e) {
     return nullptr;
 }
 
+// The stage of an NPC the mod had not touched yet, where it stands now. (A reference into g_stages: good until the next one
+// is made or one is erased.)
+Stage& newStage(const npc::Watch& w, ULONGLONG now) {
+    g_stages.push_back(Stage());
+    Stage& s = g_stages.back();
+    s.e = w.e, s.number = w.number, s.started = now, s.touched = now, s.special = w.special;
+    s.home = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, w.e, false);
+    return s;
+}
+
+// Its voice volume: 0 while quiet (asserted every time, as the game may raise it), back to 1 once when it no longer is.
 void setVolume(Stage& s, bool quiet) {
     if (s.volumeQuiet == quiet && !quiet) return;  // already as asked (the quiet one is asserted every frame)
     vh::invoke<void>(N::SET_PED_VOICE_VOLUME, s.e, quiet ? 0.0f : 1.0f);
@@ -113,7 +125,15 @@ live::Who whoOf(const npc::Watch& w) {
     return who;
 }
 
-// The recorded lines the NPC's voice has, longest to shortest: what the mouth can play while our audio does.
+// What the stage keeps of a snapshot: where the NPC is and what it is doing, and the facts the model was told.
+void see(Stage& s, const live::Snapshot& snap, const npc::Watch& w) {
+    s.inVehicle = snap.inVehicle;
+    s.hadScenario = snap.scenario, s.scenario = snap.scenarioHash;
+    s.seated = snap.inVehicle || (snap.scenario && describe::scenarioSeated(snap.scenarioName)) || snap.swimming || snap.ragdoll;
+    s.told = live::facts(snap, whoOf(w));
+}
+
+// The recorded lines the NPC's voice has, shortest first: what the mouth can play while our audio does.
 void buildTakes(Stage& s, const npc::Watch& w) {
     s.takesBuilt = true;
     voices::Id id = voices::identify(s.e, false);
@@ -175,6 +195,12 @@ void faceYou(Stage& s, const Entity& me, ULONGLONG ms) {
     s.tasked = true;
 }
 
+// Whether the NPC is the mod's to turn toward you: acts on, not scripted, on its feet, not gone off or following.
+bool facesYou(const Stage& s) {
+    return g_settings.acts && !s.special && !s.seated && !s.inVehicle && !s.left && !s.following;
+}
+
+// Back to its own life after the scene: the scenario it was in, else wandering.
 void resume(Stage& s) {
     if (!s.tasked || s.special || s.seated || s.inVehicle || !exists(s.e)) return;
     if (s.hadScenario) {  // back to what it was doing: the nearest scenario of its place
@@ -187,24 +213,156 @@ void resume(Stage& s) {
     s.tasked = false;
 }
 
+// --- perform(): whether the act is believable, then the game's task for it.
+
+// The act the model chose, or "stay" with `why` when the game's facts make it unbelievable: a police officer does not
+// fight or follow in a conversation, an unarmed person facing a weapon runs instead of fighting, nobody dances in a
+// vehicle or while threatened. (An act may become another: a fight becomes a flight.)
+std::string believable(const std::string& wanted, const std::string& mood, const Stage& s, const live::Snapshot& snap, bool cop,
+                       std::string& why) {
+    std::string act = wanted;
+    const bool threatened = snap.youArmed && snap.youAiming;
+    const bool friendly = dlg::kindMood(mood);
+    const bool upset = mood == "angry" || mood == "annoyed";
+    if (act == "fight") {
+        if (cop) { /* a police officer in a fight is the game's own business: it arrests, it does not trade blows on a chat */
+            act = "stay", why = "a police officer does not start a fight in a conversation";
+        } else if (!upset) {
+            act = "stay", why = "it is not angry enough to fight";
+        } else if (threatened && !snap.armed) {
+            act = "flee", why = "an unarmed person does not attack a stranger pointing a weapon at them";
+        } else if (snap.inVehicle) {
+            act = "stay", why = "it is in a vehicle";
+        }
+    }
+    if (act == "follow") {
+        if (cop || snap.inVehicle || s.seated || !friendly) act = "stay", why = cop ? "a police officer on duty does not follow" : snap.inVehicle ? "it is in a vehicle" : s.seated ? "it is sitting" : "it is not on friendly terms";
+    }
+    if (act == "hands_up") {
+        if (!threatened && mood != "scared") act = "stay", why = "nothing threatens it";
+        else if (snap.inVehicle) act = "stay", why = "it is in a vehicle";
+    }
+    if (emoteOf(act)) {  // a thing it does with its body: believable only when it is at ease and on its feet
+        if (s.seated || snap.inVehicle) act = "stay", why = snap.inVehicle ? "it is in a vehicle" : "it is sitting or lying already";
+        else if (threatened || snap.inCombat || snap.fleeing || mood == "scared" || mood == "angry") act = "stay", why = "it is not at ease";
+        else if (cop && act != "phone" && act != "stretch") act = "stay", why = "a police officer on duty does not do that";
+        else if (snap.phone && act != "phone") act = "stay", why = "it is on a call";
+    }
+    if ((act == "flee" || act == "walk_away") && snap.inVehicle) act = "stay", why = "it is in a vehicle";
+    if (act == "stop_following" && !s.following) act = "stay", why = "it was not following";
+    return act;
+}
+
+// Gives the NPC the game's task for `act` (one believable() let through).
+void startAct(Stage& s, const npc::Watch& w, const std::string& act, ULONGLONG now) {
+    const Entity me = npc::g_me;
+    s.actAt = now;
+    s.act = act;
+    s.tasked = true;
+    if (act == "walk_away") {
+        vh::invoke<void>(N::CLEAR_PED_TASKS, w.e, false, false);
+        vh::invoke<void>(N::TASK_WALK_AWAY, w.e, me);
+        vh::invoke<void>(N::SET_PED_KEEP_TASK, w.e, true);
+        s.left = true;
+    } else if (act == "flee") {
+        vh::invoke<void>(N::CLEAR_PED_TASKS, w.e, true, false);
+        vh::invoke<void>(N::TASK_FLEE_PED, w.e, me, 0, 0);
+        vh::invoke<void>(N::SET_PED_KEEP_TASK, w.e, true);
+        s.left = true;
+    } else if (act == "fight") {
+        vh::invoke<void>(N::CLEAR_PED_TASKS, w.e, true, false);
+        vh::invoke<void>(N::TASK_COMBAT_PED, w.e, me, 0, 0, 0, 0);
+        vh::invoke<void>(N::SET_PED_KEEP_TASK, w.e, true);
+        s.left = true;  // the game's combat owns it now
+    } else if (act == "hands_up") {
+        vh::invoke<void>(N::CLEAR_PED_TASKS, w.e, false, false);
+        vh::invoke<void>(N::TASK_HANDS_UP, w.e, 10000, me, -1, 0);
+    } else if (act == "follow") {
+        vh::invoke<void>(N::CLEAR_PED_TASKS, w.e, false, false);
+        Vector3 off;
+        off.x = -1.1f, off.y = -1.1f;  // a step behind, to the side
+        vh::invoke<void>(N::TASK_FOLLOW_TO_OFFSET_OF_ENTITY, w.e, me, off, 1.6f, -1, 0.75f, true, false, false, false, false);
+        s.following = true, s.followUntil = now + kFollowMaxMs;
+    } else if (act == "stop_following") {
+        s.following = false;
+        resume(s);
+    } else if (const Emote* em = emoteOf(act)) {
+        int n = 0;
+        while (n < 4 && em->names[n]) n++;
+        const char* name = em->names[(static_cast<size_t>(w.turns) + w.e.a) % static_cast<size_t>(n)];
+        vh::invoke<void>(N::CLEAR_PED_TASKS, w.e, false, false);
+        vh::invoke<void>(N::TASK_START_SCENARIO_IN_PLACE_HASH, w.e, text::joaat(name), em->ms, true, 0u, -1.0f, false);
+        s.emoteUntil = now + static_cast<ULONGLONG>(em->ms) + 1500;
+        logf("actor: NPC #%d plays the scenario %s for %d ms", w.number, name, em->ms);
+    }
+}
+
+// --- tick(): what a stage in a scene does each frame, in its order.
+
+// The mouth: while our audio plays, a silent line of its own (its voice at volume 0) plays and the game moves its face.
+// `left`: the ms of our audio still to play.
+void moveMouth(Stage& s, const npc::Watch& w, ULONGLONG now, ULONGLONG left) {
+    if (!s.takesBuilt) buildTakes(s, w);
+    s.lipping = true;
+    if (vh::invoke<bool>(N::IS_ANY_SPEECH_PLAYING, s.e) || now < s.lipNext) return;
+    // The words now playing are this turn's when setFace said so; else (pieces spoken while the model still wrote) the
+    // mood it had.
+    const bool current = s.faceTurn == w.turns;
+    if (!current) s.face.clear();
+    const std::string mood = current && !s.faceMood.empty() ? s.faceMood : w.mind.mood;
+    const char* why = "";
+    const Take* t = pickTake(s, left, mood, why);
+    s.lipNext = now + 150;
+    bool played = false;
+    if (t) {
+        setVolume(s, true);
+        played = speech::playForMouth(s.e, t->ctx, t->take);
+        if (played) s.lastTake = takeKey(*t);
+    } else {
+        s.lipNext = now + 1000;  // nothing fits: looked at again in a while (the mood may change), not every frame
+    }
+    // The conversation log gets the first try of each turn and up to 6 played takes.
+    if (convlog::on() && (played || s.mouthLogged != w.turns) && !(s.mouthLogged == w.turns && s.mouthTakes >= 6)) {
+        if (s.mouthLogged != w.turns) s.mouthLogged = w.turns, s.mouthTakes = 0;
+        s.mouthTakes++;
+        convlog::write(convlog::Event("mouth").num("scene", w.sceneId).num("npc", w.number).num("turn", w.turns)
+                           .str("line", played ? t->name : std::string()).num("take", played ? t->take : -1)
+                           .num("ms", played ? t->ms : 0).str("mood", mood).str("face", s.face).str("why", why));
+    }
+}
+
+// It keeps facing you, and stands still when it does: checked every kFaceEveryMs, not while it plays an act of its own.
+void keepFacing(Stage& s, const Entity& me, ULONGLONG now) {
+    if (!facesYou(s) || now < s.faceNext || now < s.emoteUntil) return;
+    s.faceNext = now + kFaceEveryMs;
+    const bool facing = vh::invoke<bool>(N::IS_PED_FACING_PED, s.e, me, 60.f);
+    const bool still = !vh::invoke<bool>(N::IS_PED_WALKING, s.e) && !vh::invoke<bool>(N::IS_PED_RUNNING, s.e);
+    if (!facing) faceYou(s, me, 2000);
+    else if (!still) stand(s, 3000);
+}
+
+// Its voice comes from where it stands (pan and gain of our audio, every 80 ms).
+void placeVoice(Stage& s, const Entity& me, ULONGLONG now) {
+    if (!g_settings.positional || now < s.placeNext) return;
+    s.placeNext = now + 80;
+    float pan = 0, gain = 1;
+    if (live::placement(me, s.e, pan, gain)) audio::setPlacement(pan, gain);
+}
+
+// How far apart two entities stand, on the ground (height left out).
+float flatDistance(const Entity& a, const Entity& b) {
+    const Vector3 p = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, a, false), q = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, b, false);
+    return std::sqrt((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y));
+}
+
 }  // namespace
 
 void observe(npc::Watch& w, ULONGLONG now) {
     if (!g_settings.liveContext) return;
     Stage* s = stageOf(w.e);
-    if (!s) {
-        g_stages.push_back(Stage());
-        s = &g_stages.back();
-        s->e = w.e, s->number = w.number, s->started = now, s->touched = now;
-        s->special = w.special;
-        s->home = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, w.e, false);
-    }
+    if (!s) s = &newStage(w, now);
     live::Snapshot snap = live::read(w.e, npc::g_me);
-    s->inVehicle = snap.inVehicle;
-    s->hadScenario = snap.scenario;
-    s->scenario = snap.scenarioHash;
-    s->seated = snap.inVehicle || (snap.scenario && describe::scenarioSeated(snap.scenarioName)) || snap.swimming || snap.ragdoll;
-    s->told = live::facts(snap, whoOf(w));
+    see(*s, snap, w);
     if (snap.youAiming) s->aimed = true, s->aimedWith = snap.youWeapon;
     // The model's picture of the scene: what the ped is doing and what is around, as it was before the NPC was touched.
     std::string pic = live::picture(s->told);
@@ -220,16 +378,8 @@ void observe(npc::Watch& w, ULONGLONG now) {
 void begin(npc::Watch& w, ULONGLONG now) {
     Stage* s = stageOf(w.e);
     if (!s) {  // no picture was made (live context off): the stage is made here
-        g_stages.push_back(Stage());
-        s = &g_stages.back();
-        s->e = w.e, s->number = w.number, s->started = now;
-        s->special = w.special;
-        s->home = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, w.e, false);
-        live::Snapshot snap = live::read(w.e, npc::g_me);  // the model was told the scene already: this is where the news starts from
-        s->inVehicle = snap.inVehicle;
-        s->hadScenario = snap.scenario, s->scenario = snap.scenarioHash;
-        s->seated = snap.inVehicle || (snap.scenario && describe::scenarioSeated(snap.scenarioName)) || snap.swimming || snap.ragdoll;
-        s->told = live::facts(snap, whoOf(w));
+        s = &newStage(w, now);
+        see(*s, live::read(w.e, npc::g_me), w);  // the model was told the scene already: this is where the news starts from
     }
     s->scene = true, s->touched = now;
     s->special = w.special;
@@ -237,7 +387,7 @@ void begin(npc::Watch& w, ULONGLONG now) {
         vh::invoke<void>(N::STOP_CURRENT_PLAYING_AMBIENT_SPEECH, w.e, 0);
         setVolume(*s, true);
     }
-    if (g_settings.acts && !s->special && !s->seated && !s->inVehicle && !s->left && !s->following) {
+    if (facesYou(*s)) {
         faceYou(*s, npc::g_me, 2500);
         s->faceNext = now + kFaceEveryMs;
     }
@@ -258,8 +408,8 @@ void end(const Entity& e, ULONGLONG now) {
     if (!s) return;
     if (exists(e)) {
         if (s->lipping) vh::invoke<void>(N::STOP_CURRENT_PLAYING_AMBIENT_SPEECH, e, 0);
-        setVolume(*s, false);
-        vh::invoke<void>(N::SET_PED_VOICE_VOLUME, e, 1.0f);
+        vh::invoke<void>(N::SET_PED_VOICE_VOLUME, e, 1.0f);  // whatever volumeQuiet says: the game may have lowered it too
+        s->volumeQuiet = false;
     }
     s->lipping = false, s->scene = false;
     if (!s->left && !s->following) resume(*s);
@@ -285,91 +435,15 @@ std::string perform(npc::Watch& w, const std::string& wanted, const std::string&
     why.clear();
     if (wanted == "stay" || wanted.empty()) return "stay";
     Stage* s = stageOf(w.e);
-    if (!s) {
-        g_stages.push_back(Stage());
-        s = &g_stages.back();
-        s->e = w.e, s->number = w.number, s->started = now, s->touched = now, s->special = w.special;
-        s->home = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, w.e, false);
-    }
+    if (!s) s = &newStage(w, now);
     if (!g_settings.acts) return why = "acts are off", "stay";
     if (s->special) return why = "a scripted NPC is not given tasks", "stay";
     if (now - s->actAt < kActCooldownMs && s->actAt) return why = "it acted a moment ago", "stay";
     if (!exists(w.e)) return why = "it is gone", "stay";
-    live::Snapshot snap = live::read(w.e, npc::g_me);
-    const Entity me = npc::g_me;
-    std::string act = wanted;
-    const bool cop = isCop(w);
-    const bool threatened = snap.youArmed && snap.youAiming;
-    const bool friendly = dlg::kindMood(mood);
-    const bool upset = mood == "angry" || mood == "annoyed";
-    // What is believable (the model chose it; the game's facts have the last word).
-    if (act == "fight") {
-        if (cop) { /* a police officer in a fight is the game's own business: it arrests, it does not trade blows on a chat */
-            act = "stay", why = "a police officer does not start a fight in a conversation";
-        } else if (!upset) {
-            act = "stay", why = "it is not angry enough to fight";
-        } else if (threatened && !snap.armed) {
-            act = "flee", why = "an unarmed person does not attack a stranger pointing a weapon at them";
-        } else if (snap.inVehicle) {
-            act = "stay", why = "it is in a vehicle";
-        }
-    }
-    if (act == "follow") {
-        if (cop || snap.inVehicle || s->seated || !friendly) act = "stay", why = cop ? "a police officer on duty does not follow" : snap.inVehicle ? "it is in a vehicle" : s->seated ? "it is sitting" : "it is not on friendly terms";
-    }
-    if (act == "hands_up") {
-        if (!threatened && mood != "scared") act = "stay", why = "nothing threatens it";
-        else if (snap.inVehicle) act = "stay", why = "it is in a vehicle";
-    }
-    if (emoteOf(act)) {  // a thing it does with its body: believable only when it is at ease and on its feet
-        if (s->seated || snap.inVehicle) act = "stay", why = snap.inVehicle ? "it is in a vehicle" : "it is sitting or lying already";
-        else if (threatened || snap.inCombat || snap.fleeing || mood == "scared" || mood == "angry") act = "stay", why = "it is not at ease";
-        else if (cop && act != "phone" && act != "stretch") act = "stay", why = "a police officer on duty does not do that";
-        else if (snap.phone && act != "phone") act = "stay", why = "it is on a call";
-    }
-    if ((act == "flee" || act == "walk_away") && snap.inVehicle) act = "stay", why = "it is in a vehicle";
-    if (act == "stop_following" && !s->following) act = "stay", why = "it was not following";
+    // The model chose the act; the game's facts have the last word.
+    const std::string act = believable(wanted, mood, *s, live::read(w.e, npc::g_me), isCop(w), why);
     if (act == "stay") return "stay";
-
-    s->actAt = now;
-    s->act = act;
-    s->tasked = true;
-    if (act == "walk_away") {
-        vh::invoke<void>(N::CLEAR_PED_TASKS, w.e, false, false);
-        vh::invoke<void>(N::TASK_WALK_AWAY, w.e, me);
-        vh::invoke<void>(N::SET_PED_KEEP_TASK, w.e, true);
-        s->left = true;
-    } else if (act == "flee") {
-        vh::invoke<void>(N::CLEAR_PED_TASKS, w.e, true, false);
-        vh::invoke<void>(N::TASK_FLEE_PED, w.e, me, 0, 0);
-        vh::invoke<void>(N::SET_PED_KEEP_TASK, w.e, true);
-        s->left = true;
-    } else if (act == "fight") {
-        vh::invoke<void>(N::CLEAR_PED_TASKS, w.e, true, false);
-        vh::invoke<void>(N::TASK_COMBAT_PED, w.e, me, 0, 0, 0, 0);
-        vh::invoke<void>(N::SET_PED_KEEP_TASK, w.e, true);
-        s->left = true;  // the game's combat owns it now
-    } else if (act == "hands_up") {
-        vh::invoke<void>(N::CLEAR_PED_TASKS, w.e, false, false);
-        vh::invoke<void>(N::TASK_HANDS_UP, w.e, 10000, me, -1, 0);
-    } else if (act == "follow") {
-        vh::invoke<void>(N::CLEAR_PED_TASKS, w.e, false, false);
-        Vector3 off;
-        off.x = -1.1f, off.y = -1.1f;  // a step behind, to the side
-        vh::invoke<void>(N::TASK_FOLLOW_TO_OFFSET_OF_ENTITY, w.e, me, off, 1.6f, -1, 0.75f, true, false, false, false, false);
-        s->following = true, s->followUntil = now + kFollowMaxMs;
-    } else if (act == "stop_following") {
-        s->following = false;
-        resume(*s);
-    } else if (const Emote* em = emoteOf(act)) {
-        int n = 0;
-        while (n < 4 && em->names[n]) n++;
-        const char* name = em->names[(static_cast<size_t>(w.turns) + w.e.a) % static_cast<size_t>(n)];
-        vh::invoke<void>(N::CLEAR_PED_TASKS, w.e, false, false);
-        vh::invoke<void>(N::TASK_START_SCENARIO_IN_PLACE_HASH, w.e, text::joaat(name), em->ms, true, 0u, -1.0f, false);
-        s->emoteUntil = now + static_cast<ULONGLONG>(em->ms) + 1500;
-        logf("actor: NPC #%d plays the scenario %s for %d ms", w.number, name, em->ms);
-    }
+    startAct(*s, w, act, now);
     logf("actor: NPC #%d does %s (the model said %s, mood %s)%s%s", w.number, act.c_str(), wanted.c_str(), mood.c_str(), why.empty() ? "" : ": ", why.c_str());
     npc::Memory& mem = npc::memoryOf(w.e);
     mem.lastAct = act, mem.lastActAt = now;
@@ -407,7 +481,7 @@ void tick(ULONGLONG now) {
             resume(s);
         }
         if (!s.scene) {
-            if (!s.following && now - s.actAt > 60000) {
+            if (!s.following && now - s.actAt > kKeepAfterActMs) {
                 g_stages.erase(g_stages.begin() + static_cast<long>(i));
                 continue;
             }
@@ -415,77 +489,26 @@ void tick(ULONGLONG now) {
             continue;
         }
         npc::Watch* w = npc::find(s.e);
-        Vector3 pp = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, s.e, false), mp = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, me, false);
-        float d = std::sqrt((pp.x - mp.x) * (pp.x - mp.x) + (pp.y - mp.y) * (pp.y - mp.y));
-        if (now - s.touched > kIdleMs || d > kLeaveDist || !w) {
+        if (!w || now - s.touched > kIdleMs || flatDistance(s.e, me) > kLeaveDist) {
             Entity e = s.e;
             end(e, now);
             if (i < g_stages.size() && g_stages[i].e == e) i++;  // kept as a follower or an escapee: on to the next
             continue;
         }
-        const bool loudNow = now < s.loudUntil;
+        const bool loudNow = now < s.loudUntil;  // one of its own recorded lines is the answer: its voice is heard
         ULONGLONG left = 0;
         const bool ours = vox::audibleFor(s.e, now, left);
-        // The mouth: while our audio plays, a silent line of its own (its voice at volume 0) plays and the game moves its face.
         if (g_settings.lipSync && ours && !loudNow) {
-            if (!s.takesBuilt) buildTakes(s, *w);
-            s.lipping = true;
-            if (!vh::invoke<bool>(N::IS_ANY_SPEECH_PLAYING, s.e) && now >= s.lipNext) {
-                // The words now playing are this turn's when setFace said so; else (pieces spoken while the model still wrote) the
-                // mood it had.
-                const bool current = s.faceTurn == w->turns;
-                if (!current) s.face.clear();
-                const std::string mood = current && !s.faceMood.empty() ? s.faceMood : w->mind.mood;
-                const char* why = "";
-                const Take* t = pickTake(s, left, mood, why);
-                s.lipNext = now + 150;
-                bool played = false;
-                if (t) {
-                    vh::invoke<void>(N::SET_PED_VOICE_VOLUME, s.e, 0.0f);
-                    s.volumeQuiet = true;
-                    played = speech::playForMouth(s.e, t->ctx, t->take);
-                    if (played) s.lastTake = takeKey(*t);
-                } else {
-                    s.lipNext = now + 1000;  // nothing fits: looked at again in a while (the mood may change), not every frame
-                }
-                if (convlog::on() && (played || s.mouthLogged != w->turns) && !(s.mouthLogged == w->turns && s.mouthTakes >= 6)) {
-                    if (s.mouthLogged != w->turns) s.mouthLogged = w->turns, s.mouthTakes = 0;
-                    s.mouthTakes++;
-                    convlog::write(convlog::Event("mouth").num("scene", w->sceneId).num("npc", w->number).num("turn", w->turns)
-                                       .str("line", played ? t->name : std::string()).num("take", played ? t->take : -1)
-                                       .num("ms", played ? t->ms : 0).str("mood", mood).str("face", s.face).str("why", why));
-                }
-            }
+            moveMouth(s, *w, now, left);
         } else if (s.lipping) {
             vh::invoke<void>(N::STOP_CURRENT_PLAYING_AMBIENT_SPEECH, s.e, 0);
             s.lipping = false;
         }
         // Its voice: silent for the whole scene but when one of its own recorded lines is the answer (and only while its mouth
         // plays when `hush` is off).
-        {
-            const bool wantQuiet = (g_settings.hush || s.lipping) && !loudNow;
-            if (wantQuiet) {
-                vh::invoke<void>(N::SET_PED_VOICE_VOLUME, s.e, 0.0f);
-                s.volumeQuiet = true;
-            } else if (s.volumeQuiet) {
-                vh::invoke<void>(N::SET_PED_VOICE_VOLUME, s.e, 1.0f);
-                s.volumeQuiet = false;
-            }
-        }
-        // It keeps facing you.
-        if (g_settings.acts && !s.special && !s.seated && !s.inVehicle && !s.left && !s.following && now >= s.faceNext && now >= s.emoteUntil) {
-            s.faceNext = now + kFaceEveryMs;
-            bool facing = vh::invoke<bool>(N::IS_PED_FACING_PED, s.e, me, 60.f);
-            bool still = !vh::invoke<bool>(N::IS_PED_WALKING, s.e) && !vh::invoke<bool>(N::IS_PED_RUNNING, s.e);
-            if (!facing) faceYou(s, me, 2000);
-            else if (!still) stand(s, 3000);
-        }
-        // Its voice comes from where it stands.
-        if (g_settings.positional && now >= s.placeNext) {
-            s.placeNext = now + 80;
-            float pan = 0, gain = 1;
-            if (live::placement(me, s.e, pan, gain)) audio::setPlacement(pan, gain);
-        }
+        setVolume(s, (g_settings.hush || s.lipping) && !loudNow);
+        keepFacing(s, me, now);
+        placeVoice(s, me, now);
         i++;
     }
 }
@@ -516,11 +539,13 @@ std::string lastActNote(const Entity& e, ULONGLONG now) {
     if (a == "fight") return "It went for you " + when + ".";
     if (a == "hands_up") return "It put its hands up for you " + when + ".";
     if (a == "follow") return "It went along with you " + when + ".";
+    if (a == "stop_following") return "It went along with you for a while, and stopped " + when + ".";
     if (a == "smoke") return "It lit a cigarette while you talked " + when + ".";
     if (a == "drink") return "It took a drink while you talked " + when + ".";
     if (a == "dance") return "It danced a few steps while you talked " + when + ".";
     if (a == "phone") return "It checked its phone while you talked " + when + ".";
     if (a == "cheer") return "It raised a cheer while you talked " + when + ".";
+    if (a == "stretch") return "It stretched while you talked " + when + ".";
     return std::string();
 }
 
