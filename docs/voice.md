@@ -7,8 +7,8 @@ its own recordings (text-to-speech, TTS).
 The mod treats the two as **two independent HTTP servers** with their own address, key, model and dialect, so either can be
 swapped without touching the other. They may even be the same program, as in the default setup.
 
-All settings are in `ViceVersa.voice.ini` in the mods folder. A fully commented sample is
-[`config/ViceVersa.voice.ini.sample`](../config/ViceVersa.voice.ini.sample).
+All settings are in `VoiceCity.voice.ini` in the mods folder. A fully commented sample is
+[`config/VoiceCity.voice.ini.sample`](../config/VoiceCity.voice.ini.sample).
 
 ## What the plugin asks of the servers
 
@@ -59,7 +59,7 @@ requires the OpenAI routes and, for cloning, the `voice_dir` voice library or in
 **GPU memory.** Leave room for the game. As a guide, on a 24 GB card the game took about 7 GB, a 35B-A3B local language model
 about 8 GB with part of it in RAM, the STT 1 GB and OmniVoice 3 GB. Do not load all three TTS models while playing.
 
-### 3. Describe your models in `vice-versa.config.json`
+### 3. Describe your models in `voice-city.config.json`
 
 ```json
 "voice": {
@@ -75,7 +75,7 @@ about 8 GB with part of it in RAM, the STT 1 GB and OmniVoice 3 GB. Do not load 
 }
 ```
 
-`id` is the name you give a model; `ViceVersa.voice.ini` selects them with `stt_model=stt` and `tts_model=omni`. `task`
+`id` is the name you give a model; `VoiceCity.voice.ini` selects them with `stt_model=stt` and `tts_model=omni`. `task`
 is `asr` (speech to text) or `clon` (a TTS that clones from a reference). Model file names and `family` values come from the
 audio.cpp package you downloaded.
 
@@ -86,8 +86,8 @@ powershell -ExecutionPolicy Bypass -File scripts\start-voice-server.ps1
 ```
 
 (or let the launcher's **Play** button start it). The script writes the server's own config JSON to
-`%LOCALAPPDATA%\ViceVersa\voice-server-<port>.json` and starts `audiocpp_server --config` on `127.0.0.1:<port>`. Models load on
-first use and stay loaded. The first run creates `ViceVersa.voice.ini` with an API key if none exists. Add `-SttOnly` to load
+`%LOCALAPPDATA%\VoiceCity\voice-server-<port>.json` and starts `audiocpp_server --config` on `127.0.0.1:<port>`. Models load on
+first use and stay loaded. The first run creates `VoiceCity.voice.ini` with an API key if none exists. Add `-SttOnly` to load
 only the recogniser.
 
 **About authentication.** Stock audio.cpp has no authentication; it listens on `127.0.0.1`, which is acceptable for one user on
@@ -99,17 +99,17 @@ or put an authenticating reverse proxy in front. Do not bind it to another inter
 
 ```powershell
 curl http://127.0.0.1:8090/health
-curl -H "Authorization: Bearer <api_key from ViceVersa.voice.ini>" http://127.0.0.1:8090/v1/audio/voices
+curl -H "Authorization: Bearer <api_key from VoiceCity.voice.ini>" http://127.0.0.1:8090/v1/audio/voices
 ```
 
-and look for `voice:` lines in `ViceVersa.log` when the game starts.
+and look for `voice:` lines in `VoiceCity.log` when the game starts.
 
 ### Voice cloning: the reference library
 
-To speak as *that pedestrian*, the TTS needs a few seconds of that voice. The mod looks in `ViceVersa.refs\` (mods folder):
+To speak as *that pedestrian*, the TTS needs a few seconds of that voice. The mod looks in `VoiceCity.refs\` (mods folder):
 
 ```
-ViceVersa.refs\
+VoiceCity.refs\
    <voice id>.wav     9-12 s of the voice speaking, mono
    <voice id>.txt     exactly what is said in the .wav
 ```
@@ -127,24 +127,24 @@ you still get speech, in two ways:
 ### Which voice an NPC has
 
 The game has no native that tells a ped's voice. The mod asks the ped which of about 290 speech contexts it has, and compares
-the answer with `ViceVersa.voices.txt`. About a third of the voices are **twins**: different people recorded for exactly the
+the answer with `VoiceCity.voices.txt`. About a third of the voices are **twins**: different people recorded for exactly the
 same contexts, which that test cannot tell apart. For those, the mod reads the ped's voice from the game's memory, by the
 same route the game's own context check takes. That way the NPC keeps the voice you heard before you spoke to it, and its
 free words are cloned from that voice.
 
 The reading is checked against the code of game build 1.0.2.1 (Xbox Series) before anything is called. With another
-build, or patched code there, it stays off and `ViceVersa.log` says why. Without it, a twin is given one of its candidate
+build, or patched code there, it stays off and `VoiceCity.log` says why. Without it, a twin is given one of its candidate
 voices (`pin_voice=1`, the default), so its words are known but it sounds like another person from then on; with
 `pin_voice=0`, it answers with recorded lines only. The reading wins over the probes whenever it names a voice of
-`ViceVersa.voices.txt`, as it also catches near misses (a man matched to a woman's voice two contexts from his own). A
+`VoiceCity.voices.txt`, as it also catches near misses (a man matched to a woman's voice two contexts from his own). A
 voice outside the index (a mission character's) leaves the probes' answer, unless it has a clip of its own (next section).
-`read_voice=0` in `ViceVersa.voice.ini` turns the reading off. The log lines `voices: ... read from the game (N twins)` and
+`read_voice=0` in `VoiceCity.voice.ini` turns the reading off. The log lines `voices: ... read from the game (N twins)` and
 `... read from the game over the probes` show it at work.
 
 ### Mission and story voices
 
 The people of the game's own conversations (a mission's, a street encounter's, the story cast) have voices of their own,
-recorded for those conversations and not in the ambient index. `ViceVersa.refs\story\<voice id>.wav` and `.txt` give such a
+recorded for those conversations and not in the ambient index. `VoiceCity.refs\story\<voice id>.wav` and `.txt` give such a
 voice a clip, made from its recorded lines with the game's own subtitles as the words
 ([`make_story_refs.py`](../tools/build-data/README.md)). When the mod finds one of those voices on a ped and has its
 clip, it takes that voice as certain: the NPC's free words are cloned from it (`voices: ... a voice of the game's
@@ -158,16 +158,16 @@ ways, the first that answers wins:
    yet); a ped whose memory holds an ambient voice of the index is that ambient voice.
 2. **A conversation of the game's**: when a mission adds the ped to one of its conversations, the voice name it gives
    (`game conversation: ADD_PED_TO_CONVERSATION ... voice name "CAL" is f7550e55` in the log). Needs ViceHook 0.27.
-3. **The ped's model**: the models `ViceVersa.characters.txt` names for the character (`cs_cal`; the player models for Jason
+3. **The ped's model**: the models `VoiceCity.characters.txt` names for the character (`cs_cal`; the player models for Jason
    and Lucia).
 
-Then `ViceVersa.characters.txt` says who the voice is: its name, how it talks and what it is to Jason and to Lucia
+Then `VoiceCity.characters.txt` says who the voice is: its name, how it talks and what it is to Jason and to Lucia
 ([data-files.md](data-files.md), made by [`story_dossiers.py`](../tools/build-data/README.md#briefs-for-the-storys-characters)).
 
 ### A clip per mood
 
 A clone copies the manner of its reference: a voice cloned from its insults says a kind line harshly, and the other way
-round. `ViceVersa.refs\moods\<voice id>.<manner>.wav` and `.txt` hold the voice's own takes of one manner each:
+round. `VoiceCity.refs\moods\<voice id>.<manner>.wav` and `.txt` hold the voice's own takes of one manner each:
 `friendly`, `flirty`, `amused`, `excited`, `neutral`, `bored`, `sad`, `wary`, `annoyed`, `angry` and `scared`
 ([`make_refs.py --moods`](../tools/build-data/README.md#a-clip-per-mood-optional)). With `mood_voices=1` (the default), an
 answer is cloned from the clip of its mood (warm uses friendly). A voice with no clip of that manner takes the nearest one it
@@ -190,11 +190,11 @@ clip. Words spoken while the model is still writing (`stream_say=1`) come before
 
 `subtitles=1` (the default) shows the words of every line the mod plays or speaks. With ViceHook 0.14 or later they go
 through the game's own subtitle renderer (`game_subtitles=1`, the default): they look like the game's, where the game puts
-its own. With an older ViceHook, or `game_subtitles=0`, the mod draws them itself. `ViceVersa.log` says which at start
+its own. With an older ViceHook, or `game_subtitles=0`, the mod draws them itself. `VoiceCity.log` says which at start
 (`subtitles: ...`).
 
 **The game's own ambient lines** (a passer-by's greeting, a remark, a retort: the game shows no subtitle for them) get one
-too, from `ViceVersa.ambient.txt`: the words of every take of every voice, made from your game's files
+too, from `VoiceCity.ambient.txt`: the words of every take of every voice, made from your game's files
 ([`make_lines.py --ambient`](../tools/build-data/README.md#subtitles-for-the-game-s-own-ambient-lines-optional)). For
 about 60% of the takes they are the game's own: it keeps a subtitle for them in its text tables and never shows it. The
 rest (ambient chatter, phone calls, which the game has no text for) are made by speech-to-text. The game chooses the take
@@ -203,15 +203,15 @@ look and never found it, so it was taken out). A line is shown only when its wor
 or all its takes say the same thing (about five lines in six), and the ped's voice must be certain too. Lines within
 `ambient_range` metres (20) are shown, the mod's own lines always first, and in grey: the game's own markup for a line that
 is not the scene's (`~COLOR_GREY~`, as its radio adverts' subtitles have), so they stand apart from your conversations.
-The launcher's **Settings** tab turns them off ("Subtitles for passers-by", `ambient_subtitles` in `ViceVersa.llm.ini`; an
-`ambient_subtitles` line in `ViceVersa.voice.ini` is read only when `ViceVersa.llm.ini` has none). Shown or not, the same
+The launcher's **Settings** tab turns them off ("Subtitles for passers-by", `ambient_subtitles` in `VoiceCity.llm.ini`; an
+`ambient_subtitles` line in `VoiceCity.voice.ini` is read only when `VoiceCity.llm.ini` has none). Shown or not, the same
 words tell the model what an NPC said just before you spoke to it, in quotes, instead of the kind of line it was.
 
 **A conversation of the game's own** (a mission's, a story character's) is subtitled by the game. With ViceHook 0.27 or
 later the mod reads those subtitles as the game shows them, gives each to its speaker, and tells the model what was said
 in that exchange when you talk to one of its people afterwards (`game line:` in the log). The game hands a conversation's
 line to its renderer with the key of the speaker's name in its text tables (the renderer's add with a speaker,
-game+0x27F78E0 in build 1.0.2.1, named in [VISE](https://github.com/letilav0/VISE)). With `ViceVersa.speakers.txt`
+game+0x27F78E0 in build 1.0.2.1, named in [VISE](https://github.com/letilav0/VISE)). With `VoiceCity.speakers.txt`
 ([`speaker_names.py`](../tools/build-data/README.md#the-speakers-names)) the mod knows the name and gives the line to your
 character or to the ped near you that is that character, even while another still speaks (`by its name` in the log).
 Without it, or for a speaker it has no name for, a line goes to the ped speaking as it shows, and once two of a speaker's
@@ -232,14 +232,14 @@ scripts\install-default-voices.ps1 -Male me.wav  -MaleText "exactly what is said
 ```
 
 The script checks each clip (a real PCM WAV, 3-20 s, under the plugin's 5 MB limit, a text of a plausible length) and installs
-it as `ViceVersa.refs\default_male.wav` / `.txt` and `default_female`. A good clip is 6-15 s of one person speaking clearly,
+it as `VoiceCity.refs\default_male.wav` / `.txt` and `default_female`. A good clip is 6-15 s of one person speaking clearly,
 without music or noise. **Use only voices you have the right to clone**: your own, a friend who agreed, or a clip whose licence
 allows it; do not clone a real person without their consent. Restart the voice server afterwards (it rebuilds its library).
 
 Or skip cloning: Option B below names voices instead (`tts_voice_male`, `tts_voice_female`) and needs no clip.
 
 These generic voices are what `generic_voices=1` ([settings.md](settings.md)) speaks with while the mod has no game data. Once
-`ViceVersa.voices.txt` exists, an NPC whose own clip is in `ViceVersa.refs` speaks in it, and the default voices become the
+`VoiceCity.voices.txt` exists, an NPC whose own clip is in `VoiceCity.refs` speaks in it, and the default voices become the
 fallback for the rest.
 
 ## Option B: any OpenAI-compatible server
@@ -248,7 +248,7 @@ For servers that implement OpenAI's audio routes (a hosted API, or local ones su
 check each project's documentation for the exact model and voice names):
 
 ```ini
-# ViceVersa.voice.ini
+# VoiceCity.voice.ini
 enabled=1
 
 stt_provider=openai
@@ -265,7 +265,7 @@ tts_voice_female=af_bella
 ```
 
 - `tts_voice_male` / `tts_voice_female` name the voices used for every NPC of that sex.
-- For individual NPCs, add `ViceVersa.voicemap.txt` beside the plugin, one `<voice id> <voice name>` per line.
+- For individual NPCs, add `VoiceCity.voicemap.txt` beside the plugin, one `<voice id> <voice name>` per line.
 - These servers have no cloning, so NPCs sound like the named voices, not like their recordings.
 - `base_url` and `api_key` at the top of the ini are the defaults for both servers; the `stt_*` / `tts_*` keys override each.
 
@@ -293,7 +293,7 @@ returns MP3 needs a small adapter in front of it (a few lines in any web framewo
 
 ## LuxTTS: a second voice out, chosen in the launcher
 
-[LuxTTS](https://github.com/ysharma3501/LuxTTS) (Apache-2.0) is a small, fast voice-cloning model built on ZipVoice. Vice Versa
+[LuxTTS](https://github.com/ysharma3501/LuxTTS) (Apache-2.0) is a small, fast voice-cloning model built on ZipVoice. Voice City
 can use it for the voice out, next to the audio.cpp omni model, and the launcher's **voice engine** row picks which one speaks:
 `omni` (the default) or `LuxTTS`. Speech-to-text stays on audio.cpp either way.
 
@@ -334,7 +334,7 @@ Speaker similarity and naturalness were not measured. Listen before you choose.
 
 ### Configure it
 
-In `vice-versa.config.json` add a `luxtts` block (the example file shows it):
+In `voice-city.config.json` add a `luxtts` block (the example file shows it):
 
 | key | what |
 |---|---|
@@ -350,7 +350,7 @@ LuxTTS server (its own window, about 20 seconds to load) beside the audio.cpp se
 again and the mod goes back to audio.cpp; a LuxTTS server that the launcher started is stopped when voice out goes off or the
 omni engine is chosen.
 
-Without the launcher, `scripts\vice-versa.ps1 -TtsEngine lux` (or `omni`) writes the same choice to `ViceVersa.voice.ini`
+Without the launcher, `scripts\voice-city.ps1 -TtsEngine lux` (or `omni`) writes the same choice to `VoiceCity.voice.ini`
 (`tts_model`, `tts_base_url` and, for LuxTTS, `tts_library=off`), and `scripts\start-luxtts-server.ps1` starts the server.
 The ini then reads:
 
@@ -361,7 +361,7 @@ tts_library=off
 ```
 
 Nothing else changes: the reference recordings, the cloning, the warm-up and the fallback to the default voices work as with
-omni. LuxTTS keeps no voices by name, so the mod sends each game voice's recording (`ViceVersa.refs`) with the request. A server
+omni. LuxTTS keeps no voices by name, so the mod sends each game voice's recording (`VoiceCity.refs`) with the request. A server
 that answers the voice list with no voices at all is treated the same way, so `tts_library=auto` works too.
 
 Not checked yet: how it sounds in the game (we measured the words, not the voice), and LuxTTS in a long session with a busy
@@ -405,7 +405,7 @@ Your numbers will differ with the card, resolution and settings. What helps, in 
    driver or a tool such as RTSS should do the same, but only the loader's was measured. Try 30, then 40.
 2. **Lower the game's load**: a lower resolution or a performance upscaling mode frees GPU time without capping.
 3. **Run the voice server on another PC**, or a second graphics card. The plugin only needs `base_url` in
-   `ViceVersa.voice.ini`. On the other PC run `scripts\start-voice-server.ps1 -BindHost <that PC's address>`, and reach it over a
+   `VoiceCity.voice.ini`. On the other PC run `scripts\start-voice-server.ps1 -BindHost <that PC's address>`, and reach it over a
    network you trust: **stock audio.cpp checks no key**, so use a VPN (Tailscale, WireGuard) or a proxy that checks it, never
    an open network. The language model can live there too ([language-models.md](language-models.md#a-model-on-another-machine)).
 4. **A smaller or hosted text-to-speech model** (`tts_model=pocket`, or Option B/C below).
@@ -423,7 +423,7 @@ Voice cloning makes a speech model imitate a recording. That deserves a few plai
 - **This repository ships no voice.** No recording, no reference clip, no model, no data made from a game. Everything of that
   kind is made on your PC, from your own copy of the game, and stays there.
 - **Clips extracted from the game belong to their owners** (the studio and the actors). Using them privately, to run the mod on
-  the game you own, is one thing. **Do not share them**, nor `ViceVersa.refs`, nor `ViceVersa.voices.txt`, nor recordings of
+  the game you own, is one thing. **Do not share them**, nor `VoiceCity.refs`, nor `VoiceCity.voices.txt`, nor recordings of
   what the cloned voices said, nor a build of the mod that contains any of it.
 - **The generated speech imitates a performer's voice.** Do not post it as clips, videos or streams that present it as the
   real actor, and do not use it to impersonate anyone. A streamed or recorded playthrough is your own call; label the voices
@@ -445,7 +445,7 @@ Both dialects live in one place, [`plugin/speechapi.cpp`](../plugin/speechapi.cp
 build the request (path, body, content type) and read the reply, with no network code. To support a new server:
 
 1. Add its name to `sttProviders()` / `ttsProviders()` and a branch in the STT or TTS request builder and reply reader.
-2. If it needs new ini keys, add them in `plugin/config.cpp`'s voice reader and `config/ViceVersa.voice.ini.sample`.
+2. If it needs new ini keys, add them in `plugin/config.cpp`'s voice reader and `config/VoiceCity.voice.ini.sample`.
 3. Add cases to `plugin/llmtest.cpp` (the speech tests build each request and read canned replies, including a refused MP3).
 4. `llmtest.exe` must end with `all passed`.
 

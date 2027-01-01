@@ -12,7 +12,7 @@ With --moods (moods.tsv from mood_contexts.py: the manner of each context, and o
 ones), a reference per manner instead: <out>/moods/<voice>.<manner>.wav and .txt for each of the manners below that the
 voice has at least 3 s of clean takes in, and <out>/moods/moods.idx with lines "<voice> <manner> <seconds> <takes>".
 A clone copies the manner of its reference: a voice cloned from its insults says a kind line harshly. The plugin speaks a
-line in the clip of its mood (ViceVersa.refs\\moods, docs/voice.md). The base references are not touched. Resumable: a
+line in the clip of its mood (VoiceCity.refs\\moods, docs/voice.md). The base references are not touched. Resumable: a
 voice the index has is not made again.
 
 The steps: main() exports each bank (export_bank) and, for each of its voices, makes base_ref or mood_refs; both pick

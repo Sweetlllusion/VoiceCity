@@ -5,6 +5,9 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+- **Renamed from Vice Versa to Voice City** (another mod had the name). The plugin is `VoiceCity.asi`, its files are
+  `VoiceCity.*` and your settings file `voice-city.config.json`. Files of the old name are renamed when the plugin first loads
+  ([docs](docs/installing.md#coming-from-an-old-name)).
 - **The game's own words for its lines.** The game keeps a subtitle for about 60% of its ambient takes in its text tables
   and never shows it, under the label `"%X_%02d"` of the voice hash XOR the context's hash and the take.
   `tools/build-data/game_text.py` reads them. Speech-to-text is needed only for the rest (ambient chatter, phone calls,
@@ -14,7 +17,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   Of the 44,000 recorded takes the mod plays that the game has words for, the transcription had 17,000 slightly wrong
   (a misheard word, a contraction written out).
 - **Subtitles for the game's own ambient lines**, which the game shows none for: a passer-by's greeting, a remark, a
-  retort (`ambient_subtitles`, `ambient_range`; `ViceVersa.ambient.txt`, from `make_lines.py --ambient`):
+  retort (`ambient_subtitles`, `ambient_range`; `VoiceCity.ambient.txt`, from `make_lines.py --ambient`):
   - A line's words are shown when they are certain: the context has one take, or all its takes say the same thing. That is
     about 270,000 contexts of 780 voices.
   - Which take the game plays is not read, so the words of a context whose takes differ are not shown (see Fixed: the
@@ -22,7 +25,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   - The words also tell the model what an NPC said before you spoke to it, quoted, whether they are shown or not.
   - They are shown in grey (the game's own `~COLOR_GREY~` markup), apart from the lines of your conversations.
   - The launcher's Settings tab turns them off ("Subtitles for passers-by": `ambient_subtitles` is now a key of
-    `ViceVersa.llm.ini`; one in `ViceVersa.voice.ini` is read only when `ViceVersa.llm.ini` has none). Before, turning
+    `VoiceCity.llm.ini`; one in `VoiceCity.voice.ini` is read only when `VoiceCity.llm.ini` has none). Before, turning
     them off also kept their words from the model.
   ([docs](docs/voice.md#subtitles))
 - **Subtitles through the game's own renderer** (ViceHook 0.14 or later; `game_subtitles=1`, the default). With an older
@@ -31,7 +34,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   scared. Before, a model's "flirty" or "excited" became warm. The scripted replies, the face line, the acts and the roster
   treat flirty and excited as friendly, and sad as calm.
 - **A clip per mood**: an answer is cloned from the voice's own takes of its mood (eleven manners; warm uses friendly), so
-  that a kind line is not said in the manner of an insult (`mood_voices`, `ViceVersa.refs\moods`, `make_refs.py --moods`).
+  that a kind line is not said in the manner of an insult (`mood_voices`, `VoiceCity.refs\moods`, `make_refs.py --moods`).
   A voice with no clip of the mood takes the nearest one it has, never one of the other side.
   - The manner of each of the game's 6,400 speech contexts is read by a language model from its name and lines
     (`mood_contexts.py`). Then each line is checked against it: a line whose words belong to another manner is left
@@ -41,11 +44,11 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   ([docs](docs/voice.md#a-clip-per-mood))
 - **Mission and story voices**: a ped whose voice is one of the game's conversations' (a mission's, a street encounter's)
   and not in the ambient index now speaks, cloned from a clip of its own recorded lines with the game's subtitles as the
-  words (`ViceVersa.refs\story`, `make_story_refs.py`). Before, it answered nothing. 1,621 voices have one.
+  words (`VoiceCity.refs\story`, `make_story_refs.py`). Before, it answered nothing. 1,621 voices have one.
   ([docs](docs/voice.md#mission-and-story-voices))
 - **Briefs for the story's characters**: `tools/build-data/story_dossiers.py` gathers the scenes each of the story's people
   speaks in, named or not. A language model reads them and writes who they are, how they talk and what they are to Jason
-  and to Lucia, for `ViceVersa.characters.txt`. A brief may name the player in its persona too (`{you}`).
+  and to Lucia, for `VoiceCity.characters.txt`. A brief may name the player in its persona too (`{you}`).
   ([docs](tools/build-data/README.md#briefs-for-the-storys-characters))
 - **Mission characters in their mission voice**: the voice a mission gives a ped in one of its conversations comes first,
   whatever voice the ped holds besides. The game speaks the mission's lines in that voice; before, a mission's man who also
@@ -54,7 +57,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   new voice at once (`voices: NPC #N now has voice ...`).
 - **Story characters known without the game's memory**: a story voice is the game's hash of its voice name. When the
   ped's voice cannot be read (another game build, `read_voice=0`), the mod finds it from the voice a mission gives the
-  ped in one of its conversations, then from the ped's model (a fifth field of `ViceVersa.characters.txt`: `cs_cal`). Every
+  ped in one of its conversations, then from the ped's model (a fifth field of `VoiceCity.characters.txt`: `cs_cal`). Every
   voice the game holds is checked against the story's, not only its first. The speech-to-text hint names Jason, Lucia and
   the NPC you talk to, not every character of the file.
   ([docs](docs/voice.md#mission-and-story-voices))
@@ -65,7 +68,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   Live tab lists them. The game shows its conversations' lines through a second function of its renderer, the add with a
   speaker (named in [VISE](https://github.com/letilav0/VISE), MIT), and the mod reads both: before, it read only the plain
   add, and not one line of a mission was taken in play, with the game's subtitles on and the lines on screen. The game
-  gives each line the key of its speaker's name in its text tables: `ViceVersa.speakers.txt` names those of the
+  gives each line the key of its speaker's name in its text tables: `VoiceCity.speakers.txt` names those of the
   characters the mod knows (`tools/build-data/speaker_names.py`), and a line goes to your character or to the ped near
   you that is that character, even while another still speaks. A speaker with no known name is tied to the ped speaking
   as two of its lines show, until two minutes pass without one (the game shows many strangers by one word, "Local"). In
@@ -92,18 +95,18 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   code it relies on is the code studied, byte for byte. In the first session it named the probes' voice for all 8 exact
   matches. It also corrected a man the probes had matched exactly to a woman's voice: his own was a man's voice 2 contexts
   away. So it now wins whenever it names a voice of the index; a voice the index lacks leaves the probes' answer.
-  `read_voice=0` in `ViceVersa.voice.ini` turns it off ([docs](docs/voice.md#which-voice-an-npc-has)).
+  `read_voice=0` in `VoiceCity.voice.ini` turns it off ([docs](docs/voice.md#which-voice-an-npc-has)).
 - **The model picks the face**: a new field, `face`, names one of the NPC's own recorded lines. The mod plays it silently
   under the spoken words, so the face and arms go with what is said. The mod checks that the line suits the mood. When it
   does not (an angry line under gentle words), the mod takes a line of the NPC's that does, or keeps the face still.
-- **JSON answers**: `answer_format=auto|bars|json` in `ViceVersa.llm.ini`. With `auto` (the default), DeepSeek, OpenAI, Groq
+- **JSON answers**: `answer_format=auto|bars|json` in `VoiceCity.llm.ini`. With `auto` (the default), DeepSeek, OpenAI, Groq
   and Mistral answer with one JSON object, which their APIs hold them to; llama-server and the others keep the bar line.
   Against DeepSeek, 99 of 99 answers were read as JSON, against 98 of 99 with bars. The field was given in every JSON answer,
   but in two of three bar answers ([docs](docs/language-models.md#what-the-model-has-to-do)).
 - **The pass log**: with `conversation_log=1` the plugin writes every request to the model and its response, whole, to
-  `ViceVersa.passes.jsonl`, with whether the answer was used and why not, and answers that came back too late. In the
+  `VoiceCity.passes.jsonl`, with whether the answer was used and why not, and answers that came back too late. In the
   launcher's Live tab, click an NPC's line to see the pass behind it.
-- `ViceVersa.prompt.txt`: the system prompt as last sent. The launcher's Prompts tab shows it, read only.
+- `VoiceCity.prompt.txt`: the system prompt as last sent. The launcher's Prompts tab shows it, read only.
 - The Live tab shows more of each scene:
   - the acts the model may choose;
   - for each turn, the act it chose, and whether it was done or refused (and why);
@@ -119,7 +122,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - The log says more about what is not yet read from the game: whether the hook on the game's subtitles is in their path
   at all (it says so the first time it sees one of the mod's own; no game line was ever taken in play), why an ambient
   line got no subtitle (a context with no name, each named once; a voice with no takes; takes that differ), and a story
-  character the game files leave unnamed by the name `ViceVersa.characters.txt` gives it, not by its hash.
+  character the game files leave unnamed by the name `VoiceCity.characters.txt` gives it, not by its hash.
 - An NPC using a phone in a scenario is "standing with his phone out", not "standing on their phone" (read as standing on
   it), and the scenario words' "their" says "his" or "her" once the NPC's sex is known.
 - **`lipsync` is now off by default**: the NPC's mouth moved by playing one of its own recorded lines with its voice at
@@ -161,7 +164,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   library) no longer reads and encodes its clip (up to 5 MB) for each line; the last twelve are kept. Whether a voice has
   a clip is asked of the disk without reading the file. A subtitle the mod draws itself is laid out once, not measured
   word by word every frame.
-- **`ViceVersa.ambient.txt` loads three times faster and takes half the memory**: its 384,000 lines are read in one go
+- **`VoiceCity.ambient.txt` loads three times faster and takes half the memory**: its 384,000 lines are read in one go
   into one buffer with a sorted index (`ambientfile.*`), about 110 ms and 23 MB, against 350 ms and 47 MB for a table
   entry per line. Every line gives the same words as before.
 - The conversation log and the model's passes stay open between events, each line flushed as it is written: about
@@ -172,7 +175,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
     prefix, the checks, and the rules.
   - The build-data scripts of this release (`story_dossiers.py`, `make_story_refs.py`, `mood_contexts.py`, `make_refs.py`)
     are split into named steps, with the same output byte for byte; the folder's README maps each script to what it makes.
-  - The plugin's long functions are split into named steps: the frame (`viceversa.cpp`), a turn (`turn::stepTurn`), the
+  - The plugin's long functions are split into named steps: the frame (`voicecity.cpp`), a turn (`turn::stepTurn`), the
     start of a scene (`mind::ensureMind`), identifying a voice (`voices::identify`) and loading the voice files, the
     system prompt (`director.cpp`), an NPC's acts and each frame of a scene (`actor.cpp`), what the game says of a scene
     (`live.cpp`), an HTTP request (`llm.cpp`), the voice server's frame (`vox.cpp`) and the offline tests (`llmtest.cpp`).
@@ -192,7 +195,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   game's frame, 100 to 300 ms each time, every 20 times what the last search took. The mod no longer asks.
 - **Insert (reload the plugins) switched the mod off for the rest of the game**: the audio thread held the plugin until
   told to stop, and only the plugin's unloading told it, so the old copy was never unloaded. It kept its claim to the game,
-  and every new copy stood aside ("another copy of Vice Versa runs in this game"). The mod now lets go in ViceHook's unload
+  and every new copy stood aside ("another copy of Voice City runs in this game"). The mod now lets go in ViceHook's unload
   handler, which runs before the reload; Insert never reached the mod's own key handler, as ViceHook keeps its keys. And a
   reload's copy now beats a copy of an earlier load, so installing this build and pressing Insert works even in a game
   that an older build had already switched off that way. The old copy is now also freed: its threads return once told to
@@ -200,33 +203,33 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - **The game froze for 2.5 s a dozen times in the first minutes of play**: to read which take of an ambient line the game
   plays, the mod searched the ped's memory two pointers deep, on the game's frame, for the first twelve lines heard. It
   found the take in no session. The search is gone.
-- Long-term memory (`ViceVersa.roster.jsonl`) could be cut short on a full disk: a write that failed was not noticed, and
-  the short file replaced the good one. The street's memory (`ViceVersa.memory.txt`) was emptied and written again in
+- Long-term memory (`VoiceCity.roster.jsonl`) could be cut short on a full disk: a write that failed was not noticed, and
+  the short file replaced the good one. The street's memory (`VoiceCity.memory.txt`) was emptied and written again in
   place when it passed 300 lines, so a crash at that moment lost it. Both are now written to a temporary file and moved
   into place only once whole; a failure keeps the old file and says so in the log.
-- An API key longer than 159 characters (an OpenAI project key, `sk-proj-...`) was cut short in `ViceVersa.llm.ini`, so
+- An API key longer than 159 characters (an OpenAI project key, `sk-proj-...`) was cut short in `VoiceCity.llm.ini`, so
   every request failed; `special_models` held at most nine models. A value now runs to the end of its line, whatever its
-  length. In `ViceVersa.voice.ini`, `subtitles = 0` (with spaces around the `=`) is no longer ignored, and a file saved
+  length. In `VoiceCity.voice.ini`, `subtitles = 0` (with spaces around the `=`) is no longer ignored, and a file saved
   with a byte order mark (Notepad's UTF-8) reads its first key.
 - The launcher's Play tab said "No voice server set up" beside "Voice server on 8090" whenever the omni engine was picked.
 - An NPC that stretched, or stopped following you, forgot it by the next scene: those two acts had no sentence in its
   memory.
-- `ViceVersa.prompts.txt`: a line over 2047 bytes was split in two, its tail kept as a line of its own; a file saved as
+- `VoiceCity.prompts.txt`: a line over 2047 bytes was split in two, its tail kept as a line of its own; a file saved as
   "UTF-8 with BOM" lost its first section; and a line cut at the 800-byte cap could end inside an accented letter. The
-  player's `ViceVersa.looks.txt` and `ViceVersa.places.txt` lost their first entry to the same mark. Every text file the
+  player's `VoiceCity.looks.txt` and `VoiceCity.places.txt` lost their first entry to the same mark. Every text file the
   mod reads now goes through one reader that takes lines of any length and skips the mark.
 - When a spoken line was sent again to the second voice connection, the first connection's answers waited a frame, and
   a later retry of that line could go back to the connection it was already on.
 - A spoken line the voice server had just been asked for could be dropped as stale, or asked for twice at once. Its time
   stamp could be later than the frame's clock, and the subtraction went below zero.
-- **Every answer twice** under larp-more-better: its mod loader loads `ViceVersa.asi` itself while ViceHook loads a copy of it,
+- **Every answer twice** under larp-more-better: its mod loader loads `VoiceCity.asi` itself while ViceHook loads a copy of it,
   so two plugins ran (two requests and two voices per turn, every log line twice). One copy now runs and the other stands aside
   with a log line; `LARP_PLUGIN_HOST=ViceHook.dll` keeps lmb from loading it at all ([troubleshooting](docs/troubleshooting.md)).
   The launcher's Live tab shows a log written twice once, and a recorded line it has no words for as
   "(a recorded line: ...)", not as its bare name.
 - **With LuxTTS, no NPC spoke its own words**: the server's empty voice list read as "no voice can be spoken", so every NPC
   answered with a recorded line that had nothing to do with what was said. An empty list now means "send each voice's
-  recording"; `vice-versa.ps1 -TtsEngine lux` also writes `tts_library=off`.
+  recording"; `voice-city.ps1 -TtsEngine lux` also writes `tts_library=off`.
 - When an NPC's voice cannot be cloned, the model is told plainly to pick a recorded line (DeepSeek wrote free words anyway on
   every such turn, and the script's unrelated reply played): replayed on the strip-club scenes, 7 of 8 turns now got a fitting
   recorded line.
@@ -265,10 +268,10 @@ language model, DeepSeek (`deepseek-chat`); see [docs/language-models.md](docs/l
   subtitles (`generic_voices`).
 - Optional, off by default: long-term memory, respawn, arrival, speak first, reflection, gossip, extra context, fallback lines.
 - The game's own facts (the model of the ped: a salon clerk, a gang member, a police officer) outrank the invented persona.
-- Renamed from SpeechWatch, with an automatic migration of its files ([docs/installing.md](docs/installing.md#coming-from-speechwatch)).
+- Renamed from SpeechWatch, with an automatic migration of its files ([docs/installing.md](docs/installing.md#coming-from-an-old-name)).
 - Electron launcher: model choice, servers, live conversations, memory browser, settings and prompt editor, GTA-VI-flavoured.
-- Scripts: `setup.ps1` (wizard), `doctor.ps1` (health check), `vice-versa.ps1`, `start-llm-server.ps1`,
-  `start-voice-server.ps1`, `install-default-voices.ps1`, `migrate-from-speechwatch.ps1`.
+- Scripts: `setup.ps1` (wizard), `doctor.ps1` (health check), `voice-city.ps1`, `start-llm-server.ps1`,
+  `start-voice-server.ps1`, `install-default-voices.ps1`, `migrate-from-old-name.ps1`.
 
 ### Added since the first draft
 

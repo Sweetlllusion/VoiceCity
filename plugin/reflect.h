@@ -1,4 +1,4 @@
-// Reflection (reflection=1 in ViceVersa.llm.ini, OFF by default; needs long_term_memory=1): when an NPC's record holds many notes,
+// Reflection (reflection=1 in VoiceCity.llm.ini, OFF by default; needs long_term_memory=1): when an NPC's record holds many notes,
 // the model folds the older ones into a single short summary note, instead of the oldest simply being dropped when the record is full
 // (roster.h). It runs in the background, only while nothing else is going on (no scene, no turn, no microphone, a quiet half minute),
 // on a request channel of its own so that it can never replace a turn's request in the language model's queue; the server has one slot,

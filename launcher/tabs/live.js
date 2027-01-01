@@ -1,5 +1,5 @@
 'use strict';
-// LIVE: ViceVersa.conversations.jsonl as a chat, newest scene first. Polled while the tab is shown (and slowly in the background, so the
+// LIVE: VoiceCity.conversations.jsonl as a chat, newest scene first. Polled while the tab is shown (and slowly in the background, so the
 // tab's dot shows when a scene is going on).
 
 Tabs.live = (() => {
@@ -158,7 +158,7 @@ Tabs.live = (() => {
       UI.h('span', { class: 'stat' }, UI.h('b', {}, st.meanMs ? `${st.meanMs} ms` : '–'), 'model, on average'));
     if (!d.exists || !d.scenes.length) {
       list.append(UI.h('div', { class: 'empty' }, UI.h('b', {}, d.exists ? 'No conversation yet.' : 'No log yet.'), UI.h('br'),
-        'The mod writes ViceVersa.conversations.jsonl as you talk to NPCs (conversation_log=1 in Settings).'));
+        'The mod writes VoiceCity.conversations.jsonl as you talk to NPCs (conversation_log=1 in Settings).'));
       return;
     }
     const scenes = d.scenes.slice().reverse();

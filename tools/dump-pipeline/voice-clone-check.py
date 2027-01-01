@@ -12,8 +12,8 @@ check of the pipeline itself:
   - clone pitch always the same, whatever the clip: the server normalises, and cloning tells us nothing about identity;
   - clone pitch far from the clip: the clone is not that speaker, and neither path can name the sex.
 
-    python tools/dump-pipeline/voice-clone-check.py --refs <mods>/ViceVersa.refs --ini <mods>/ViceVersa.voice.ini \
-        [--known <mods>/ViceVersa.voicegenders.txt] [--voices a,b,c] [--count 10] [--save <dir>]
+    python tools/dump-pipeline/voice-clone-check.py --refs <mods>/VoiceCity.refs --ini <mods>/VoiceCity.voice.ini \
+        [--known <mods>/VoiceCity.voicegenders.txt] [--voices a,b,c] [--count 10] [--save <dir>]
 """
 import argparse
 import json

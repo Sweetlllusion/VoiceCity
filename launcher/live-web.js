@@ -7,7 +7,7 @@
 // puts it on your tailnet with Tailscale's own HTTPS proxy (`tailscale serve`, never `funnel`: only your own devices reach
 // it). See docs/launcher.md.
 //
-// Usage: node launcher/live-web.js [--port <port>]   (default: "liveWeb.port" of vice-versa.config.json, else 8094)
+// Usage: node launcher/live-web.js [--port <port>]   (default: "liveWeb.port" of voice-city.config.json, else 8094)
 //
 // What it allows: GET of a fixed list of files (nothing from the URL becomes a path on the disk) and of two answers,
 // /api/live and /api/pass, without the paths of the files they come from. A request must name this PC as localhost or
@@ -133,7 +133,7 @@ function createShare(cfg, { exec = execProgram, execNow = execProgramNow, findTa
       server.listen(cfg.liveWeb.port, '127.0.0.1', resolve);
     }).catch((err) => {
       throw new Error(err.code === 'EADDRINUSE'
-        ? `Port ${cfg.liveWeb.port} is taken: is scripts\\start-live-web.ps1 running? Stop it, or set "liveWeb": { "port": ... } in vice-versa.config.json.`
+        ? `Port ${cfg.liveWeb.port} is taken: is scripts\\start-live-web.ps1 running? Stop it, or set "liveWeb": { "port": ... } in voice-city.config.json.`
         : `The page could not start: ${err.message}`);
     });
     return server;
@@ -213,7 +213,7 @@ function main() {
     process.exit(1);
   });
   server.listen(port, '127.0.0.1', () => {
-    console.log(`Vice Versa Live: http://127.0.0.1:${port}/ (this PC only), reading ${cfg.conversations}`);
+    console.log(`Voice City Live: http://127.0.0.1:${port}/ (this PC only), reading ${cfg.conversations}`);
     console.log('Ctrl+C stops it.');
   });
 }

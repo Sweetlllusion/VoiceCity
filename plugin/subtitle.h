@@ -11,7 +11,7 @@
 
 namespace subtitle {
 
-// ViceVersa.voice.ini game_subtitles: 1 (the default) shows lines through the game's renderer when ViceHook has it, 0
+// VoiceCity.voice.ini game_subtitles: 1 (the default) shows lines through the game's renderer when ViceHook has it, 0
 // always draws them with the overlay.
 inline bool g_useGame = true;
 // True while this module hands a line to the game's renderer (gamelines.cpp must not take it for a line of the game's).

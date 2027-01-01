@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Guess a voice's sex from its reference clip, by pitch.
 
-Each voice in ViceVersa.refs/<voice>.wav holds a few seconds of that voice speaking, so the fundamental frequency is
+Each voice in VoiceCity.refs/<voice>.wav holds a few seconds of that voice speaking, so the fundamental frequency is
 measurable directly: a man's speech sits around 85-155 Hz, a woman's around 165-255 Hz. The estimate is the median of
 the voiced frames' pitch (autocorrelation, 70-300 Hz search), which is stable against jokes, shouts and music.
 
-    python tools/dump-pipeline/voice-gender.py --refs <mods>/ViceVersa.refs [--known <mods>/ViceVersa.voicegenders.txt]
-        [--out <mods>/ViceVersa.voicegenders.txt] [--report]
+    python tools/dump-pipeline/voice-gender.py --refs <mods>/VoiceCity.refs [--known <mods>/VoiceCity.voicegenders.txt]
+        [--out <mods>/VoiceCity.voicegenders.txt] [--report]
 
 --known is the table already established (the mod writes it from exact matches; the logs seeded it), so the estimates
 can be checked against what the game already told us before they are trusted. --report writes nothing, only prints.

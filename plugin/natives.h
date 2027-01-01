@@ -32,7 +32,7 @@ constexpr uint64_t GET_LOCAL_PLAYER_INPUT_FOR_INTERACTION = 0x53D9A003883D029Eul
 constexpr uint64_t GET_LOCAL_PLAYER_HOLD_INTERACTION_PROGRESS = 0x78981250A8645F75ull;  // (id) -> float
 constexpr uint64_t GET_LOCAL_PLAYER_INTERACTION_ACTIVE = 0xDFE5F354C7FB0E05ull;         // (kind) -> bool
 // (pos, radius, 4 bools, out, 4 bools... as read by the handler: pos, radius, b, b, out*, b, b, b, b) -> bool.
-// Writes a 16-byte entity, or zeros. The bools only widen which peds count; all true, and Vice Versa filters.
+// Writes a 16-byte entity, or zeros. The bools only widen which peds count; all true, and Voice City filters.
 constexpr uint64_t GET_CLOSEST_PED = 0x58807E9B3CC54789ull;
 constexpr uint64_t GET_ENTITY_COORDS = 0x6C660BB25792A0F9ull;          // (entity, bool) -> Vector3
 constexpr uint64_t GET_ENTITY_FORWARD_VECTOR = 0xA44F6468DBED263Full;  // (entity) -> Vector3

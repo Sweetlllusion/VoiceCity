@@ -29,10 +29,10 @@ the mod sends it (nothing is sent), and `try-model`, `replay`, `talk`, `probe` a
   with `textfile::writeFile` (all or nothing: a temporary file moved into place); every HTTP request goes through `llm.cpp`
   (redirects off, size cap, header checks), raw game memory is read under `__try` or after `VirtualQuery`.
 - The script fiber never waits on the network or on audio, and reads its large data files once, at start. What runs each
-  frame (`viceversa.cpp`'s tick) keeps what does not change between frames; the `frame:` log line says when a tick took
+  frame (`voicecity.cpp`'s tick) keeps what does not change between frames; the `frame:` log line says when a tick took
   over 4 ms. A log the fiber appends to stays open between lines (an open and a close cost ten times a write).
 - Data files are plain text, built by `tools/build-data` and read whole into memory: hash maps for the small ones, a
-  sorted index over one buffer for the 400,000 lines of `ViceVersa.ambient.txt` (`ambientfile.*`). None needs a
+  sorted index over one buffer for the 400,000 lines of `VoiceCity.ambient.txt` (`ambientfile.*`). None needs a
   database: the largest loads in about 0.1 s on a thread of its own, and the files the mod writes are small and capped.
 - Anything new that touches the game is **off by default** and labelled "never in game" in [features.md](features.md) until
   somebody has seen it work.
@@ -43,7 +43,7 @@ the mod sends it (nothing is sent), and `try-model`, `replay`, `talk`, `probe` a
 ## Never commit
 
 Anything made from game files or from your play (see [data-files.md](data-files.md)): voice references, extracted audio,
-`ViceVersa.*` data, `.env`, `vice-versa.config.json`, screenshots from the game. `.gitignore` carries a safety net; check
+`VoiceCity.*` data, `.env`, `voice-city.config.json`, screenshots from the game. `.gitignore` carries a safety net; check
 `git status` before every commit.
 
 ## Sending a change

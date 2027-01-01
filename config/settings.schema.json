@@ -1,6 +1,6 @@
 {
-  "_about": "Every key of ViceVersa.llm.ini: one registry that the launcher's Settings tab, docs/settings.md and tools/check-settings.py all read. Add a key here when config.cpp learns it (check-settings.py fails when the two disagree). type: bool | int | float | text | select. since: the version that added it. tested: false until it has been seen working in the game. requires: keys that must be on for this one to do anything. managed: set by the launcher's model cards, shown read-only.",
-  "file": "ViceVersa.llm.ini",
+  "_about": "Every key of VoiceCity.llm.ini: one registry that the launcher's Settings tab, docs/settings.md and tools/check-settings.py all read. Add a key here when config.cpp learns it (check-settings.py fails when the two disagree). type: bool | int | float | text | select. since: the version that added it. tested: false until it has been seen working in the game. requires: keys that must be on for this one to do anything. managed: set by the launcher's model cards, shown read-only.",
+  "file": "VoiceCity.llm.ini",
   "groups": [
     {
       "id": "model",
@@ -17,7 +17,7 @@
         { "key": "wait_spoken_ms", "type": "int", "default": 9000, "min": 1000, "max": 60000, "unit": "ms", "since": "v7", "tested": true, "title": "NPC waits for the model (spoken)", "help": "The same after you spoke into the microphone: free words take longer to write." },
         { "key": "stream_say", "type": "bool", "default": 0, "since": "v8", "tested": true, "title": "Speak while the model writes", "help": "The voice server starts speaking the first words while the rest is still being written. Sooner, but each piece is read on its own, so a sentence can sound cut in the middle. Off: the whole answer is sent once it is written." },
         { "key": "answer_format", "type": "select", "options": ["auto", "bars", "json"], "default": "auto", "since": "v13", "tested": false, "title": "How the model writes its answer", "help": "auto: one JSON object where the API can be held to JSON (DeepSeek, OpenAI, Groq, Mistral), else eight fields separated by bars. A local llama-server always uses bars: its grammar holds the model to them." },
-        { "key": "generic_voices", "type": "bool", "default": 1, "since": "v13", "tested": true, "title": "Free words without voice data", "help": "When you have no ViceVersa.voices.txt (no data from your own game), NPCs still answer in free words: in the voice server's default male/female voice, or as subtitles if there is no voice server. Has no effect once that data exists." },
+        { "key": "generic_voices", "type": "bool", "default": 1, "since": "v13", "tested": true, "title": "Free words without voice data", "help": "When you have no VoiceCity.voices.txt (no data from your own game), NPCs still answer in free words: in the voice server's default male/female voice, or as subtitles if there is no voice server. Has no effect once that data exists." },
         { "key": "special_models", "type": "text", "default": "", "since": "v7", "tested": true, "title": "Models that keep the game's LT menu", "help": "Model keys in hex, separated by commas, whose NPC keeps its own menu as a scripted one does." },
         { "key": "reasoning", "type": "select", "options": ["", "off"], "default": "", "optional": true, "since": "v8", "tested": true, "title": "Reasoning", "help": "off asks the server not to think. Needed for a llama-server started without --reasoning off." }
       ]
@@ -39,7 +39,7 @@
       "title": "On screen",
       "blurb": "What the mod shows besides your conversations (ambient.cpp, subtitle.cpp).",
       "settings": [
-        { "key": "ambient_subtitles", "type": "bool", "default": 1, "since": "v13", "tested": true, "title": "Subtitles for passers-by", "help": "The words of what passers-by say by themselves (a greeting, a remark), which the game shows no subtitle for, in grey, when the mod is sure of them (needs ViceVersa.ambient.txt). Off hides them; the model is told them all the same. ViceVersa.voice.ini's ambient_subtitles is read only when this file does not set it." }
+        { "key": "ambient_subtitles", "type": "bool", "default": 1, "since": "v13", "tested": true, "title": "Subtitles for passers-by", "help": "The words of what passers-by say by themselves (a greeting, a remark), which the game shows no subtitle for, in grey, when the mod is sure of them (needs VoiceCity.ambient.txt). Off hides them; the model is told them all the same. VoiceCity.voice.ini's ambient_subtitles is read only when this file does not set it." }
       ]
     },
     {
@@ -48,8 +48,8 @@
       "blurb": "What an NPC remembers, for how long, and what is logged.",
       "settings": [
         { "key": "memory_minutes", "type": "int", "default": 10, "min": 1, "max": 1440, "unit": "min", "since": "v10", "tested": false, "title": "Forgets you after", "help": "An NPC forgets you this long after you stopped talking to it (an NPC with a long-term record keeps its record)." },
-        { "key": "conversation_log", "type": "bool", "default": 1, "since": "v10", "tested": false, "title": "Conversation log", "help": "Writes ViceVersa.conversations.jsonl: every scene, turn and act (the Conversations tab reads it)." },
-        { "key": "long_term_memory", "type": "bool", "default": 0, "since": "v11", "tested": true, "title": "Long-term memory (about people)", "help": "About people: keeps a record of every NPC you talk to (ViceVersa.roster.jsonl) and tells the model what it remembers, with the age of each memory." },
+        { "key": "conversation_log", "type": "bool", "default": 1, "since": "v10", "tested": false, "title": "Conversation log", "help": "Writes VoiceCity.conversations.jsonl: every scene, turn and act (the Conversations tab reads it)." },
+        { "key": "long_term_memory", "type": "bool", "default": 0, "since": "v11", "tested": true, "title": "Long-term memory (about people)", "help": "About people: keeps a record of every NPC you talk to (VoiceCity.roster.jsonl) and tells the model what it remembers, with the age of each memory." },
         { "key": "reflection", "type": "bool", "default": 0, "requires": ["long_term_memory"], "since": "v12", "tested": true, "title": "Reflection", "help": "When a record has many notes, the model folds the older ones into one summary, in the background while nothing else is going on." },
         { "key": "reflection_min_notes", "type": "int", "default": 7, "min": 5, "max": 10, "since": "v12", "tested": false, "title": "Notes before folding", "help": "A record with at least this many notes is folded." },
         { "key": "reflection_idle_seconds", "type": "int", "default": 45, "min": 10, "max": 600, "unit": "s", "since": "v12", "tested": false, "title": "Quiet time before folding", "help": "Nothing may be going on for this long: the server has one slot, so a request in flight delays your next turn." },
@@ -94,7 +94,7 @@
       "settings": [
         { "key": "extra_context", "type": "bool", "default": 0, "since": "v12", "tested": false, "title": "Extra context", "help": "Also tells the model the day and month, how hurt you or the NPC look, a fistfight, an explosion nearby." },
         { "key": "fallback_lines", "type": "bool", "default": 0, "since": "v12", "tested": false, "title": "Fallback lines", "help": "When the model failed and no recorded line is left, the NPC says a short filler in its own voice instead of nothing." },
-        { "key": "prompts_file", "type": "bool", "default": 1, "since": "v12", "tested": false, "title": "Read the prompts file", "help": "Reads ViceVersa.prompts.txt (the Prompts tab). Off ignores it and uses the built-in text." }
+        { "key": "prompts_file", "type": "bool", "default": 1, "since": "v12", "tested": false, "title": "Read the prompts file", "help": "Reads VoiceCity.prompts.txt (the Prompts tab). Off ignores it and uses the built-in text." }
       ]
     },
     {

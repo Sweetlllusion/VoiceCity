@@ -1,8 +1,8 @@
-# Starts the LuxTTS speech server (scripts/luxtts-server.py) for Vice Versa, on 127.0.0.1 port "luxtts.port" (8092).
+# Starts the LuxTTS speech server (scripts/luxtts-server.py) for Voice City, on 127.0.0.1 port "luxtts.port" (8092).
 # It is the second voice out: the omni model on audio.cpp (port 8090) stays the default, and the launcher's
 # "voice engine" choice (omni or lux) decides which one the mod talks to. Speech-to-text stays on audio.cpp either way.
 #
-# Set "luxtts" in vice-versa.config.json (see vice-versa.config.example.json and docs/voice.md, "LuxTTS"):
+# Set "luxtts" in voice-city.config.json (see voice-city.config.example.json and docs/voice.md, "LuxTTS"):
 #   python      the Python that has LuxTTS's requirements installed (a venv is best)
 #   src         the LuxTTS source folder (the git clone; it holds zipvoice/)
 #   port        8092
@@ -15,7 +15,7 @@
 param([int] $Port = 0)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
-$config = Get-ViceVersaConfig
+$config = Get-VoiceCityConfig
 
 $python = [string] (Get-ConfigValue $config 'luxtts' 'python' '')
 $src = [string] (Get-ConfigValue $config 'luxtts' 'src' '')
@@ -24,7 +24,7 @@ $defaultRef = [string] (Get-ConfigValue $config 'luxtts' 'defaultRef' '')
 $caBundle = [string] (Get-ConfigValue $config 'luxtts' 'caBundle' '')
 if ($Port -le 0) { $Port = [int] (Get-ConfigValue $config 'luxtts' 'port' 8092) }
 if (-not $python -or -not $src) {
-    Write-Host 'Set "luxtts.python" and "luxtts.src" in vice-versa.config.json: see docs/voice.md, "LuxTTS".'
+    Write-Host 'Set "luxtts.python" and "luxtts.src" in voice-city.config.json: see docs/voice.md, "LuxTTS".'
     Read-Host 'Enter to close' | Out-Null
     exit 1
 }

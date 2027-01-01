@@ -20,13 +20,13 @@ struct Facts {
     bool armed = false;
     uint32_t weapon = 0;      // the weapon it holds, 0: none read
     uint32_t group = 0;       // relationship group hash
-    uint64_t model = 0;       // the ped's model key: what ViceVersa.looks.txt is keyed by
-    uint64_t interiorLoc = 0, interiorName = 0;  // the interior's own hashes (0: outdoors): the key for ViceVersa.places.txt
+    uint64_t model = 0;       // the ped's model key: what VoiceCity.looks.txt is keyed by
+    uint64_t interiorLoc = 0, interiorName = 0;  // the interior's own hashes (0: outdoors): the key for VoiceCity.places.txt
     std::string groupName;    // "a police officer on duty" (empty: not one of the known groups)
     std::string weaponName;   // "a pistol" (empty: none known)
-    std::string look;         // what the player wrote of that model in ViceVersa.looks.txt (empty: nothing)
-    std::string street;       // the street outdoors, from ViceVersa.streets.txt (empty: indoors or unknown)
-    std::string place;        // where it is, when ViceVersa.places.txt names that interior ("a bar", "a liquor store")
+    std::string look;         // what the player wrote of that model in VoiceCity.looks.txt (empty: nothing)
+    std::string street;       // the street outdoors, from VoiceCity.streets.txt (empty: indoors or unknown)
+    std::string place;        // where it is, when VoiceCity.places.txt names that interior ("a bar", "a liquor store")
 };
 
 // Asks the game about the ped and the clock. Cheap enough for once per ped, at the moment it is first watched.

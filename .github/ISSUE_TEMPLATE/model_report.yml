@@ -23,5 +23,5 @@ body:
   - type: textarea
     id: ini
     attributes:
-      label: The settings you needed (ViceVersa.llm.ini lines, without the key)
+      label: The settings you needed (VoiceCity.llm.ini lines, without the key)
       render: ini

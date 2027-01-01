@@ -1,5 +1,5 @@
 // The game side of the roster (roster.h): linking a watched ped to its record, collecting the places people stand, and (with
-// respawn_npcs=1) bringing back an NPC you once talked with for a long time. OFF unless ViceVersa.llm.ini says so: with both
+// respawn_npcs=1) bringing back an NPC you once talked with for a long time. OFF unless VoiceCity.llm.ini says so: with both
 // switches at 0 every function here returns at once.
 //
 // A respawn is rare and polite: only on foot, not wanted, not in a conversation, one at a time, at a spot out of your view between

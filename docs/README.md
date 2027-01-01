@@ -1,11 +1,11 @@
-# Vice Versa documentation
+# Voice City documentation
 
 | If you want to... | Read |
 |---|---|
 | get a first conversation working, and know what more each step gives | [first-run.md](first-run.md) |
 | understand what the mod does and which parts are optional | [getting-started.md](getting-started.md) |
 | compile the plugin | [building.md](building.md) |
-| put it in the game, or upgrade from SpeechWatch | [installing.md](installing.md) |
+| put it in the game, or upgrade from an old name | [installing.md](installing.md) |
 | choose, run or add a language model | [language-models.md](language-models.md) |
 | set up speech-to-text and text-to-speech, or use other providers | [voice.md](voice.md) |
 | use the control panel | [launcher.md](launcher.md) |
@@ -21,8 +21,8 @@
 
 Conventions used everywhere:
 
-- **The mods folder** is the folder the loader reads plugins from (it holds `ViceHook.dll` and `ViceVersa.asi`), for example
-  `%LOCALAPPDATA%\larp\mods`. Every data file of the mod lives there, named `ViceVersa.<something>`.
-- **`vice-versa.config.json`** (repository root, ignored by git) is *your* setup: paths of your servers and game launcher.
-  Copy [`vice-versa.config.example.json`](../vice-versa.config.example.json) and edit it. Every script and the launcher read it.
+- **The mods folder** is the folder the loader reads plugins from (it holds `ViceHook.dll` and `VoiceCity.asi`), for example
+  `%LOCALAPPDATA%\larp\mods`. Every data file of the mod lives there, named `VoiceCity.<something>`.
+- **`voice-city.config.json`** (repository root, ignored by git) is *your* setup: paths of your servers and game launcher.
+  Copy [`voice-city.config.example.json`](../voice-city.config.example.json) and edit it. Every script and the launcher read it.
 - **`.env`** (repository root, ignored by git) holds the API keys of hosted providers. Copy [`.env.example`](../.env.example).

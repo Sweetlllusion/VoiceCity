@@ -1,15 +1,15 @@
-# Extending Vice Versa
+# Extending Voice City
 
 Checklists for the common changes. Run the tests in [development.md](development.md) after each.
 
 ## A new language-model provider
 
 - OpenAI-compatible: `provider=custom` with `base_url=`, `model=`, `api_key=`: no code. To give it a name, add a row to
-  `kPresets` in `plugin/provider.cpp`, the name to `scripts/vice-versa.ps1` (`$Presets`, `ValidateSet`) and, for a launcher card,
+  `kPresets` in `plugin/provider.cpp`, the name to `scripts/voice-city.ps1` (`$Presets`, `ValidateSet`) and, for a launcher card,
   to `launcher/config.js` (`CARD_TEXT`).
 - A new wire format: add a `Dialect` value; add its branch to `requestBody`, `plainBody`, `readReply`, `streamedText` and
   `headers` in `provider.cpp` (copy the Anthropic branch). Test in `llmtest.cpp`. Details: [language-models.md](language-models.md).
-- Either way, point `ViceVersa.llm.ini` at a real server and run `llmtest.exe try-model`: it asks the model the way the mod does
+- Either way, point `VoiceCity.llm.ini` at a real server and run `llmtest.exe try-model`: it asks the model the way the mod does
   and says how many answers were readable ([language-models.md](language-models.md#try-a-model-before-you-play-it)).
 
 ## A new speech-to-text or text-to-speech dialect
@@ -21,7 +21,7 @@ Details: [voice.md](voice.md).
 ## A new setting (ini key)
 
 1. `plugin/config.cpp`: read it in `readKeyValues` and add it to the default template `kLlmIni` (or the voice reader for
-   `ViceVersa.voice.ini`).
+   `VoiceCity.voice.ini`).
 2. `config/settings.schema.json`: add the key with a title, help, type, default, range, group, `since`, and `tested`
    (`unit` / `game`). This file also drives the launcher's Settings tab.
 3. `python -I tools\check-settings.py --markdown`: fails if the schema and the plugin disagree, and regenerates

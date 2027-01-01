@@ -1,20 +1,20 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Vice Versa model switch: choose who answers the NPCs, then (optionally) start the servers and the game.
+    Voice City model switch: choose who answers the NPCs, then (optionally) start the servers and the game.
 
 .DESCRIPTION
     One screen for the three things a play session needs:
       - which model answers (a local llama-server, a remote server of yours, or a hosted API);
       - the ini the mod reads at start (provider, model, key), written for you;
-      - the game, launched with the mod loaded (optional: set "games" in vice-versa.config.json).
+      - the game, launched with the mod loaded (optional: set "games" in voice-city.config.json).
 
     The local server is started in its own window when it is the choice, and waited for; a hosted one
     needs its key in .env (DEEPSEEK_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, ...).
-    Your paths and servers are read from vice-versa.config.json (see vice-versa.config.example.json).
+    Your paths and servers are read from voice-city.config.json (see voice-city.config.example.json).
 
     No arguments: the menu. With -Provider: straight through, so a shortcut can be
-    "vice-versa.ps1 -Provider local" or "vice-versa.ps1 -Provider deepseek".
+    "voice-city.ps1 -Provider local" or "voice-city.ps1 -Provider deepseek".
 
 .PARAMETER Provider
     local (llama), remote, deepseek, openai, openrouter, claude, groq, mistral or custom.
@@ -29,13 +29,13 @@
     The server address for custom (and a replacement for any provider's default), ending in /v1.
 
 .PARAMETER Stt
-    local or off: speech in (the microphone). Written to ViceVersa.voice.ini.
+    local or off: speech in (the microphone). Written to VoiceCity.voice.ini.
 
 .PARAMETER Tts
-    local or off: voice out (the NPC's spoken words). Written to ViceVersa.voice.ini.
+    local or off: voice out (the NPC's spoken words). Written to VoiceCity.voice.ini.
 
 .PARAMETER TtsEngine
-    omni (the audio.cpp model, the default) or lux (LuxTTS, started by start-luxtts-server.ps1). Written to ViceVersa.voice.ini.
+    omni (the audio.cpp model, the default) or lux (LuxTTS, started by start-luxtts-server.ps1). Written to VoiceCity.voice.ini.
 
 .PARAMETER NoLaunch
     Only switch the model: no game, no server.
@@ -47,7 +47,7 @@
     Do not start the voice server beside the game.
 
 .PARAMETER Game
-    The name of a game in "games" of vice-versa.config.json (default: "defaultGame").
+    The name of a game in "games" of voice-city.config.json (default: "defaultGame").
 
 .PARAMETER GameLauncher
     A launcher script or program to start instead of the configured game.
@@ -56,10 +56,10 @@
     The file with the API keys (default: .env in the repository root).
 
 .EXAMPLE
-    .\vice-versa.ps1
+    .\voice-city.ps1
 
 .EXAMPLE
-    .\vice-versa.ps1 -Provider deepseek -Model deepseek-chat -NoLaunch
+    .\voice-city.ps1 -Provider deepseek -Model deepseek-chat -NoLaunch
 #>
 [CmdletBinding()]
 param(
@@ -85,7 +85,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'common.ps1')
-$Config = Get-ViceVersaConfig
+$Config = Get-VoiceCityConfig
 
 # $PSScriptRoot is empty in a param() default when the script runs with -File, so it is done here.
 if (-not $DotEnv) { $DotEnv = Join-Path $RepoRoot '.env' }
@@ -111,7 +111,7 @@ if ($Config.PSObject.Properties['gameProcesses'] -and @($Config.gameProcesses).C
 # The pieces
 # ---------------------------------------------------------------------------
 $Mods      = Get-ModsDir $Config
-$Ini       = Join-Path $Mods 'ViceVersa.llm.ini'
+$Ini       = Join-Path $Mods 'VoiceCity.llm.ini'
 $Server    = Join-Path $PSScriptRoot 'start-llm-server.ps1'
 $LocalPort = [int] (Get-ConfigValue $Config 'llm' 'port' 8089)
 $VoicePort = [int] (Get-ConfigValue $Config 'voice' 'port' 8090)
@@ -121,7 +121,7 @@ $RemoteUrl = [string] (Get-ConfigValue $Config 'remote' 'baseUrl' '')
 # What each provider needs. A hosted one with no model of its own asks for one.
 $Presets = [ordered]@{
     'local'      = @{ Label = 'Local llama-server'; Where = "http://127.0.0.1:$LocalPort/v1"; Model = '';                    KeyVar = $null;                  Note = 'a model server on this PC, private, no key' }
-    'remote'     = @{ Label = [string] (Get-ConfigValue $Config 'remote' 'label' 'Remote server'); Where = $RemoteUrl; Model = [string] (Get-ConfigValue $Config 'remote' 'model' ''); KeyVar = $null; Note = 'a model server on another machine ("remote" in vice-versa.config.json)' }
+    'remote'     = @{ Label = [string] (Get-ConfigValue $Config 'remote' 'label' 'Remote server'); Where = $RemoteUrl; Model = [string] (Get-ConfigValue $Config 'remote' 'model' ''); KeyVar = $null; Note = 'a model server on another machine ("remote" in voice-city.config.json)' }
     'deepseek'   = @{ Label = 'DeepSeek';           Where = 'https://api.deepseek.com/v1';   Model = 'deepseek-chat';        KeyVar = 'DEEPSEEK_API_KEY';     Note = 'cheap and quick; key from .env' }
     'openai'     = @{ Label = 'OpenAI';             Where = 'https://api.openai.com/v1';     Model = 'gpt-4o-mini';          KeyVar = 'OPENAI_API_KEY';       Note = 'OPENAI_API_KEY in .env' }
     'openrouter' = @{ Label = 'OpenRouter';         Where = 'https://openrouter.ai/api/v1';  Model = '';                     KeyVar = 'OPENROUTER_API_KEY';   Note = 'one key, many models; name one' }
@@ -138,7 +138,7 @@ function Write-Rule { Write-Host ('-' * 66) -ForegroundColor DarkGray }
 function Write-Head {
     Write-Host ''
     Write-Host ('=' * 66) -ForegroundColor DarkCyan
-    Write-Host '  Vice Versa  -  Model Switch' -ForegroundColor Cyan
+    Write-Host '  Voice City  -  Model Switch' -ForegroundColor Cyan
     Write-Host ('=' * 66) -ForegroundColor DarkCyan
 }
 function Write-Pair([string] $Name, [string] $Value, [string] $Color = 'Gray') {
@@ -199,7 +199,7 @@ function Write-ModelIni {
     }
 
     $text = @"
-# Written by vice-versa.ps1 (Vice Versa - Model Switch). Edit it by hand and it stays.
+# Written by voice-city.ps1 (Voice City - Model Switch). Edit it by hand and it stays.
 # provider= picks who answers: llama (this PC), or a hosted API with api_key=.
 # The 8 key turns the model on and off in the game; enabled=0 keeps the scripted dialogue.
 enabled=1
@@ -246,11 +246,11 @@ max_tokens=$(& $keep 'max_tokens' '160')
 function Write-VoiceIni {
     param([string] $Stt, [string] $Tts, [string] $TtsEngine)
     if (-not $Stt -and -not $Tts -and -not $TtsEngine) { return }  # nothing asked: the file stays as it is
-    $voiceIni = Join-Path $Mods 'ViceVersa.voice.ini'
+    $voiceIni = Join-Path $Mods 'VoiceCity.voice.ini'
     $lines = @()
     if (Test-Path -LiteralPath $voiceIni) { $lines = @(Get-Content -LiteralPath $voiceIni) }
     if ($lines.Count -eq 0) {
-        $lines = @('# Vice Versa voice: speech-to-text and text-to-speech (start-voice-server.ps1 makes the key).',
+        $lines = @('# Voice City voice: speech-to-text and text-to-speech (start-voice-server.ps1 makes the key).',
                    'enabled=1', "base_url=http://127.0.0.1:$VoicePort", 'tts_model=omni', 'stt_model=stt')
     }
     # $mic and $tts would be the parameters themselves (names are case-insensitive in PowerShell), so: $micVal.
@@ -269,7 +269,7 @@ function Write-VoiceIni {
     if (-not $sawMic) { $out += "mic=$micVal" }
     if (-not $sawTts) { $out += "tts=$ttsVal" }
     # Omni: the shared base_url and tts_model=omni (audio.cpp). Lux: its own address on the LuxTTS port, tts_model=lux, and no
-    # voice library (LuxTTS keeps no voices by name: each line is sent with its voice's recording from ViceVersa.refs).
+    # voice library (LuxTTS keeps no voices by name: each line is sent with its voice's recording from VoiceCity.refs).
     if ($TtsEngine -eq 'lux') { $out += 'tts_model=lux', "tts_base_url=http://127.0.0.1:$LuxPort", 'tts_library=off' }
     elseif ($TtsEngine -eq 'omni') { $out += 'tts_model=omni' }
     [IO.File]::WriteAllText($voiceIni, (($out -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($false)))
@@ -295,7 +295,7 @@ function Set-Model {
         $ModelName = Read-Host "  model name for $($preset['Label'])"
         if (-not $ModelName) { throw "$Name needs a model name" }
     }
-    if (-not $Where -and $Name -eq 'remote') { throw 'remote has no "baseUrl" in vice-versa.config.json' }
+    if (-not $Where -and $Name -eq 'remote') { throw 'remote has no "baseUrl" in voice-city.config.json' }
     if (-not $Where) {
         $Where = Read-Host "  base URL for $($preset['Label']) (for example https://my-host/v1)"
         if (-not $Where) { throw "$Name needs a base URL" }
@@ -308,7 +308,7 @@ function Set-Model {
         if ($key -notmatch '^[0-9a-f]{32,}$') { $key = '' }  # not a llama-server key: llm-server writes one
     } elseif ($Name -eq 'remote') {
         $key = $ApiKey
-        if (-not $key) { $key = (Read-DotEnv)['VICEVERSA_REMOTE_API_KEY'] }
+        if (-not $key) { $key = (Read-DotEnv)['VOICECITY_REMOTE_API_KEY'] }
         if (-not $key) { $key = '' }  # a server on your own network often runs without one
     } elseif ($preset['KeyVar']) {
         $key = $ApiKey
@@ -316,7 +316,7 @@ function Set-Model {
         if (-not $key) { throw "$($preset['KeyVar']) is not in $DotEnv" }
     } else {
         $key = $ApiKey
-        if (-not $key) { $key = (Read-DotEnv)['VICEVERSA_API_KEY'] }
+        if (-not $key) { $key = (Read-DotEnv)['VOICECITY_API_KEY'] }
         if (-not $key) { $key = '' }
     }
 
@@ -346,7 +346,7 @@ function Start-LocalServer {
         return
     }
     if (-not (Get-ConfigValue $Config 'llm' 'exe') -or -not (Get-ConfigValue $Config 'llm' 'model')) {
-        Write-Err 'no local model server set up: "llm.exe" and "llm.model" in vice-versa.config.json (docs/language-models.md). Pick a hosted model, or start your own server and use -NoServer.'
+        Write-Err 'no local model server set up: "llm.exe" and "llm.model" in voice-city.config.json (docs/language-models.md). Pick a hosted model, or start your own server and use -NoServer.'
         return
     }
     $launch = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Server)
@@ -363,12 +363,12 @@ function Start-LocalServer {
 
 # The voice server (start-voice-server.ps1: speech-to-text for the microphone, text-to-speech for the NPC's own words).
 # It is optional: without it the mod only loses push to talk and free-text answers. It starts when
-# ViceVersa.voice.ini says enabled=1 and "voice.exe" is set in vice-versa.config.json.
+# VoiceCity.voice.ini says enabled=1 and "voice.exe" is set in voice-city.config.json.
 # The LuxTTS speech server, when the voice engine is lux and voice out is on. Omni needs none of it (audio.cpp serves it).
 function Start-LuxServer {
     if ($NoLaunch -or $NoVoice) { return }
     if ($TtsEngine -ne 'lux' -or $Tts -eq 'off') { return }
-    if (-not (Get-ConfigValue $Config 'luxtts' 'python')) { Write-Note 'voice: no "luxtts" in vice-versa.config.json, so LuxTTS is not started'; return }
+    if (-not (Get-ConfigValue $Config 'luxtts' 'python')) { Write-Note 'voice: no "luxtts" in voice-city.config.json, so LuxTTS is not started'; return }
     if (Test-Port $LuxPort) { Write-Note "LuxTTS already answers on 127.0.0.1:$LuxPort"; return }
     Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'start-luxtts-server.ps1')) -WorkingDirectory $PSScriptRoot | Out-Null
     Write-Host '  LuxTTS is starting' -NoNewline
@@ -383,10 +383,10 @@ function Start-LuxServer {
 
 function Start-VoiceServer {
     if ($NoLaunch -or $NoVoice) { return }
-    $voiceIni = Join-Path $Mods 'ViceVersa.voice.ini'
+    $voiceIni = Join-Path $Mods 'VoiceCity.voice.ini'
     $voiceScript = Join-Path $PSScriptRoot 'start-voice-server.ps1'
-    if (-not (Get-ConfigValue $Config 'voice' 'exe')) { Write-Note 'voice: no "voice.exe" in vice-versa.config.json, so no voice server is started'; return }
-    if (-not (Test-Path -LiteralPath $voiceIni)) { Write-Note 'voice: not set up yet (no ViceVersa.voice.ini: run the game once, or pass -Stt/-Tts)'; return }
+    if (-not (Get-ConfigValue $Config 'voice' 'exe')) { Write-Note 'voice: no "voice.exe" in voice-city.config.json, so no voice server is started'; return }
+    if (-not (Test-Path -LiteralPath $voiceIni)) { Write-Note 'voice: not set up yet (no VoiceCity.voice.ini: run the game once, or pass -Stt/-Tts)'; return }
     if (-not ((Get-Content -LiteralPath $voiceIni) -match '^\s*enabled\s*=\s*1')) { return }
     $vlines = @(Get-Content -LiteralPath $voiceIni)
     if (($vlines -match '^\s*mic\s*=\s*0') -and ($vlines -match '^\s*tts\s*=\s*0')) {
@@ -413,7 +413,7 @@ function Start-Game {
         return
     }
     if (-not $GameLauncher) {
-        Write-Note 'no game set in vice-versa.config.json ("games"): start the game yourself, the mod reads the ini when it loads.'
+        Write-Note 'no game set in voice-city.config.json ("games"): start the game yourself, the mod reads the ini when it loads.'
         return
     }
     if (-not (Test-Path -LiteralPath $GameLauncher)) { throw "no game launcher at $GameLauncher" }
@@ -424,7 +424,7 @@ function Start-Game {
         Start-Process -FilePath $GameLauncher -WorkingDirectory $dir | Out-Null
     }
     Write-Ok 'The game is starting (its own window).'
-    Write-Note "the mod's log: $(Join-Path $Mods 'ViceVersa.log') - each turn says 'answered in N ms', or 'from the script'"
+    Write-Note "the mod's log: $(Join-Path $Mods 'VoiceCity.log') - each turn says 'answered in N ms', or 'from the script'"
 }
 
 # ---------------------------------------------------------------------------
@@ -462,7 +462,7 @@ function Show-State {
     else { Write-Pair 'llama-server' "down (port $LocalPort closed)" }
 
     # The voice side: speech in (the microphone, transcribed) and voice out (the NPC's free words, spoken).
-    $vIni = Join-Path $Mods 'ViceVersa.voice.ini'
+    $vIni = Join-Path $Mods 'VoiceCity.voice.ini'
     if (Test-Path -LiteralPath $vIni) {
         $vlines = @(Get-Content -LiteralPath $vIni)
         $inState = if ($vlines -match '^\s*mic\s*=\s*0') { 'off' } else { 'on' }
@@ -471,7 +471,7 @@ function Show-State {
         if (Test-Port $VoicePort) { Write-Pair 'voice server' "up on 127.0.0.1:$VoicePort" 'Green' }
         else { Write-Pair 'voice server' "down (port $VoicePort closed)" }
     } else {
-        Write-Pair 'voice' 'not set up (no ViceVersa.voice.ini)'
+        Write-Pair 'voice' 'not set up (no VoiceCity.voice.ini)'
     }
 }
 
@@ -549,7 +549,7 @@ try {
             }
             '^4$' {
                 if ($RemoteUrl) { Invoke-Choice 'remote'; break menu }
-                Write-Err 'no "remote" server in vice-versa.config.json'
+                Write-Err 'no "remote" server in voice-city.config.json'
                 continue
             }
             '^[Ss]$' {

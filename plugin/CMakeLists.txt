@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ViceVersa VERSION 0.1.0 LANGUAGES CXX)  # the version the log prints; CHANGELOG.md says what is in it
+project(VoiceCity VERSION 0.1.0 LANGUAGES CXX)  # the version the log prints; CHANGELOG.md says what is in it
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,13 +27,13 @@ else()
     set(HAVE_VICEHOOK ON)
 endif()
 
-set(SW_DEFS WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS VICEVERSA_VERSION="${PROJECT_VERSION}")
+set(SW_DEFS WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS VOICECITY_VERSION="${PROJECT_VERSION}")
 
 # The game side is split by what owns the state: the watched NPCs, their lines, the LT menu, the scripted
 # dialogue, what the model knows, its requests, a turn, the overlay, and the trace.
 if(HAVE_VICEHOOK)
-    add_library(ViceVersa SHARED
-        viceversa.cpp
+    add_library(VoiceCity SHARED
+        voicecity.cpp
         actor.cpp
         ambient.cpp
         ambientfile.cpp
@@ -73,11 +73,11 @@ if(HAVE_VICEHOOK)
         turn.cpp
         voices.cpp
         vox.cpp speechapi.cpp)
-    set_target_properties(ViceVersa PROPERTIES SUFFIX ".asi")
-    target_include_directories(ViceVersa PRIVATE "${VICEHOOK_INCLUDE}")
-    target_link_libraries(ViceVersa PRIVATE "${VICEHOOK_LIB}" winhttp ole32 psapi)
-    target_compile_definitions(ViceVersa PRIVATE ${SW_DEFS})
-    target_compile_options(ViceVersa PRIVATE /W4 /utf-8)
+    set_target_properties(VoiceCity PROPERTIES SUFFIX ".asi")
+    target_include_directories(VoiceCity PRIVATE "${VICEHOOK_INCLUDE}")
+    target_link_libraries(VoiceCity PRIVATE "${VICEHOOK_LIB}" winhttp ole32 psapi)
+    target_compile_definitions(VoiceCity PRIVATE ${SW_DEFS})
+    target_compile_options(VoiceCity PRIVATE /W4 /utf-8)
 endif()
 
 # Offline checks of the language-model link, the provider and the director (no game needed). ws2_32 is the test

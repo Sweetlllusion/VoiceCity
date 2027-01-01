@@ -1,4 +1,4 @@
-// Who answers: the model server behind Vice Versa, in the shapes the mod can talk to. A provider is a base URL,
+// Who answers: the model server behind Voice City, in the shapes the mod can talk to. A provider is a base URL,
 // a wire dialect (OpenAI's /chat/completions or Anthropic's /messages), a model name, and the headers its API
 // wants; the presets below are the names an ini may use instead of spelling all of that out. provider.cpp turns
 // the dialogue director's scene into a request and the reply back into one line of text. Nothing here calls the

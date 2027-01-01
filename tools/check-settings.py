@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """Keeps settings.schema.json (what the launcher's Settings tab and docs/settings.md show) honest against plugin/config.cpp (what the plugin
-really reads and writes into a fresh ViceVersa.llm.ini).
+really reads and writes into a fresh VoiceCity.llm.ini).
 
   python -I tools/check-settings.py              check; exit 1 and say what differs
   python -I tools/check-settings.py --markdown   check, then rewrite docs/settings.md from the schema
@@ -90,7 +90,7 @@ def main():
     print("settings in sync: %d keys" % len(entries))
 
     if "--markdown" in sys.argv:
-        lines = ["# Settings (ViceVersa.llm.ini)", "",
+        lines = ["# Settings (VoiceCity.llm.ini)", "",
                  "Generated from `config/settings.schema.json` by `python -I tools/check-settings.py --markdown`: edit the schema, not this file.",
                  "The launcher's **Settings** tab edits these. A change applies when the game starts or after a reload (Insert).",
                  "`tested: no` means it has not been seen working in the game yet.", ""]

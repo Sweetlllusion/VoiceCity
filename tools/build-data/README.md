@@ -34,16 +34,16 @@ Scripts that need a path take it as an argument or from these environment variab
 | Script | Makes | Section |
 |---|---|---|
 | `bank_index.py` | `voice-banks.json`: which bank holds each voice's takes | [steps](#the-steps), 2 |
-| `make_fingerprint.py` | `ViceVersa.voices.txt`: each voice's repertoire, by which a ped's voice is recognised | [steps](#the-steps), 3 |
+| `make_fingerprint.py` | `VoiceCity.voices.txt`: each voice's repertoire, by which a ped's voice is recognised | [steps](#the-steps), 3 |
 | `transcribe_banks.py` | `takes.jsonl`: the words of each take, by speech-to-text | [steps](#the-steps), 4 |
-| `make_lines.py` | `ViceVersa.lines.txt` (the lines the mod plays); with `--ambient`, `ViceVersa.ambient.txt` | [steps](#the-steps), 5; [ambient subtitles](#subtitles-for-the-games-own-ambient-lines-optional) |
-| `make_refs.py`, `mkref.py` | `ViceVersa.refs\<voice>.wav/.txt`, a clip per voice; with `--moods`, `ViceVersa.refs\moods` | [steps](#the-steps), 6; [a clip per mood](#a-clip-per-mood-optional) |
+| `make_lines.py` | `VoiceCity.lines.txt` (the lines the mod plays); with `--ambient`, `VoiceCity.ambient.txt` | [steps](#the-steps), 5; [ambient subtitles](#subtitles-for-the-games-own-ambient-lines-optional) |
+| `make_refs.py`, `mkref.py` | `VoiceCity.refs\<voice>.wav/.txt`, a clip per voice; with `--moods`, `VoiceCity.refs\moods` | [steps](#the-steps), 6; [a clip per mood](#a-clip-per-mood-optional) |
 | `english_text.py` | `english-text.json`: the game's English text tables, merged | [the game's own words](#the-games-own-words-recommended-before-step-4) |
 | `game_text.py` | `game-takes.jsonl`: the takes whose words the game's tables hold | [the game's own words](#the-games-own-words-recommended-before-step-4) |
 | `mood_contexts.py` | `moods.tsv`: the manner of each speech context (a language model sorts them) | [a clip per mood](#a-clip-per-mood-optional) |
-| `make_story_refs.py` | `ViceVersa.refs\story`: a clip per voice of the game's own conversations | [mission and story voices](#mission-and-story-voices-optional) |
-| `story_dossiers.py` | dossiers of the story's characters, then `ViceVersa.characters.txt` from their briefs | [briefs](#briefs-for-the-storys-characters) |
-| `speaker_names.py` | `ViceVersa.speakers.txt`: the names the game's conversations show their speakers by | [speakers' names](#the-speakers-names) |
+| `make_story_refs.py` | `VoiceCity.refs\story`: a clip per voice of the game's own conversations | [mission and story voices](#mission-and-story-voices-optional) |
+| `story_dossiers.py` | dossiers of the story's characters, then `VoiceCity.characters.txt` from their briefs | [briefs](#briefs-for-the-storys-characters) |
+| `speaker_names.py` | `VoiceCity.speakers.txt`: the names the game's conversations show their speakers by | [speakers' names](#the-speakers-names) |
 
 Each script's header says its exact usage, inputs and outputs. Each stands alone: `python -I` keeps a script's own
 folder off the import path, so the few helpers they share are repeated, and must be changed together: the game's hash
@@ -62,18 +62,18 @@ with no arguments to see it.
    `python -I bank_index.py $W audio-list.json voice-banks.json`
 3. **The voice fingerprint** (needs `numpy`): which voice a ped has is recognised in the game by *which speech contexts it
    has*; this file stores that pattern per voice.
-   `python -I make_fingerprint.py $W/audio_voices_audio.json ViceVersa.voices.txt`
+   `python -I make_fingerprint.py $W/audio_voices_audio.json VoiceCity.voices.txt`
 4. **Transcribe the wanted lines.** The speech server must be running and `STT_URL` (and `STT_KEY`, `STT_MODEL`) set;
    the script has SixNG export each bank, sends the wanted takes to the server, and deletes the audio again. It is resumable.
    `python -I transcribe_banks.py voice-banks.json wanted-contexts.json takes.jsonl $T [max banks]`
    `wanted-contexts.json` (in this folder) lists the speech contexts the mod can play, so only those takes are transcribed. Try
    `max banks` = 20 first to see it work.
 5. **The line table** (subtitles, and what each line says):
-   `python -I make_lines.py takes.jsonl ViceVersa.lines.txt`
+   `python -I make_lines.py takes.jsonl VoiceCity.lines.txt`
 6. **One reference clip per voice** (9-12 s with their words, plus a guess of the voice's sex), again via SixNG exports:
-   `python -I make_refs.py takes.jsonl ViceVersa.refs $T`
+   `python -I make_refs.py takes.jsonl VoiceCity.refs $T`
    `mkref.py` cuts a single clip by hand when one is poor.
-7. Copy `ViceVersa.voices.txt`, `ViceVersa.lines.txt` and the `ViceVersa.refs` folder into your mods folder, restart the voice
+7. Copy `VoiceCity.voices.txt`, `VoiceCity.lines.txt` and the `VoiceCity.refs` folder into your mods folder, restart the voice
    server (it rebuilds its voice library), and run `scripts\doctor.ps1`: it should say **level 3**.
 
 ## The game's own words (recommended before step 4)
@@ -92,24 +92,24 @@ The rest (breaths and cries, and the lines the game never subtitles: ambient cha
 3. **Step 4 with them known**: `--known game-takes.jsonl` (it may be given more than once; a later file wins) skips every take
    the game has words for, and writes them with `"src": "game"`.
    `python -I transcribe_banks.py voice-banks.json wanted-contexts.json takes.jsonl $T --known game-takes.jsonl`
-4. **Step 5 with them**: `make_lines.py takes.jsonl ViceVersa.lines.txt --game game-takes.jsonl` puts the game's words in place
+4. **Step 5 with them**: `make_lines.py takes.jsonl VoiceCity.lines.txt --game game-takes.jsonl` puts the game's words in place
    of what was heard.
 
 ## Subtitles for the game's own ambient lines (optional)
 
-`ViceVersa.ambient.txt` gives the mod the words of what passers-by say by themselves, which the game shows no subtitle for
+`VoiceCity.ambient.txt` gives the mod the words of what passers-by say by themselves, which the game shows no subtitle for
 ([docs/voice.md](../../docs/voice.md#subtitles)). It needs every take of every voice, not only the wanted ones:
 
 1. The game's words, as above (`game-takes.jsonl`).
 2. **Transcribe the rest of every voice** (`all` in place of the wanted list; about 115 000 takes after the earlier steps, an hour on a GPU):
    `python -I transcribe_banks.py voice-banks.json all takes-all.jsonl $T --known takes.jsonl --known game-takes.jsonl --workers 4`
 3. **The table** (`--banks` leaves out a context some of whose takes are missing, if the run was cut short):
-   `python -I make_lines.py --ambient --banks voice-banks.json takes-all.jsonl game-takes.jsonl ViceVersa.ambient.txt`
+   `python -I make_lines.py --ambient --banks voice-banks.json takes-all.jsonl game-takes.jsonl VoiceCity.ambient.txt`
 4. Copy it into your mods folder.
 
 ## A clip per mood (optional)
 
-`ViceVersa.refs\moods\<voice>.<manner>.wav/.txt`: each voice's own takes of one manner (friendly, flirty, amused, excited,
+`VoiceCity.refs\moods\<voice>.<manner>.wav/.txt`: each voice's own takes of one manner (friendly, flirty, amused, excited,
 neutral, bored, sad, wary, annoyed, angry, scared), so that an answer is cloned in the manner of its mood
 ([docs/voice.md](../../docs/voice.md#a-clip-per-mood)).
 
@@ -133,18 +133,18 @@ neutral, bored, sad, wary, annoyed, angry, scared), so that an answer is cloned 
    of the mood. So are the excited ones named for a fight, a chase or the police: the rush of a gunfight is not the joy
    of a passer-by.
 2. **The clips** (several exports at once; 24 kHz, which is what the cloning model uses):
-   `python -I make_refs.py takes-all.jsonl ViceVersa.refs $T --moods moods.tsv --jobs 8 --rate 24000`
+   `python -I make_refs.py takes-all.jsonl VoiceCity.refs $T --moods moods.tsv --jobs 8 --rate 24000`
    The takes file is best with the game's words in it (step 3 above): a clone follows its reference text. Inside a manner,
    the takes that sound like it go first, by loudness against the voice's usual level and by their words. Shouted and
    sworn lines go first for anger, loud ones for joy and fear, quiet ones for boredom, sadness and charm, and laughs for
    amusement.
-3. Copy `ViceVersa.refs\moods` into your mods folder's `ViceVersa.refs`, in place of an older one: the clips of the
+3. Copy `VoiceCity.refs\moods` into your mods folder's `VoiceCity.refs`, in place of an older one: the clips of the
    earlier tones (`warm`, `cold`, `hostile`) are no longer read.
 
 ## Mission and story voices (optional)
 
 The people of the game's own conversations (missions, street encounters, the story cast) have voices the ambient index lacks.
-`ViceVersa.refs\story\<voice>.wav/.txt` gives each a clip of its recorded lines, with the game's subtitles as the words
+`VoiceCity.refs\story\<voice>.wav/.txt` gives each a clip of its recorded lines, with the game's subtitles as the words
 ([docs/voice.md](../../docs/voice.md#mission-and-story-voices)).
 
 1. **Index the story pack and the audio archive** with SixNG: for both `pack/story000/story000` and `audio`, `sixng index`,
@@ -152,20 +152,20 @@ The people of the game's own conversations (missions, street encounters, the sto
 2. **Link the conversations' lines to their audio and subtitles:**
    `sixng dialogue-links --conversations pack/story000/story000 --text-table english-text.json -o dialogue_links.json`
 3. **The clips:**
-   `python -I make_story_refs.py dialogue_links.json english-text.json ViceVersa.refs/story $T --jobs 8 --rate 24000`
-4. Copy `ViceVersa.refs\story` into your mods folder's `ViceVersa.refs`.
+   `python -I make_story_refs.py dialogue_links.json english-text.json VoiceCity.refs/story $T --jobs 8 --rate 24000`
+4. Copy `VoiceCity.refs\story` into your mods folder's `VoiceCity.refs`.
 
 ### Briefs for the story's characters
 
 A story voice the mod has a clip for but no brief speaks as a passer-by with an invented name and trade. A brief in
-`ViceVersa.characters.txt` (`<voice>|<name>|<persona>|<relation>|<models>`, `{you}` for the player's name) makes it the
+`VoiceCity.characters.txt` (`<voice>|<name>|<persona>|<relation>|<models>`, `{you}` for the player's name) makes it the
 character: how they talk, what they are to Jason and to Lucia. A line for Jason's or Lucia's voice replaces the mod's own
 short one. The models are how the mod knows the character when the game's memory does not say its voice
 ([docs/voice.md](../../docs/voice.md#mission-and-story-voices)).
 
 1. **A dossier per character**: the scenes they speak in, as transcripts, and who they talk with most. For every voice
    with a clip, named or not:
-   `python -I story_dossiers.py dialogue_links.json english-text.json ViceVersa.refs/story/story.idx dossiers --unnamed --min-lines 1 --chars 15000 --models ViceVersa.pednames.txt`
+   `python -I story_dossiers.py dialogue_links.json english-text.json VoiceCity.refs/story/story.idx dossiers --unnamed --min-lines 1 --chars 15000 --models VoiceCity.pednames.txt`
    About 1,600 dossiers, 8 MB in all. 107 speakers have a name in the game's tables; hashing the model names gives 21 more
    (a story voice's id is the hash of its voice name: `cs_lori_heder` gives `lori_heder`). About 120 characters
    are tied to their models. Without `--unnamed`, only the named ones; `--min-lines 100` keeps the 57 with the most lines.
@@ -173,17 +173,17 @@ short one. The models are how the mod knows the character when the game's memory
    them, 60 small ones). It answers one JSON object a line; save its answers as `.jsonl` files. A speaker nobody names gets
    a role for a name ("Store Clerk"). Read the answers: a model can take an alias for a surname, write a sound cue into a
    persona, or tell what happens later in the story.
-3. **The file**: `python -I story_dossiers.py --assemble dossiers briefs-*.jsonl ViceVersa.characters.txt`, then copy it
+3. **The file**: `python -I story_dossiers.py --assemble dossiers briefs-*.jsonl VoiceCity.characters.txt`, then copy it
    into your mods folder. A brief that breaks the format is left out and said; edit the file freely afterwards.
 
 ### The speakers' names
 
 The game hands each line of its conversations to the subtitle renderer with the key of the speaker's name in its text
-tables, not with a voice. `ViceVersa.speakers.txt` (`<name key> <name>`) names the keys of the characters the mod knows,
+tables, not with a voice. `VoiceCity.speakers.txt` (`<name key> <name>`) names the keys of the characters the mod knows,
 so that the mod gives each line to the right ped even when two speak at once
-([docs/voice.md](../../docs/voice.md#subtitles)). Make it after `ViceVersa.characters.txt`, and again whenever that changes:
+([docs/voice.md](../../docs/voice.md#subtitles)). Make it after `VoiceCity.characters.txt`, and again whenever that changes:
 
-`python -I speaker_names.py english-text.json ViceVersa.characters.txt ViceVersa.speakers.txt`
+`python -I speaker_names.py english-text.json VoiceCity.characters.txt VoiceCity.speakers.txt`
 
 then copy it into your mods folder. A character has several keys for its name, under labels not all known, so the script
 takes every key whose text is a character's whole name or first name: about 1,200 keys of 400 names, 20 KB. A first word

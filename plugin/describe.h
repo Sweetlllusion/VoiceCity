@@ -3,7 +3,7 @@
 //     clothes, high wealth) as the look of the ped and the trade it suggests;
 //   - a scenario name ("sit_ground_smoke_pipe") as what the ped is doing.
 // The tables that map the game's 64-bit model keys and scenario hashes to those names are the mod's own files
-// (ViceVersa.pednames.txt, ViceVersa.scenarios.txt: tools/make-pednames.py); nothing here reads a file.
+// (VoiceCity.pednames.txt, VoiceCity.scenarios.txt: tools/make-pednames.py); nothing here reads a file.
 #pragma once
 
 #include <algorithm>

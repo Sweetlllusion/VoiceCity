@@ -7,8 +7,8 @@ body:
       value: |
         Run `powershell -ExecutionPolicy Bypass -File scripts\doctor.ps1 -Probe` first, and look at `docs/troubleshooting.md`.
 
-        **Never paste an API key, and never attach anything made from the game**: voice clips, `ViceVersa.refs`, `ViceVersa.voices.txt`,
-        screenshots of the game, `ViceVersa.conversations.jsonl`. Hide keys in any ini or log you paste.
+        **Never paste an API key, and never attach anything made from the game**: voice clips, `VoiceCity.refs`, `VoiceCity.voices.txt`,
+        screenshots of the game, `VoiceCity.conversations.jsonl`. Hide keys in any ini or log you paste.
   - type: textarea
     id: what
     attributes:
@@ -23,8 +23,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Vice Versa version or commit
-      description: The "Vice Versa started (version ...)" line of ViceVersa.log.
+      label: Voice City version or commit
+      description: The "Voice City started (version ...)" line of VoiceCity.log.
   - type: input
     id: vicehook
     attributes:
@@ -50,5 +50,5 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: Relevant lines of ViceVersa.log (keys removed)
+      label: Relevant lines of VoiceCity.log (keys removed)
       render: text

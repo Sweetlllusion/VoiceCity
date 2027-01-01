@@ -2,12 +2,12 @@
 // (measured: the recordings of takes 1, 2 and 3 came back in that order), so once the NPC's voice is known and
 // the take is chosen here, the words of the line are known: that is what the subtitles show.
 //
-// The voice is found by its repertoire: ViceVersa.voices.txt names ~290 probe contexts and, for each of the
+// The voice is found by its repertoire: VoiceCity.voices.txt names ~290 probe contexts and, for each of the
 // 1,014 voices, which of them it has; asking the ped DOES_CONTEXT_EXIST_FOR_THIS_PED for the probes tells which
 // voice it is (the game gives the voice no getter). Voices with the same repertoire (twins) cannot be told apart
 // that way: the game's own record of the ped's voice, read from its memory (pedvoice.h, build 1.0.2.1 only), says
 // which twin it is; without it such an NPC is given one of them (SET_AMBIENT_VOICE_NAME) so that its words are
-// known. ViceVersa.lines.txt holds the text of every take of the contexts the dialogue uses, made by
+// known. VoiceCity.lines.txt holds the text of every take of the contexts the dialogue uses, made by
 // speech-to-text from the game's own audio.
 #pragma once
 
@@ -48,8 +48,8 @@ struct Settings {
 };
 inline Settings g_settings;
 
-// Once, at startup, from the mods folder: the settings (ViceVersa.voice.ini), the voice profiles and twins, the voices'
-// sexes, the index of repertoires (ViceVersa.voices.txt), the lines (ViceVersa.lines.txt) and the story voices with a clip.
+// Once, at startup, from the mods folder: the settings (VoiceCity.voice.ini), the voice profiles and twins, the voices'
+// sexes, the index of repertoires (VoiceCity.voices.txt), the lines (VoiceCity.lines.txt) and the story voices with a clip.
 void load();
 bool ready();  // the index was found: identify() can answer
 
@@ -60,7 +60,7 @@ Id identify(const Entity& ped, bool pin);
 // Forgets what identify() found for this ped, so that the next call looks again (a mission has just named its voice).
 void forget(const Entity& ped);
 // The label of a voice of the game's conversations that has a clip ("cal"), or "". A voice the game files leave unnamed
-// (its clip labelled by its hash) gives the name ViceVersa.characters.txt gives it instead.
+// (its clip labelled by its hash) gives the name VoiceCity.characters.txt gives it instead.
 std::string storyLabel(uint32_t voice);
 // Who a voice is, as a key that stays the same for one person from ped to ped: the lowest of the voices the probes
 // cannot tell from it (same repertoire mask). identify() gives an ambiguous ped one of those twins by its handle, so
@@ -70,16 +70,16 @@ std::string storyLabel(uint32_t voice);
 // ped at every call and returns its address, a different number each time; natives.h.)
 uint32_t speaker(uint32_t voice);
 // What is already known of the ped's voice (never asks the game, never gives the ped a voice): for the player, whose
-// voice is set by `assume` from the protagonists' voices that ViceVersa.lines.txt names.
+// voice is set by `assume` from the protagonists' voices that VoiceCity.lines.txt names.
 Id known(const Entity& ped);
-// ViceVersa.personas.txt: a persona written for a voice ("Ray, a bartender in his fifties: dry, watchful"), "" when
+// VoiceCity.personas.txt: a persona written for a voice ("Ray, a bartender in his fifties: dry, watchful"), "" when
 // the file has none. The takes a voice was recorded for say who it is, so it is written once per voice and every ped
 // that voice is given to shares it.
 std::string personaOf(uint32_t voice);
-// What ViceVersa.voiceprofiles.jsonl measured of a voice, as words ("in their forties, gang member, drug dealer"), "" when it
+// What VoiceCity.voiceprofiles.jsonl measured of a voice, as words ("in their forties, gang member, drug dealer"), "" when it
 // has no profile. The age is good to a decade, so only the decade is given.
 std::string factsOf(uint32_t voice);
-// The protagonists' story voices as ViceVersa.lines.txt names them ("player male|female <voice hex>"), or 0.
+// The protagonists' story voices as VoiceCity.lines.txt names them ("player male|female <voice hex>"), or 0.
 uint32_t playerVoice(bool male);
 // Tells the module which voice a ped has (an experiment gave it one by hand).
 void assume(const Entity& ped, uint32_t voice);

@@ -163,7 +163,7 @@ bool save() {
     for (const Record& r : g_records) text += recordLine(r) + "\n";
     for (const Spot& p : g_spots) text += spotLine(p) + "\n";
     if (textfile::writeFile(g_path, text)) return true;
-    logf("roster: could not write ViceVersa.roster.jsonl (a full disk, or the file held open); it keeps what it had");
+    logf("roster: could not write VoiceCity.roster.jsonl (a full disk, or the file held open); it keeps what it had");
     return false;
 }
 

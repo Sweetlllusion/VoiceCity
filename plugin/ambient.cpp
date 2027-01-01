@@ -37,7 +37,7 @@ void read(const std::wstring& path) {
     const ULONGLONG t0 = GetTickCount64();
     std::string text = textfile::readFile(path);
     if (text.empty()) {
-        g_report = "no ViceVersa.ambient.txt: the game's own lines get no subtitles (tools/build-data, docs/voice.md)";
+        g_report = "no VoiceCity.ambient.txt: the game's own lines get no subtitles (tools/build-data, docs/voice.md)";
         g_reportReady = true;
         return;
     }
@@ -67,7 +67,7 @@ void load() {
     if (!g_settings.subtitles)
         logf("ambient: ambient_subtitles=0: the game's own lines get no subtitles; the model is told their words all the same");
     // A std::thread holds the DLL until it returns (instance.h), so a reload (Insert) can't unmap the code it runs.
-    g_path = g_dir + L"\\ViceVersa.ambient.txt";
+    g_path = g_dir + L"\\VoiceCity.ambient.txt";
     std::thread([] { read(g_path); }).detach();
 }
 

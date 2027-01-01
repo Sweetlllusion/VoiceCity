@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds ViceVersa.pednames.txt (model key -> model name) and ViceVersa.scenarios.txt (scenario hash -> name).
+"""Builds VoiceCity.pednames.txt (model key -> model name) and VoiceCity.scenarios.txt (scenario hash -> name).
 
   python -I make-pednames.py <pedmodels_data.txt> <scenarios.tsv> <out dir>
 
@@ -47,14 +47,14 @@ if __name__ == '__main__':
     models, scen, out = sys.argv[1:4]
     os.makedirs(out, exist_ok=True)
     n = 0
-    with open(os.path.join(out, 'ViceVersa.pednames.txt'), 'w', newline='\n') as o:
+    with open(os.path.join(out, 'VoiceCity.pednames.txt'), 'w', newline='\n') as o:
         o.write('# <model key, 16 hex digits> <model name>; made by tools/make-pednames.py\n')
         for l in open(models, encoding='utf8'):
             if l.startswith('#') or '|' not in l: continue
             nm = l.strip().split('|', 1)[1]
             if nm: o.write('%016x %s\n' % (key(nm), nm)); n += 1
     m = 0
-    with open(os.path.join(out, 'ViceVersa.scenarios.txt'), 'w', newline='\n') as o:
+    with open(os.path.join(out, 'VoiceCity.scenarios.txt'), 'w', newline='\n') as o:
         o.write('# <scenario hash, 8 hex digits> <scenario name>; made by tools/make-pednames.py\n')
         for i, l in enumerate(open(scen, encoding='utf8')):
             p = l.rstrip('\r\n').split('\t')

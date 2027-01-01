@@ -1,4 +1,4 @@
-// Vice Versa's link to a language model: HTTP/HTTPS requests to a model server (this PC's llama-server, or a
+// Voice City's link to a language model: HTTP/HTTPS requests to a model server (this PC's llama-server, or a
 // hosted API), made on a worker thread so that the game's script fiber never waits on the network. The JSON lives
 // in json.h, the two wire dialects in provider.h. Nothing here calls the game, and nothing here knows what a
 // dialogue is.

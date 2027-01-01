@@ -3,7 +3,7 @@
 
 Inputs (all made on this PC from the game files, none in git):
   speech_meta/voices.jsonl   per voice every context it can say (hash)  -> `sixng speech-meta`
-  ViceVersa.names.txt      context hash -> context name (99.2% of the 338,891 context slots resolve)
+  VoiceCity.names.txt      context hash -> context name (99.2% of the 338,891 context slots resolve)
   data/takes.jsonl           per transcribed take: voice, context, take, seconds, text (651 voices)
 
 A voice's repertoire is a much better job description than its handful of transcribed lines: a bartender has
@@ -11,7 +11,7 @@ bartender_* contexts, a lap dancer lap_dance_*, a cop dispatch_* and suspect_*. 
 tokens (families), temperament from the share of hostile / friendly contexts and the words' profanity, language from
 common Spanish words in the transcripts.
 
-    python voice-profile-text.py --meta speech_meta/voices.jsonl --names <mods>/ViceVersa.names.txt \
+    python voice-profile-text.py --meta speech_meta/voices.jsonl --names <mods>/VoiceCity.names.txt \
         --takes data/takes.jsonl --out profile_text.jsonl
 """
 import argparse, collections, json, math, os, re

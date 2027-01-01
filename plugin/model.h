@@ -23,7 +23,7 @@ void askSpoken(npc::Watch& w, const std::string& words, ULONGLONG now);
 // cannot be asked (off, down, too few lines). The answer is awaited in turn::stepTurn as for any turn.
 bool askOpening(npc::Watch& w, const std::string& message, ULONGLONG now);
 // True when NPCs speak free words in a generic voice (or as subtitles): the mod has no voice data of the game (no
-// ViceVersa.voices.txt: nobody can be told from anybody else) and generic_voices=1. The old rule (the NPC's own voice or a
+// VoiceCity.voices.txt: nobody can be told from anybody else) and generic_voices=1. The old rule (the NPC's own voice or a
 // recorded line) applies as soon as that data exists.
 bool genericVoices();
 // Takes the model's finished requests.

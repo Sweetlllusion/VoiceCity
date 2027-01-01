@@ -279,13 +279,13 @@ void aroundFacts(const Snapshot& s, std::vector<Fact>& v) {
 }  // namespace
 
 const std::string& modelName(uint64_t key) {
-    static const std::unordered_map<uint64_t, std::string> t = loadTable<uint64_t>(L"ViceVersa.pednames.txt", "models named");
+    static const std::unordered_map<uint64_t, std::string> t = loadTable<uint64_t>(L"VoiceCity.pednames.txt", "models named");
     auto it = t.find(key);
     return it == t.end() ? kNone : it->second;
 }
 
 const std::string& scenarioNameOf(uint32_t hash) {
-    static const std::unordered_map<uint32_t, std::string> t = loadTable<uint32_t>(L"ViceVersa.scenarios.txt", "scenarios named");
+    static const std::unordered_map<uint32_t, std::string> t = loadTable<uint32_t>(L"VoiceCity.scenarios.txt", "scenarios named");
     auto it = t.find(hash);
     return it == t.end() ? kNone : it->second;
 }

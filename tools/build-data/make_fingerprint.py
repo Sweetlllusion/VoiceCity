@@ -1,4 +1,4 @@
-"""Chooses probe contexts that tell the voices apart, and writes the file the mod reads (ViceVersa.voices.txt):
+"""Chooses probe contexts that tell the voices apart, and writes the file the mod reads (VoiceCity.voices.txt):
   probe <partial context hash hex>   (in order, bit 0 first)
   voice <voice hex> <mask hex>       one per voice: which probes the voice has
 Usage: make_fingerprint.py <audio_voices_audio.json> <out.txt> [probes=64]"""

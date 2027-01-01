@@ -6,7 +6,7 @@ plugin talks to it over HTTP, so any server that speaks one of two wire formats 
 
 ## Choosing a provider
 
-Set `provider=` in `ViceVersa.llm.ini` (the launcher's Play tab and `scripts\vice-versa.ps1` write it for you):
+Set `provider=` in `VoiceCity.llm.ini` (the launcher's Play tab and `scripts\voice-city.ps1` write it for you):
 
 | `provider=` | Default address | Model | Key | Notes |
 |---|---|---|---|---|
@@ -27,12 +27,12 @@ A hosted provider is a one-liner:
 
 ```powershell
 # put DEEPSEEK_API_KEY=... in .env, then
-powershell -ExecutionPolicy Bypass -File scripts\vice-versa.ps1 -Provider deepseek -NoLaunch
+powershell -ExecutionPolicy Bypass -File scripts\voice-city.ps1 -Provider deepseek -NoLaunch
 ```
 
-`scripts\vice-versa.ps1` knows `local`, `remote`, `deepseek`, `openai`, `openrouter`, `claude`, `groq`, `mistral`, `custom`; it
+`scripts\voice-city.ps1` knows `local`, `remote`, `deepseek`, `openai`, `openrouter`, `claude`, `groq`, `mistral`, `custom`; it
 writes only the keys it owns (`provider`, `model`, `base_url`, `api_key`, timeouts, sampling) and **keeps every other key** of
-your ini. The previous file is saved as `ViceVersa.llm.ini.bak`.
+your ini. The previous file is saved as `VoiceCity.llm.ini.bak`.
 
 ## Which models have been tried
 
@@ -51,12 +51,12 @@ fields, and a model sometimes breaks that. The mod repairs the common slips: a l
 (`say:Words.` newline `amused|stay|...`), an extra `|` inside the words, an answer broken over several lines, a mood or act
 that is not on the list (`mollified` becomes the nearest mood), code fences. Two shapes are still unreadable, the two reply
 labels swapped with their lines, and a missing field. Then the NPC answers with a recorded line from the game (or a fallback
-line, if on), so the street never goes silent. `ViceVersa.log` says which turn fell back and why.
+line, if on), so the street never goes silent. `VoiceCity.log` says which turn fell back and why.
 
 ## What the model has to do
 
 Every turn the model gets a system prompt, a scene description, and what was said, and must answer with eight fields, in
-one of two formats (`answer_format` in `ViceVersa.llm.ini`):
+one of two formats (`answer_format` in `VoiceCity.llm.ini`):
 
 - **JSON** (`answer_format=auto`, the default, picks it for DeepSeek, OpenAI, Groq and Mistral, whose APIs can hold the answer
   to a JSON object, `response_format: json_object`):
@@ -117,12 +117,12 @@ A model that is good at following a format, answering in English in character, i
 ## Try a model before you play it
 
 `llmtest.exe` (built with the plugin, [building.md](building.md); it needs neither the game nor ViceHook) can ask the model your
-`ViceVersa.llm.ini` names the way the mod does: the mod's own system prompt, a scene, and six things a player might say, plus one
+`VoiceCity.llm.ini` names the way the mod does: the mod's own system prompt, a scene, and six things a player might say, plus one
 menu choice. It reads each answer with the mod's own reader and says how many were readable and how long they took:
 
 ```powershell
-plugin\build\Release\llmtest.exe try-model                       # finds ViceVersa.llm.ini in your mods folder
-plugin\build\Release\llmtest.exe try-model C:\path\to\ViceVersa.llm.ini
+plugin\build\Release\llmtest.exe try-model                       # finds VoiceCity.llm.ini in your mods folder
+plugin\build\Release\llmtest.exe try-model C:\path\to\VoiceCity.llm.ini
 ```
 
 ```
@@ -134,14 +134,14 @@ plugin\build\Release\llmtest.exe try-model C:\path\to\ViceVersa.llm.ini
 ```
 
 It sends seven small requests to whatever server the ini names (a hosted one is billed as usual: a few cents at most) and
-prints nothing of your key. `VICEVERSA_TRY_KEY` in the environment overrides `api_key=`, if you keep the key out of the ini.
+prints nothing of your key. `VOICECITY_TRY_KEY` in the environment overrides `api_key=`, if you keep the key out of the ini.
 A model that reads **9 of 10 or better** is good; **7 of 10** is usable (the odd turn falls back to a recorded line); below that,
 read the line it printed under `the model wrote:`, then try the points in *What the model has to do* (reasoning off, a bigger or
 better instruction-following model) or another model. It also warns when the median latency is over `wait_ms`.
 
 ### Replay your own conversations
 
-`llmtest replay` plays the last scenes of your conversation log (`ViceVersa.conversations.jsonl`) again against the model the
+`llmtest replay` plays the last scenes of your conversation log (`VoiceCity.conversations.jsonl`) again against the model the
 ini names: the same persona, place, facts and memories the game gave each NPC, and what you really said or chose, turn by turn.
 Under each new answer it prints what the game answered at the time. Use it to compare models, or to see what a change of
 prompt or house rules does to scenes you have played. `llmtest talk` sets up one logged scene the same way and lets you type
@@ -157,7 +157,7 @@ Both find the log and the ini in your mods folder (or take a log path, and `ini=
 lines an NPC's voice had, so the replay offers the usual list; everything else is as it was. Each turn is one request.
 
 `llmtest system-prompt` prints the system prompt itself, as the mod sends it with the built-in prompts; add `prompts` to use
-your mods folder's `ViceVersa.prompts.txt` instead (or `prompts=<path>`), `json` for the JSON answer format, `lucia` to play
+your mods folder's `VoiceCity.prompts.txt` instead (or `prompts=<path>`), `json` for the JSON answer format, `lucia` to play
 Lucia. It sends nothing.
 
 ## Running a model locally
@@ -168,7 +168,7 @@ Lucia. It sends nothing.
    it, or build it. You need `llama-server.exe`.
 2. Download an instruction-tuned **GGUF** model (e.g. from Hugging Face). A Qwen- or Llama-family instruct model of 7-35B is
    a good start; a mixture-of-experts model is fast for its size.
-3. Tell the scripts where they are, in `vice-versa.config.json`:
+3. Tell the scripts where they are, in `voice-city.config.json`:
 
    ```json
    "llm": {
@@ -184,7 +184,7 @@ Lucia. It sends nothing.
    the ini.
 4. `powershell -File scripts\start-llm-server.ps1` starts it. It binds `127.0.0.1` only, with no web UI, at below-normal
    priority so the game keeps the CPU, and takes requests only with an **API key**: the first run writes a random one as
-   `api_key=` in `ViceVersa.llm.ini` (the mod reads it from there) and passes it to the server through the environment
+   `api_key=` in `VoiceCity.llm.ini` (the mod reads it from there) and passes it to the server through the environment
    (`LLAMA_API_KEY`), never on the command line. The launcher's **Play** button does the same and waits for the port.
 
 Memory: leave room for the game. Keep a model's weights partly in RAM (`-ncmoe`, fewer `-ngl` layers) if VRAM is tight.
@@ -210,14 +210,14 @@ api_key=
 
 ### A model on another machine
 
-Add a `remote` section to `vice-versa.config.json` and the launcher grows a card for it; `-Provider remote` selects it in the script:
+Add a `remote` section to `voice-city.config.json` and the launcher grows a card for it; `-Provider remote` selects it in the script:
 
 ```json
 "remote": { "label": "Server in the other room", "baseUrl": "http://192.168.1.20:8080/v1", "model": "", "reasoning": "on" }
 ```
 
 Use `reasoning: "off"` when that server was started with reasoning enabled. Put a key in `.env` as
-`VICEVERSA_REMOTE_API_KEY` if it wants one. Do not expose an unauthenticated model server to the internet; a VPN
+`VOICECITY_REMOTE_API_KEY` if it wants one. Do not expose an unauthenticated model server to the internet; a VPN
 (Tailscale, WireGuard) or an authenticating reverse proxy is the usual answer.
 
 ## Other models and APIs, the short version
@@ -233,7 +233,7 @@ Use `reasoning: "off"` when that server was started with reasoning enabled. Put 
 For a model to work it has to follow a format, answer in under ~200 tokens, and not think out loud; size matters less than
 that, and latency matters more than size.
 
-A one-line `ViceVersa.llm.ini` for any OpenAI-compatible server:
+A one-line `VoiceCity.llm.ini` for any OpenAI-compatible server:
 
 ```ini
 provider=custom
@@ -255,7 +255,7 @@ Then `llmtest try-model`, then play. If it works well, a preset makes the next p
    Dialect::OpenAi, /*grammar*/ false, /*keyRequired*/ true, /*modelRequired*/ true},
   ```
 
-  plus the same name in [`scripts/vice-versa.ps1`](../scripts/vice-versa.ps1) (`$Presets`, the `ValidateSet`) and, for a card,
+  plus the same name in [`scripts/voice-city.ps1`](../scripts/voice-city.ps1) (`$Presets`, the `ValidateSet`) and, for a card,
   in `launcher/config.js` (`CARD_TEXT`).
 - **A different wire format** is a new `Dialect` value and one branch each in `requestBody`, `readReply`, `streamedText` and
   `headers` of `provider.cpp` (the Anthropic branch is the example to copy). Add a case to `llmtest.cpp` that builds a request

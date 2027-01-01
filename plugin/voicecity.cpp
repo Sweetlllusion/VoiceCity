@@ -1,4 +1,4 @@
-// Vice Versa: a ViceHook plugin for street-NPC conversations. You talk to the NPC you face by holding Y and speaking; a language model decides what it answers, in its own voice, and the replies you can go on with
+// Voice City: a ViceHook plugin for street-NPC conversations. You talk to the NPC you face by holding Y and speaking; a language model decides what it answers, in its own voice, and the replies you can go on with
 // take the place of the game's LT menu for as long as the conversation lasts.
 //
 // - Which NPC: the lock-on target, else the closest NPC in front of you on foot (targets.cpp).
@@ -14,7 +14,7 @@
 //
 // This file is the entry point: DllMain, the script fiber (scriptMain) and the frame (tick, one named step after
 // another). The modules and how a turn runs through them: docs/architecture.md. Names of speech contexts come from
-// ViceVersa.names.txt beside the plugin, when there is one. Log: ViceVersa.log.
+// VoiceCity.names.txt beside the plugin, when there is one. Log: VoiceCity.log.
 #include <windows.h>
 
 #include <algorithm>
@@ -286,7 +286,7 @@ void tick() {
 
 // What the plugin costs the game per frame. A frame at 30 fps is 33 ms, and the plugin's share should stay far below
 // one: once a minute at most, when a tick took more than kSlowTickMs, the log says the slowest and the mean
-// ("frame: ..."), so a slow step shows in ViceVersa.log instead of as a stutter nobody can place.
+// ("frame: ..."), so a slow step shows in VoiceCity.log instead of as a stutter nobody can place.
 struct TickCost {
     static constexpr double kSlowTickMs = 4.0;
     double slowest = 0, total = 0;
@@ -347,7 +347,7 @@ void setupActor() {
 // Another copy of the plugin holds the game (instance.h): this one says so once and its script ends.
 void standAside(const char* when) {
     g_aside = true;
-    logf("another copy of Vice Versa runs in this game (%s; this one is %s)%s: this one stands aside. %s", instance::holder().c_str(),
+    logf("another copy of Voice City runs in this game (%s; this one is %s)%s: this one stands aside. %s", instance::holder().c_str(),
          g_rank == instance::kViceHookCopy ? "a copy ViceHook made" : "loaded in place", when,
          g_rank == instance::kInPlace ? "The game's mod loader loads the .asi itself as well as ViceHook: with larp-more-better, set "
                                         "LARP_PLUGIN_HOST=ViceHook.dll so it leaves .asi plugins to ViceHook (docs/troubleshooting.md)."
@@ -356,10 +356,10 @@ void standAside(const char* when) {
 
 void scriptMain() {
     if (!instance::live(g_module)) return standAside("");
-#ifdef VICEVERSA_VERSION
-    logf("Vice Versa started (version %s, ViceHook %06x, game build %u)", VICEVERSA_VERSION, getHookVersion(), getGameVersion());
+#ifdef VOICECITY_VERSION
+    logf("Voice City started (version %s, ViceHook %06x, game build %u)", VOICECITY_VERSION, getHookVersion(), getGameVersion());
 #else
-    logf("Vice Versa started (ViceHook %06x, game build %u)", getHookVersion(), getGameVersion());
+    logf("Voice City started (ViceHook %06x, game build %u)", getHookVersion(), getGameVersion());
 #endif
     const uint64_t used[] = {N::PLAY_PED_AMBIENT_SPEECH_NATIVE, N::SET_PLAYER_ACTION_PROMPT_LABEL,
                              N::ADD_INTERACTION_OPTION_FLAG, N::GRANT_INTERACTION, N::IS_INTERACTION_READY,
@@ -380,8 +380,8 @@ void scriptMain() {
     srand(static_cast<unsigned>(GetTickCount64()));
     loadLlmConfig();
     setupActor();
-    chronicle::load(g_dir + L"\\ViceVersa.memory.txt");
-    if (roster::g_settings.longTerm) roster::load(g_dir + L"\\ViceVersa.roster.jsonl");  // OFF unless long_term_memory=1: no file is read or made
+    chronicle::load(g_dir + L"\\VoiceCity.memory.txt");
+    if (roster::g_settings.longTerm) roster::load(g_dir + L"\\VoiceCity.roster.jsonl");  // OFF unless long_term_memory=1: no file is read or made
     voices::load();
     ambient::load();  // after voices::load, which reads its settings
     gamelines::start(g_module);  // the game's own subtitles, and its conversations in the log (ViceHook 0.27 or later)
@@ -393,7 +393,7 @@ void scriptMain() {
     if (!g_llmCfg.apiKey.empty() && llm::inClear(g_llmCfg.provider.baseUrl))
         logf("llm: warning: the API key goes to %s unencrypted (http://), readable on the network between: use https://",
              g_llmCfg.provider.baseUrl.c_str());
-    if (trace::runFileIsOurs()) trace::writeRunFile({"# Vice Versa: no trace running", "untrace"});  // a launch reruns the file
+    if (trace::runFileIsOurs()) trace::writeRunFile({"# Voice City: no trace running", "untrace"});  // a launch reruns the file
     TickCost cost;
     for (;;) {
         if (!instance::live(g_module)) {  // a better copy was loaded after this one started (ViceHook loaded its plugins late)
@@ -447,18 +447,18 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         GetModuleFileNameW(module, path, MAX_PATH);  // ViceHook answers with the mods folder path
         g_dir = path;
         g_dir.resize(g_dir.find_last_of(L"\\/"));
-        const migrate::Result moved = migrate::legacyFiles(g_dir);  // before anything is read: the files of the old name (SpeechWatch.*) become ours
-        g_log = _wfsopen((g_dir + L"\\ViceVersa.log").c_str(), L"a", _SH_DENYNO);
+        const migrate::Result moved = migrate::legacyFiles(g_dir);  // before anything is read: the files of the old names (ViceVersa.*, SpeechWatch.*) become ours
+        g_log = _wfsopen((g_dir + L"\\VoiceCity.log").c_str(), L"a", _SH_DENYNO);
         g_module = module;
         g_rank = instance::isViceHookCopy(module) ? instance::kViceHookCopy : instance::kInPlace;
         const unsigned load = instance::viceHookLoad(module);
         instance::claim(module, g_rank, load);
-        if (g_rank == instance::kViceHookCopy) logf("---- Vice Versa loaded (a copy ViceHook made, at its load %u)", load);
-        else logf("---- Vice Versa loaded (in place)");
+        if (g_rank == instance::kViceHookCopy) logf("---- Voice City loaded (a copy ViceHook made, at its load %u)", load);
+        else logf("---- Voice City loaded (in place)");
         for (const std::string& m : moved.moved) logf("migrated from the old name: %s", m.c_str());
         for (const std::string& m : moved.kept) logf("old file left alone: %s", m.c_str());
-        if (moved.oldPlugin)
-            logf("WARNING: the old plugin SpeechWatch.asi is still in this folder: two copies of the mod would both run. Delete it (scripts/migrate-from-speechwatch.ps1 does).");
+        for (const std::string& name : moved.oldPlugins)
+            logf("WARNING: the old plugin %s is still in this folder: delete it (scripts/migrate-from-old-name.ps1 retires it).", name.c_str());
         loadNames();
         loadTrace();
         scriptRegister(module, scriptMain);

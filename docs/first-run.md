@@ -1,6 +1,6 @@
 # First run: what you get, and how to get more
 
-Vice Versa works in three levels. You can stop at any of them; each one is a real step up from the one before and none of
+Voice City works in three levels. You can stop at any of them; each one is a real step up from the one before and none of
 them needs files from the author. This page says exactly what each level gives you and what it takes.
 
 > **Honest status.** The three levels are unit-tested and each script was run against sample folders, but a *fresh install
@@ -29,15 +29,15 @@ voice this is").
 
 | File (in the mods folder) | Without it | With it |
 |---|---|---|
-| `ViceVersa.voices.txt` | the mod cannot tell which of the game's voices a pedestrian has, so it has no voice identity | every ped is matched to its voice: its own cloned voice, a persona per voice, subtitles of its recorded lines |
-| `ViceVersa.refs\<voice>.wav` + `.txt` | every NPC uses `default_male` / `default_female` (or the server's named voices) | each voice is cloned from its own clip |
-| `ViceVersa.lines.txt` | recorded lines play without subtitles | their words are shown, and the model knows what each line says |
-| `ViceVersa.personas.txt` | the persona is invented from the ped's hash | one persona per voice, written from what that voice says |
-| `ViceVersa.pednames.txt` | the model does not know a ped's age or trade from its model | it does |
-| `ViceVersa.streets.txt`, `ViceVersa.places.txt` | the scene says "outdoors" or "indoors" | it names the street and what the interior is |
+| `VoiceCity.voices.txt` | the mod cannot tell which of the game's voices a pedestrian has, so it has no voice identity | every ped is matched to its voice: its own cloned voice, a persona per voice, subtitles of its recorded lines |
+| `VoiceCity.refs\<voice>.wav` + `.txt` | every NPC uses `default_male` / `default_female` (or the server's named voices) | each voice is cloned from its own clip |
+| `VoiceCity.lines.txt` | recorded lines play without subtitles | their words are shown, and the model knows what each line says |
+| `VoiceCity.personas.txt` | the persona is invented from the ped's hash | one persona per voice, written from what that voice says |
+| `VoiceCity.pednames.txt` | the model does not know a ped's age or trade from its model | it does |
+| `VoiceCity.streets.txt`, `VoiceCity.places.txt` | the scene says "outdoors" or "indoors" | it names the street and what the interior is |
 
 The switch `generic_voices` ([settings.md](settings.md)) is what makes level 1 and 2 speak freely. It is on by default and
-turns itself off as soon as `ViceVersa.voices.txt` exists (with that file the mod knows who is who, and the stricter rule
+turns itself off as soon as `VoiceCity.voices.txt` exists (with that file the mod knows who is who, and the stricter rule
 "the NPC's own voice or a recorded line" applies).
 
 ## Level 1: five minutes

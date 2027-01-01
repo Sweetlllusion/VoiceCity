@@ -1,4 +1,4 @@
-// One line of ViceVersa.characters.txt: "<voice hex>|<name>|<persona>|<relation>|<models>". The relation and the models
+// One line of VoiceCity.characters.txt: "<voice hex>|<name>|<persona>|<relation>|<models>". The relation and the models
 // may be left out; the models are the ped models the character is found by when its voice cannot be read, comma-separated
 // ("cs_cal" or "ag_beu_player02_f_00,ag_tss_player02_f_00"). Pure, so that llmtest checks it.
 #pragma once

@@ -1,16 +1,16 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    First-run wizard: gets Vice Versa from a fresh download to an NPC that answers.
+    First-run wizard: gets Voice City from a fresh download to an NPC that answers.
 
 .DESCRIPTION
     Does the steps of docs/getting-started.md for you, asking before each:
-      1. finds your mods folder (where ViceHook loads plugins) and saves it in vice-versa.config.json;
-      2. copies the plugin (ViceVersa.asi, built by docs/building.md) into it;
-      3. asks which model answers the NPCs and writes its key to .env and to ViceVersa.llm.ini;
+      1. finds your mods folder (where ViceHook loads plugins) and saves it in voice-city.config.json;
+      2. copies the plugin (VoiceCity.asi, built by docs/building.md) into it;
+      3. asks which model answers the NPCs and writes its key to .env and to VoiceCity.llm.ini;
       4. runs doctor.ps1, which says what works and what is the next step.
     Nothing is sent anywhere. Every file it writes is in your mods folder or this repository (the key file .env and
-    vice-versa.config.json are ignored by git). Run it again at any time: it keeps what you already set.
+    voice-city.config.json are ignored by git). Run it again at any time: it keeps what you already set.
 
 .PARAMETER Provider
     deepseek, openai, openrouter, claude, groq, mistral, local, remote or custom. Without it you are asked.
@@ -19,9 +19,9 @@
 .PARAMETER Model
     Overrides the provider's default model.
 .PARAMETER ModsDir
-    The mods folder. Without it: the one in vice-versa.config.json, then the first of larp, victory, darner.
+    The mods folder. Without it: the one in voice-city.config.json, then the first of larp, victory, darner.
 .PARAMETER Plugin
-    The ViceVersa.asi to install (default: plugin\build\Release\ViceVersa.asi, then ViceVersa.asi in the repository root).
+    The VoiceCity.asi to install (default: plugin\build\Release\VoiceCity.asi, then VoiceCity.asi in the repository root).
 .PARAMETER NonInteractive
     Never ask: use the parameters and defaults, and stop with an error when something is missing.
 .PARAMETER SkipPlugin
@@ -70,14 +70,14 @@ function Ask-Secret([string] $Question) {
 }
 
 Write-Host ''
-Write-Host '  Vice Versa - first run' -ForegroundColor Cyan
+Write-Host '  Voice City - first run' -ForegroundColor Cyan
 Write-Host '  ----------------------' -ForegroundColor DarkCyan
 
 # ---- 1. the mods folder --------------------------------------------------------------------------------------------------
 Step '1 of 4: the mods folder'
-$cfgFile = $env:VICEVERSA_CONFIG
-if (-not $cfgFile) { $cfgFile = Join-Path $RepoRoot 'vice-versa.config.json' }
-$cfg = Get-ViceVersaConfig
+$cfgFile = $env:VOICECITY_CONFIG
+if (-not $cfgFile) { $cfgFile = Join-Path $RepoRoot 'voice-city.config.json' }
+$cfg = Get-VoiceCityConfig
 if (-not $ModsDir) { $ModsDir = Get-ModsDir $cfg }
 $loaderThere = Test-Path -LiteralPath (Join-Path $ModsDir 'ViceHook.dll')
 if (-not (Test-Path -LiteralPath $ModsDir)) {
@@ -91,18 +91,18 @@ if (-not (Test-Path -LiteralPath $ModsDir)) {
     if (-not $loaderThere) { Say 'ViceHook.dll is not in it (it may live one folder up, next to the game launcher; docs/installing.md).' Yellow }
 }
 $ModsDir = (Resolve-Path -LiteralPath $ModsDir).Path
-if (Confirm-Yes 'Remember this folder in vice-versa.config.json?') {
+if (Confirm-Yes 'Remember this folder in voice-city.config.json?') {
     $map = [ordered]@{}
     if (Test-Path -LiteralPath $cfgFile) {
         foreach ($p in $cfg.PSObject.Properties) { $map[$p.Name] = $p.Value }
     } else {
-        $map['_readme'] = 'Your own paths. Ignored by git. See vice-versa.config.example.json for every field.'
+        $map['_readme'] = 'Your own paths. Ignored by git. See voice-city.config.example.json for every field.'
     }
     $map['modsDir'] = $ModsDir
     [IO.File]::WriteAllText($cfgFile, (($map | ConvertTo-Json -Depth 8) + "`n"), (New-Object Text.UTF8Encoding($false)))
     Say "Saved to $cfgFile"
 }
-$env:VICEVERSA_MODS = $ModsDir
+$env:VOICECITY_MODS = $ModsDir
 
 # ---- 2. the plugin -------------------------------------------------------------------------------------------------------
 Step '2 of 4: the plugin'
@@ -110,17 +110,17 @@ if ($SkipPlugin) {
     Say 'Skipped (-SkipPlugin).'
 } else {
     if (-not $Plugin) {
-        foreach ($c in (Join-Path $RepoRoot 'plugin\build\Release\ViceVersa.asi'), (Join-Path $RepoRoot 'ViceVersa.asi')) {
+        foreach ($c in (Join-Path $RepoRoot 'plugin\build\Release\VoiceCity.asi'), (Join-Path $RepoRoot 'VoiceCity.asi')) {
             if (Test-Path -LiteralPath $c) { $Plugin = $c; break }
         }
     }
-    $target = Join-Path $ModsDir 'ViceVersa.asi'
+    $target = Join-Path $ModsDir 'VoiceCity.asi'
     if (-not $Plugin -or -not (Test-Path -LiteralPath $Plugin)) {
         if (Test-Path -LiteralPath $target) {
             Say 'No new plugin to copy; the one in your mods folder stays.' Yellow
         } else {
-            Say 'There is no ViceVersa.asi yet. Build it (docs/building.md: three commands, Visual Studio Build Tools + CMake),' Yellow
-            Say 'or download a build and run: setup.ps1 -Plugin path\to\ViceVersa.asi' Yellow
+            Say 'There is no VoiceCity.asi yet. Build it (docs/building.md: three commands, Visual Studio Build Tools + CMake),' Yellow
+            Say 'or download a build and run: setup.ps1 -Plugin path\to\VoiceCity.asi' Yellow
             if ($NonInteractive) { exit 1 }
         }
     } elseif (Get-Process -Name 'game_scarlett_master' -ErrorAction SilentlyContinue) {
@@ -129,13 +129,15 @@ if ($SkipPlugin) {
     } elseif (Confirm-Yes "Copy $Plugin to your mods folder?") {
         if (Test-Path -LiteralPath $target) {
             Copy-Item -LiteralPath $target "$target.before-setup" -Force
-            Say 'The previous ViceVersa.asi is kept as ViceVersa.asi.before-setup.'
+            Say 'The previous VoiceCity.asi is kept as VoiceCity.asi.before-setup.'
         }
         Copy-Item -LiteralPath $Plugin -Destination $target -Force
-        Say 'Installed ViceVersa.asi.' Green
+        Say 'Installed VoiceCity.asi.' Green
     }
-    if (Test-Path -LiteralPath (Join-Path $ModsDir 'SpeechWatch.asi')) {
-        Say 'An old SpeechWatch.asi is also there: run scripts\migrate-from-speechwatch.ps1, or the two will fight over the keys.' Yellow
+    foreach ($name in 'ViceVersa', 'SpeechWatch') {
+        if (Test-Path -LiteralPath (Join-Path $ModsDir "$name.asi")) {
+            Say "An old $name.asi is also there: run scripts\migrate-from-old-name.ps1 to retire it." Yellow
+        }
     }
 }
 
@@ -188,15 +190,15 @@ if ($keyVars.ContainsKey($Provider)) {
     $exe = [string] (Get-ConfigValue $cfg 'llm' 'exe' '')
     $gguf = [string] (Get-ConfigValue $cfg 'llm' 'model' '')
     if (-not $exe -or -not $gguf) {
-        Say 'A local model needs two paths, saved in vice-versa.config.json under "llm":'
+        Say 'A local model needs two paths, saved in voice-city.config.json under "llm":'
         Say 'exe   = llama-server.exe from github.com/ggml-org/llama.cpp (a release build)'
         Say 'model = a .gguf chat model; a 7-9B instruct model at Q4 or Q5 is a good start (docs/language-models.md)'
-        if ($NonInteractive) { Say 'Edit vice-versa.config.json, then run this again.' Red; exit 1 }
+        if ($NonInteractive) { Say 'Edit voice-city.config.json, then run this again.' Red; exit 1 }
         if (-not $exe) { $exe = Ask 'Path to llama-server.exe' '' }
         if (-not $gguf) { $gguf = Ask 'Path to the .gguf model' '' }
         if (-not (Test-Path -LiteralPath $exe) -or -not (Test-Path -LiteralPath $gguf)) { Say 'One of those paths does not exist.' Red; exit 1 }
         $map = [ordered]@{}
-        $cfg2 = Get-ViceVersaConfig
+        $cfg2 = Get-VoiceCityConfig
         foreach ($p in $cfg2.PSObject.Properties) { $map[$p.Name] = $p.Value }
         $llm = [ordered]@{}
         if ($map.Contains('llm') -and $map['llm']) { foreach ($p in $map['llm'].PSObject.Properties) { $llm[$p.Name] = $p.Value } }
@@ -205,7 +207,7 @@ if ($keyVars.ContainsKey($Provider)) {
         [IO.File]::WriteAllText($cfgFile, (($map | ConvertTo-Json -Depth 8) + "`n"), (New-Object Text.UTF8Encoding($false)))
         Say 'Saved.'
     }
-    Say 'The local server is started by vice-versa.ps1 -Provider local (or the launcher Play tab) before each session.'
+    Say 'The local server is started by voice-city.ps1 -Provider local (or the launcher Play tab) before each session.'
     $sw['NoServer'] = $true
 } else {
     $url = [string] (Get-ConfigValue $cfg 'remote' 'baseUrl' '')
@@ -214,12 +216,12 @@ if ($keyVars.ContainsKey($Provider)) {
     $sw['NoServer'] = $true
     if ($Model) { $sw['Model'] = $Model }
     if ($Provider -eq 'custom' -and $url) { $sw['BaseUrl'] = $url }
-    if ($Provider -eq 'remote' -and -not $url) { Say 'Set "remote.baseUrl" in vice-versa.config.json first.' Red; exit 1 }
+    if ($Provider -eq 'remote' -and -not $url) { Say 'Set "remote.baseUrl" in voice-city.config.json first.' Red; exit 1 }
 }
 
-Say "Writing ViceVersa.llm.ini for $Provider ..."
-& (Join-Path $PSScriptRoot 'vice-versa.ps1') @sw
-if ($LASTEXITCODE -ne 0) { Say 'vice-versa.ps1 stopped with an error: see the message above.' Red; exit 1 }
+Say "Writing VoiceCity.llm.ini for $Provider ..."
+& (Join-Path $PSScriptRoot 'voice-city.ps1') @sw
+if ($LASTEXITCODE -ne 0) { Say 'voice-city.ps1 stopped with an error: see the message above.' Red; exit 1 }
 
 # ---- 4. the check --------------------------------------------------------------------------------------------------------
 Step '4 of 4: the check'

@@ -1,6 +1,6 @@
 # Credits and third-party notices
 
-Vice Versa is released under the [MIT License](../LICENSE). It stands on:
+Voice City is released under the [MIT License](../LICENSE). It stands on:
 
 | Component | Use | License |
 |---|---|---|
@@ -17,7 +17,7 @@ The task-call conventions were also cross-checked against the community plugin *
 The NativeDB names in `plugin/natives.h` follow the community's [rage.tools NativeDB](https://rage.tools); hashes and meanings
 that were found by testing are marked as such in the comments.
 
-Vice Versa was formerly called **SpeechWatch**.
+Voice City was formerly called **Vice Versa**, and **SpeechWatch** before that.
 
 Not affiliated with Rockstar Games or Take-Two Interactive. Grand Theft Auto and Vice City are their trademarks. No game
 asset is distributed here.

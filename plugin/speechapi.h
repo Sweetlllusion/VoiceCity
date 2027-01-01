@@ -1,14 +1,14 @@
 // The wire side of the voice stack: how a recording is sent to a speech-to-text server and its answer read, and how
 // a line is sent to a text-to-speech server and its audio read. Like provider.h for the language model, it is the
 // part that changes when the server does: the dialects below are chosen by `stt_provider=` and `tts_provider=` in
-// ViceVersa.voice.ini, and the two servers may be different ones (another address, another key). Nothing here
+// VoiceCity.voice.ini, and the two servers may be different ones (another address, another key). Nothing here
 // touches the network, the game or the audio device; vox.cpp does, with the requests built here.
 //
 //   audiocpp  audio.cpp's server (this PC): OpenAI's routes, and voice cloning: the voice is a name in the server's
 //             voice library (voice_dir), else a reference recording sent with the request.
 //   openai    any OpenAI-compatible server (OpenAI, Kokoro-FastAPI, speaches, ...): /v1/audio/transcriptions and
 //             /v1/audio/speech with a named voice (no cloning): tts_voice_male / tts_voice_female, and a line of
-//             ViceVersa.voicemap.txt per voice that has a name of its own.
+//             VoiceCity.voicemap.txt per voice that has a name of its own.
 //   custom    any other JSON text-to-speech route: tts_path and a body template (tts_body) with {text}, {model},
 //             {voice}, {ref_b64} and {ref_text} in it, each replaced by a JSON string.
 // A server must answer in WAV (or JSON holding base64 WAV): the audio is played by miniaudio, built with WAV only.

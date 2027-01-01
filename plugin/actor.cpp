@@ -68,7 +68,7 @@ struct Stage {
 std::vector<Stage> g_stages;
 
 // What the NPC does with its body while the talk goes on, as the game's own scenarios (named like "stand_smoke": the hash is the
-// game's joaat of the name, which holds for all 742 of ViceVersa.scenarios.txt). ViceNET starts them with the same native.
+// game's joaat of the name, which holds for all 742 of VoiceCity.scenarios.txt). ViceNET starts them with the same native.
 struct Emote {
     const char* act;
     const char* const names[4];  // one is drawn (dances vary), 0-terminated

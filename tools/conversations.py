@@ -1,8 +1,8 @@
-"""Reads ViceVersa.conversations.jsonl and prints the conversations as a transcript.
+"""Reads VoiceCity.conversations.jsonl and prints the conversations as a transcript.
 
     python -I tools\conversations.py [FILE] [--last N] [--npc NUMBER] [--session ID] [--follow]
 
-FILE defaults to ViceVersa.conversations.jsonl in the mods folder ($VICEVERSA_MODS, else the loader's). Each scene (a conversation with one NPC) is
+FILE defaults to VoiceCity.conversations.jsonl in the mods folder ($VOICECITY_MODS, else the loader's). Each scene (a conversation with one NPC) is
 printed as a header (who the NPC is, where, when, what it remembered of you), then its turns, then a summary line. The
 file is only read: it is safe to run while the game is on. --follow keeps printing new events as they are written.
 """
@@ -14,12 +14,12 @@ import time
 
 
 def default_path():
-    mods = os.environ.get("VICEVERSA_MODS")
+    mods = os.environ.get("VOICECITY_MODS")
     if not mods:
         base = os.environ.get("LOCALAPPDATA", ".")
         candidates = [os.path.join(base, name, "mods") for name in ("larp", "victory", "darner")]
         mods = next((c for c in candidates if os.path.isdir(c)), candidates[0])
-    return os.path.join(mods, "ViceVersa.conversations.jsonl")
+    return os.path.join(mods, "VoiceCity.conversations.jsonl")
 
 
 def read_events(path, offset=0):
@@ -109,7 +109,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file", nargs="?", default=default_path())
     ap.add_argument("--last", type=int, help="only the last N scenes")
-    ap.add_argument("--npc", type=int, help="only this NPC number (as in ViceVersa.log)")
+    ap.add_argument("--npc", type=int, help="only this NPC number (as in VoiceCity.log)")
     ap.add_argument("--session", help="only this session id (the date and time the game started the mod)")
     ap.add_argument("--follow", action="store_true", help="keep printing events as they are written")
     args = ap.parse_args()

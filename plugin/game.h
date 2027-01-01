@@ -1,4 +1,4 @@
-// The game as Vice Versa sees it: the natives it is allowed to call, and the two shapes it reads their
+// The game as Voice City sees it: the natives it is allowed to call, and the two shapes it reads their
 // results into. Everything else here is about the mod, not the game.
 #pragma once
 
@@ -10,7 +10,7 @@
 
 namespace game {
 
-// Every native Vice Versa calls is in this game build (checked once at start: a native that is not faults
+// Every native Voice City calls is in this game build (checked once at start: a native that is not faults
 // inside the game, where a plugin's exception handling never sees it).
 inline bool g_nativesOk = true;
 

@@ -1,4 +1,4 @@
-"""takes.jsonl (from transcribe_banks.py) -> ViceVersa.lines.txt: `v <voice hex>` then `ctx<TAB>take<TAB>ms<TAB>text` lines.
+"""takes.jsonl (from transcribe_banks.py) -> VoiceCity.lines.txt: `v <voice hex>` then `ctx<TAB>take<TAB>ms<TAB>text` lines.
 The protagonists' takes, found by playing them in the game (calibrate_you.py), are added as voices of their own, and the
 file says which voice is whose: `player male <voice>` / `player female <voice>`.
 
@@ -7,7 +7,7 @@ Usage: make_lines.py <takes.jsonl> <out.txt> [--game <game-takes.jsonl>]
 (--game: the game's own words for the takes it has them for, from game_text.py, in place of what speech-to-text heard; the
 story voices json prunes takes beyond the number the voice really has: the game plays something for any variation)
 
-       make_lines.py --ambient [--banks <voice-banks.json>] <takes.jsonl>... ViceVersa.ambient.txt
+       make_lines.py --ambient [--banks <voice-banks.json>] <takes.jsonl>... VoiceCity.ambient.txt
 The words of the game's own ambient lines, for subtitles the game doesn't show (ambient.h): from every take of every voice
 (game_text.py for the takes the game has words for, transcribe_banks.py with `all` for the rest; a take in a later file
 replaces the same take in an earlier one, and the game's words always win). The game picks the take itself and the mod can't

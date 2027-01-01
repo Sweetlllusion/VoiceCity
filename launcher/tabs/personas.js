@@ -1,5 +1,5 @@
 'use strict';
-// PERSONAS: who each voice is (ViceVersa.personas.txt: one persona per voice, read by the plugin once at its first use). Every measured
+// PERSONAS: who each voice is (VoiceCity.personas.txt: one persona per voice, read by the plugin once at its first use). Every measured
 // voice is listed with what was measured of it (sex, age, trades, lines it says) so a persona can be written for it; a voice with no persona
 // gets an invented one in the game. Edits wait in the save bar; saving rewrites only the lines that changed and keeps a copy of the original.
 
@@ -79,7 +79,7 @@ Tabs.personas = (() => {
     b.classList.add('on');
     b.textContent = view.profilesExist
       ? 'The plugin reads this file once, when the game starts, so a saved change applies at the next start. A ped\'s manner and what is on its mind are added after the persona, unless the text contains "Manner:". Someone already remembered (Memory tab) keeps the persona saved in their record.'
-      : 'ViceVersa.voiceprofiles.jsonl is missing, so only voices that already have a persona are listed.';
+      : 'VoiceCity.voiceprofiles.jsonl is missing, so only voices that already have a persona are listed.';
     UI.clear(UI.$('peStats')).append(
       UI.h('span', { class: 'stat' }, UI.h('b', {}, view.withPersona), 'voices with a persona'),
       UI.h('span', { class: 'stat' }, UI.h('b', {}, view.without), 'without one'));

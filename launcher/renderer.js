@@ -1,7 +1,7 @@
 'use strict';
 // The Play tab (what the model cards, the voice rows and the buttons do) and the tab bar. The main process builds the snapshot; this draws it.
 
-// The model cards and the game buttons come from the snapshot (vice-versa.config.json decides which exist), so they are built once.
+// The model cards and the game buttons come from the snapshot (voice-city.config.json decides which exist), so they are built once.
 let built = false;
 function build(state) {
   built = true;

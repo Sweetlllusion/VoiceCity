@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A speech server for Vice Versa that runs LuxTTS (https://github.com/ysharma3501/LuxTTS) and speaks the same
+"""A speech server for Voice City that runs LuxTTS (https://github.com/ysharma3501/LuxTTS) and speaks the same
 text-to-speech protocol as audio.cpp's /v1/audio/speech, so the mod talks to it exactly as it talks to the omni model.
 
 It listens on 127.0.0.1 only (this PC) and answers:
@@ -9,7 +9,7 @@ It listens on 127.0.0.1 only (this PC) and answers:
                             -> audio/wav (48 kHz, 16-bit mono)
 
 The speech-to-text model is not part of this: it stays on audio.cpp (stt on port 8090). Only the voice out changes.
-Start it with scripts/start-luxtts-server.ps1 (it reads the paths from vice-versa.config.json, "luxtts").
+Start it with scripts/start-luxtts-server.ps1 (it reads the paths from voice-city.config.json, "luxtts").
 
 Usage: python -I luxtts-server.py --src <LuxTTS source folder> [--port 8092] [--device cuda] [--default-ref ref.wav]
 The source folder is the LuxTTS repository (it holds zipvoice/). Install its requirements in the Python you run this with
@@ -33,7 +33,7 @@ MAX_BODY = 32 * 1024 * 1024
 
 
 def parse_args():
-    ap = argparse.ArgumentParser(description='LuxTTS speech server for Vice Versa')
+    ap = argparse.ArgumentParser(description='LuxTTS speech server for Voice City')
     ap.add_argument('--src', required=True, help='LuxTTS source folder (contains zipvoice/)')
     ap.add_argument('--host', default='127.0.0.1', help='address to listen on (default: this PC only)')
     ap.add_argument('--port', type=int, default=8092)
@@ -92,7 +92,7 @@ class Engine:
 
 def make_handler(engine):
     class Handler(BaseHTTPRequestHandler):
-        server_version = 'ViceVersaLuxTTS/1'
+        server_version = 'VoiceCityLuxTTS/1'
 
         def log_message(self, fmt, *args):  # one line per request, no request bodies (the text is the player's game)
             sys.stdout.write('%s %s\n' % (self.command, self.path.split('?')[0]))

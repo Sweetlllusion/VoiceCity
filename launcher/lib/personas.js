@@ -1,7 +1,7 @@
 'use strict';
-// ViceVersa.personas.txt: "<voice 8 hex><tab><persona>", one a line, '#' lines are comments (voices.cpp personaOf reads it once at the first
+// VoiceCity.personas.txt: "<voice 8 hex><tab><persona>", one a line, '#' lines are comments (voices.cpp personaOf reads it once at the first
 // use). The file is edited here without losing anything it holds: comments, unknown lines and the order stay as they were; a changed
-// persona replaces its line, a new one is appended. ViceVersa.voiceprofiles.jsonl (tools/voice-profiles.py) says what was measured of
+// persona replaces its line, a new one is appended. VoiceCity.voiceprofiles.jsonl (tools/voice-profiles.py) says what was measured of
 // each voice (sex, age, roles, lines it says), which is what a person needs to write a persona for it.
 
 const MAX_PERSONA = 700;
@@ -62,7 +62,7 @@ function set(doc, voice, text) {
   return true;
 }
 
-// ViceVersa.voiceprofiles.jsonl -> Map voice -> what was measured. Lines that are not JSON are skipped.
+// VoiceCity.voiceprofiles.jsonl -> Map voice -> what was measured. Lines that are not JSON are skipped.
 function profiles(text) {
   const map = new Map();
   for (const raw of String(text).split(/\r?\n/)) {

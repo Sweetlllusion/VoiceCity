@@ -1,6 +1,6 @@
-// The roster: what outlives a session, per NPC. Two features that are written but OFF (both default 0 in ViceVersa.llm.ini):
+// The roster: what outlives a session, per NPC. Two features that are written but OFF (both default 0 in VoiceCity.llm.ini):
 //
-//   long_term_memory=1   every NPC you finish a scene with gets a record in ViceVersa.roster.jsonl: who it is (model, voice,
+//   long_term_memory=1   every NPC you finish a scene with gets a record in VoiceCity.roster.jsonl: who it is (model, voice,
 //                        persona), where you met it, dated notes of what passed between you and how it felt. The next scene
 //                        with that NPC tells the model, with the age of each note ("3 days ago...").
 //   respawn_npcs=1       an NPC you spoke to for a long time (respawn_min_talk_seconds and respawn_min_turns) may be brought back

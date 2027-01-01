@@ -1,5 +1,5 @@
 'use strict';
-// Vice Versa launcher, main process. It keeps the state, runs the PowerShell scripts, watches the ports and
+// Voice City launcher, main process. It keeps the state, runs the PowerShell scripts, watches the ports and
 // the game, and pushes a snapshot to the window every poll. The window only draws it and sends clicks back.
 
 const { app, BrowserWindow, ipcMain, dialog, session, shell, clipboard } = require('electron');
@@ -82,7 +82,7 @@ function initialState() {
   state.ttsEngine = v.tts_model === 'lux' ? 'lux' : 'omni';
 }
 
-// The last lines of ViceVersa.log, for the log box.
+// The last lines of VoiceCity.log, for the log box.
 function logTail() {
   try {
     const st = fs.statSync(cfg.logFile);
@@ -96,8 +96,8 @@ function logTail() {
     while (lines.length && lines[lines.length - 1] === '') lines.pop();
     return lines.slice(-9).join('\n');
   } catch (err) {
-    if (err.code === 'ENOENT') return 'ViceVersa.log: none yet (the mod writes it once the game runs).';
-    return 'ViceVersa.log: (can not read it right now)';
+    if (err.code === 'ENOENT') return 'VoiceCity.log: none yet (the mod writes it once the game runs).';
+    return 'VoiceCity.log: (can not read it right now)';
   }
 }
 
@@ -111,7 +111,7 @@ function execText(file, args) {
   });
 }
 
-// Run a PowerShell script and resolve with its exit code (the vice-versa.ps1 -NoLaunch call).
+// Run a PowerShell script and resolve with its exit code (the voice-city.ps1 -NoLaunch call).
 function runScript(file, args) {
   return new Promise((resolve) => {
     const child = spawn('powershell.exe',
@@ -252,14 +252,14 @@ function say(message, title, type = 'info') {
 // Local and hosted models differ in one thing: whether a model server on this PC has to start first.
 async function play() {
   if (state.tts === 'on' && state.ttsEngine === 'lux' && !cfg.luxServer.configured) {
-    await say('The LuxTTS voice is not set up: fill in the "luxtts" part of vice-versa.config.json (python, src), ' +
+    await say('The LuxTTS voice is not set up: fill in the "luxtts" part of voice-city.config.json (python, src), ' +
       'or pick the omni voice. See docs/voice.md, "LuxTTS".', 'Play', 'warning');
     return;
   }
   if (state.model !== 'local') {
     const code = await runScript(cfg.scripts.switch, applyArgs(state.model));
     if (code !== 0) {
-      await say(`The model "${state.model}" could not be set: scripts\\vice-versa.ps1 said no (usually a missing key in .env). ` +
+      await say(`The model "${state.model}" could not be set: scripts\\voice-city.ps1 said no (usually a missing key in .env). ` +
         'The game was not started. Run it in a console to see which line it is.', 'Play', 'warning');
       return;
     }
@@ -267,14 +267,14 @@ async function play() {
     if (await gameRun()) {
       await say('That is set. The game is already running: it applies at its next start.', 'Play');
     } else if (!launchGame()) {
-      await say('That is set. No game is configured (the "games" part of vice-versa.config.json): start the game yourself.', 'Play');
+      await say('That is set. No game is configured (the "games" part of voice-city.config.json): start the game yourself.', 'Play');
     }
     pending = '';
     return;
   }
 
   if (!cfg.llmServer.configured || !fs.existsSync(cfg.llmServer.exe)) {
-    await say('The local model needs a llama-server: set "llm.exe" and "llm.model" in vice-versa.config.json (see docs/language-models.md), ' +
+    await say('The local model needs a llama-server: set "llm.exe" and "llm.model" in voice-city.config.json (see docs/language-models.md), ' +
       'or pick a hosted model.', 'Play', 'warning');
     return;
   }
@@ -282,7 +282,7 @@ async function play() {
   if (!ok) return;
   const code = await runScript(cfg.scripts.switch, applyArgs('local'));
   if (code !== 0) {
-    await say('The local model could not be set: scripts\\vice-versa.ps1 said no. Run it in a console to see why.', 'Play', 'warning');
+    await say('The local model could not be set: scripts\\voice-city.ps1 said no. Run it in a console to see why.', 'Play', 'warning');
     return;
   }
   const o = await owner(cfg.ports.llm);
@@ -325,12 +325,12 @@ function message() {
   else msg = '';
   if (pending === 'playtest') msg += `Starting the model server on ${cfg.ports.llm}...`;
   else if (pending === 'warmup') msg += 'Warming up the model, then the game starts...';
-  else if (state.model === 'local') msg += cfg.llmServer.configured ? 'Local: Play starts the model server, then the game.' : 'Local: no llama-server set up yet (llm.exe and llm.model in vice-versa.config.json).';
+  else if (state.model === 'local') msg += cfg.llmServer.configured ? 'Local: Play starts the model server, then the game.' : 'Local: no llama-server set up yet (llm.exe and llm.model in voice-city.config.json).';
   else if (state.model === 'remote') msg += `${card.title}: nothing runs here; the game talks to ${cfg.remote.baseUrl}.`;
   else msg += `${card.title} needs no local server: Play goes straight to the game.`;
   if (state.stt === 'off' && state.tts === 'off') msg += ' Voice off.';
   else if (cfg.voiceServer.configured) msg += ` Voice server on ${cfg.ports.voice}.`;
-  else msg += ' No voice server set up (the "voice" part of vice-versa.config.json): the mod still works without speech.';
+  else msg += ' No voice server set up (the "voice" part of voice-city.config.json): the mod still works without speech.';
   if (state.tts === 'on' && state.ttsEngine === 'lux') msg += ` Voice out: LuxTTS on ${cfg.ports.lux}.`;
   if (!cfg.defaultGame) msg += ' No game set: start it yourself.';
   return msg;
@@ -453,7 +453,7 @@ ipcMain.handle('act', async (_event, name) => {
     else if (name === 'stopServer') await stopServer();
     else if (name === 'stopGame') await stopGame();
   } catch (err) {
-    await say(`Something went wrong: ${err.message}`, 'Vice Versa', 'error');
+    await say(`Something went wrong: ${err.message}`, 'Voice City', 'error');
   } finally {
     busy = false;
     push();
@@ -468,13 +468,13 @@ function createWindow() {
     minHeight: 640,
     autoHideMenuBar: true,
     backgroundColor: '#0d0221',
-    title: 'Vice Versa',
+    title: 'Voice City',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,  // the page has no Node; preload.js only bridges the named calls
-      offscreen: !!process.env.VICEVERSA_LAUNCHER_SHOTS,  // pictures for the smoke test: drawn without a visible window
+      offscreen: !!process.env.VOICECITY_LAUNCHER_SHOTS,  // pictures for the smoke test: drawn without a visible window
     },
   });
   // The page never leaves index.html and opens no window: whatever tries (a model's answer shown in the Live tab, a log line)
@@ -486,7 +486,7 @@ function createWindow() {
 }
 
 // Pictures of the tabs (the smoke test): a hidden or covered window cannot be captured with the GPU on, so draw in software then.
-if (process.env.VICEVERSA_LAUNCHER_SHOTS) app.disableHardwareAcceleration();
+if (process.env.VOICECITY_LAUNCHER_SHOTS) app.disableHardwareAcceleration();
 
 // One launcher at a time: a second start brings the open one forward.
 if (!app.requestSingleInstanceLock()) {
@@ -511,10 +511,10 @@ if (!app.requestSingleInstanceLock()) {
     setInterval(() => { tick().catch(() => {}); }, cfg.pollMs);
     tick().catch(() => {});
 
-    // Smoke test: VICEVERSA_LAUNCHER_SMOKE=<file> loads the window, opens every tab, writes what it saw (and any error the page logged) to that
-    // file, and quits. With VICEVERSA_LAUNCHER_SHOTS=<folder> it also saves a picture of each tab there. (A GUI-subsystem Electron build has
-    // no console, so the result goes to a file.) VICEVERSA_MODS points it at a fixture folder, so the real one is never read or changed.
-    const smokeFile = process.env.VICEVERSA_LAUNCHER_SMOKE;
+    // Smoke test: VOICECITY_LAUNCHER_SMOKE=<file> loads the window, opens every tab, writes what it saw (and any error the page logged) to that
+    // file, and quits. With VOICECITY_LAUNCHER_SHOTS=<folder> it also saves a picture of each tab there. (A GUI-subsystem Electron build has
+    // no console, so the result goes to a file.) VOICECITY_MODS points it at a fixture folder, so the real one is never read or changed.
+    const smokeFile = process.env.VOICECITY_LAUNCHER_SMOKE;
     if (smokeFile) {
       const errors = [];
       win.webContents.on('console-message', (_e, level, message, line, source) => { if (level >= 2) errors.push(`${path.basename(source)}:${line} ${message}`); });
@@ -522,7 +522,7 @@ if (!app.requestSingleInstanceLock()) {
       win.webContents.once('did-fail-load', (_e, code, desc) => finish(`load failed: ${code} ${desc}`));
       win.webContents.once('did-finish-load', async () => {
         try {
-          const shots = process.env.VICEVERSA_LAUNCHER_SHOTS;
+          const shots = process.env.VOICECITY_LAUNCHER_SHOTS;
           if (shots) fs.mkdirSync(shots, { recursive: true });
           const seen = {};
           const pause = (ms) => new Promise((r) => setTimeout(r, ms));

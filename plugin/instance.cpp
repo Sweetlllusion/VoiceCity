@@ -10,7 +10,9 @@
 namespace instance {
 namespace {
 
-constexpr wchar_t kVar[] = L"VICEVERSA_LIVE_COPY";  // "<process id>:<rank>:<module address>:<ViceHook load>"
+// "<process id>:<rank>:<module address>:<ViceHook load>". It keeps the mod's old name: a ViceVersa.asi left beside this plugin
+// reads the same claim, so only one of the two runs.
+constexpr wchar_t kVar[] = L"VICEVERSA_LIVE_COPY";
 
 struct Claim {
     unsigned long pid = 0;

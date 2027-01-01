@@ -7,7 +7,7 @@
 //
 // A scene is a "stage": it starts when you press the talk button on an NPC (observe, begin) and ends when the conversation
 // does (end), or after a quiet while. Scripted NPCs (a mission's, a story character) are never given tasks: only their voice
-// is handled. Everything here is called from the script fiber. The switches are in ViceVersa.llm.ini (acts, lipsync,
+// is handled. Everything here is called from the script fiber. The switches are in VoiceCity.llm.ini (acts, lipsync,
 // hush, positional, live_context).
 #pragma once
 

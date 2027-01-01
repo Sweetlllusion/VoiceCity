@@ -1,8 +1,8 @@
-# Vice Versa
+# Voice City
 
 **Talk to the street. The street talks back.**
 
-Vice Versa is a plugin for GTA VI on PC (a [ViceHook](https://github.com/ACDevkit/vicehook) `.asi` plugin) that lets you have
+Voice City is a plugin for GTA VI on PC (a [ViceHook](https://github.com/ACDevkit/vicehook) `.asi` plugin) that lets you have
 real conversations with the people in the city. Walk up to a pedestrian, lock on, hold the talk button and say something. A
 language model answers *as that person*, in subtitles or out loud, with their mouth moving, their body reacting, and a memory
 of what you said. With extra data made from your own game, each person is also cloned from their own recorded voice.
@@ -21,7 +21,7 @@ Immersion is already one of GTA VI's strong points: a city that looks, sounds an
 it falls short in one important way. You can talk to every NPC in town, yet their conversations are very rarely
 interesting, and very often just an aggressive comeback. A world that rich deserves a street that can hold a conversation.
 
-Vice Versa fills that gap:
+Voice City fills that gap:
 
 - **Every pedestrian becomes a person.** A name, a job, an age, a manner of speaking and something on their mind, instead of
   a shared pool of one-liners. Out of the box the person is invented; with data extracted from your own game it is grounded in
@@ -38,7 +38,7 @@ Vice Versa fills that gap:
 - **The street talks** (optional). Rumours spread by distance and age, so what you did on one corner is half-heard on the
   next.
 
-It is not a replacement for the game's writing. Missions and story characters keep their own scripted dialogue; Vice Versa
+It is not a replacement for the game's writing. Missions and story characters keep their own scripted dialogue; Voice City
 is for the thousands of people who used to have nothing to say.
 
 ---
@@ -48,7 +48,7 @@ is for the thousands of people who used to have nothing to say.
 ```
  you ── hold LT + Y (or U) ──▶  microphone ──▶  speech-to-text server  ─┐
                                                                         ▼
- ┌─────────────────────────────  Vice Versa  (ViceHook .asi plugin, in the game)  ─────────────────────────────┐
+ ┌─────────────────────────────  Voice City  (ViceHook .asi plugin, in the game)  ─────────────────────────────┐
  │  who is this NPC? (persona, manner, memory)    what is happening? (time, weather, place, who is near)       │
  │                              builds a prompt  ──▶  language-model server                                    │
  │  one-line answer: words + mood + act + your next replies   ◀──────────────────────────────────────────────  │
@@ -75,16 +75,16 @@ recorded lines. See [docs/voice.md](docs/voice.md) and [docs/language-models.md]
 You need: Windows 10/11, the game, and a loader that runs [ViceHook](https://github.com/ACDevkit/vicehook) plugins. The
 repository does not contain, and does not distribute, the game, a loader, or any game file.
 
-> **Vice Versa is built on ViceHook and cannot run without it.** ViceHook is the plugin API and loader this mod is written
-> against (its SDK headers and import library are needed to *build* the plugin, and it is what loads `ViceVersa.asi` into
-> the game). It is a separate project by its own authors and Vice Versa is independent of it. **Tested with ViceHook 0.3.4**
+> **Voice City is built on ViceHook and cannot run without it.** ViceHook is the plugin API and loader this mod is written
+> against (its SDK headers and import library are needed to *build* the plugin, and it is what loads `VoiceCity.asi` into
+> the game). It is a separate project by its own authors and Voice City is independent of it. **Tested with ViceHook 0.3.4**
 > (the version `ViceHook.log` prints), on one PC, with the loader that keeps its mods in `%LOCALAPPDATA%\larp\mods`.
 > The scripts also look in `victory` and `darner`, which are untested. The game and ViceHook change: after a game update or a
 > new ViceHook the plugin may need a rebuild against the new SDK, or may stop working until it gets one. Look at ViceHook's
 > own releases and at [docs/troubleshooting.md](docs/troubleshooting.md) before blaming the mod.
 
 1. **Build the plugin** ([docs/building.md](docs/building.md): Visual Studio Build Tools, CMake and ViceHook's SDK), or use a
-   release build of `ViceVersa.asi`.
+   release build of `VoiceCity.asi`.
 2. **Run the wizard:**
 
    ```powershell
@@ -93,7 +93,7 @@ repository does not contain, and does not distribute, the game, a loader, or any
 
    It finds your mods folder, installs the plugin, asks which language model should answer (a hosted API with a key, or a
    local one), stores the key, and runs `scripts\doctor.ps1` to tell you what works and what to do next. Coming from the old
-   name, SpeechWatch? Your files are migrated ([docs/installing.md](docs/installing.md#coming-from-speechwatch)).
+   names, Vice Versa or SpeechWatch? Your files are migrated ([docs/installing.md](docs/installing.md#coming-from-an-old-name)).
 3. **Play.** In the game, lock on to a pedestrian (LT) and use the LT menu. The NPC answers in subtitles.
    Voice slow, or the game stuttering while an NPC speaks? They share the graphics card: cap the game's frame rate
    ([docs/voice.md](docs/voice.md#when-the-voice-is-slow-the-game-and-the-voice-model-share-one-graphics-card)).
@@ -131,7 +131,7 @@ every prompt. See [docs/launcher.md](docs/launcher.md).
 | Spoken words (generic voices, or each NPC's own cloned voice with your game data), subtitles, lip sync, positional audio, body acts | on | [docs/voice.md](docs/voice.md) |
 | Live context: time, weather, place, who is near | on | [docs/features.md](docs/features.md) |
 | Ten-minute memory, a manner of speaking per ped, six emotes | on | [docs/features.md](docs/features.md) |
-| Conversation log (`ViceVersa.conversations.jsonl`) | on | [docs/data-files.md](docs/data-files.md) |
+| Conversation log (`VoiceCity.conversations.jsonl`) | on | [docs/data-files.md](docs/data-files.md) |
 | Long-term memory, respawn, speak-first, arrival, reflection, gossip, extra context, fallback lines | **off** | [docs/features.md](docs/features.md) |
 | Editable personas and prompts (including names and trades), 49 settings | file-based | [docs/settings.md](docs/settings.md), [docs/launcher.md](docs/launcher.md) |
 
@@ -144,7 +144,7 @@ Start at **[docs/README.md](docs/README.md)**. The short list:
 - [Building](docs/building.md) and [installing](docs/installing.md)
 - [Language models](docs/language-models.md): providers, local servers, **which ones were tried, how to try yours**, other APIs, adding a provider
 - [Voice: speech-to-text and text-to-speech](docs/voice.md): installing a server, **adapting to another provider**
-- [The launcher](docs/launcher.md) and [its configuration file](vice-versa.config.example.json)
+- [The launcher](docs/launcher.md) and [its configuration file](voice-city.config.example.json)
 - [Settings reference](docs/settings.md) (generated from [`config/settings.schema.json`](config/settings.schema.json))
 - [Data files and privacy](docs/data-files.md): what the mod writes, what is yours, what never to share
 - [Architecture](docs/architecture.md), [extending](docs/extending.md), [development and tests](docs/development.md)
@@ -162,13 +162,13 @@ and the reasons are in [docs/voice.md](docs/voice.md#whose-voices-these-are).
 
 Servers listen on `127.0.0.1` only and the mod sends an API key with every request. Nothing leaves your machine unless you
 pick a hosted provider, and then it is the prompt (persona, scene, what you said) that goes there, never files or
-recordings. API keys live in `.env` and `ViceVersa.llm.ini`, both ignored by git. The mod's own data (memory, personas,
+recordings. API keys live in `.env` and `VoiceCity.llm.ini`, both ignored by git. The mod's own data (memory, personas,
 voice references) is derived from your game install and your play; it stays in your mods folder and is never part of this
 repository. See [docs/data-files.md](docs/data-files.md).
 
 ## Disclaimer
 
-Vice Versa is a fan project. It is not affiliated with, endorsed by, or connected to Rockstar Games or Take-Two Interactive.
+Voice City is a fan project. It is not affiliated with, endorsed by, or connected to Rockstar Games or Take-Two Interactive.
 Grand Theft Auto and Vice City are trademarks of their owners. This repository contains no game assets.
 
 ## License

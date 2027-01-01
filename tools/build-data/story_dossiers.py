@@ -1,6 +1,6 @@
 """Dossiers of the story's characters, from the game's own conversations: for each named speaker, the scenes it speaks
 in as transcripts (its lines with the lines around them, in order) and who it talks with most. A language model reads a
-dossier and writes the character's brief for ViceVersa.characters.txt (docs/data-files.md): who they are, how they talk,
+dossier and writes the character's brief for VoiceCity.characters.txt (docs/data-files.md): who they are, how they talk,
 what they are to Jason and to Lucia. Without a brief, a mission character the mod meets is a passer-by with an invented
 name and trade. INSTRUCTIONS.txt in the output folder is what the model is told; give it a dossier with it.
 
@@ -8,11 +8,11 @@ The order of a scene comes from its recordings' names ("<block>_<line code>_<tak
 an exchange). Only the first take of a line is kept.
 
 Usage: story_dossiers.py <dialogue_links.json> <english table.json> <story.idx> <out dir> [--min-lines 100] [--chars 60000]
-       [--context 2] [--unnamed] [--models ViceVersa.pednames.txt]
+       [--context 2] [--unnamed] [--models VoiceCity.pednames.txt]
 (dialogue_links.json from `sixng dialogue-links`, the table from english_text.py, story.idx from make_story_refs.py: a
 character needs a clip to be met as itself.)
 --unnamed: the speakers the tables give no name too (their label is their voice id). --models: the ped model names (the
-mods folder's ViceVersa.pednames.txt). A story voice's id is joaat of its voice name ("cal" -> f7550e55), so hashing the
+mods folder's VoiceCity.pednames.txt). A story voice's id is joaat of its voice name ("cal" -> f7550e55), so hashing the
 model names finds some of the missing names ("cs_lori_heder" -> lori_heder); and each character is tied to the
 models named after it (cs_cal; the player models for Jason and Lucia), by which the mod knows it in the world when the
 game's memory does not say its voice. --context: the lines shown around each of the character's own.
@@ -21,7 +21,7 @@ long; <out>/index.tsv "<label><TAB><voice><TAB><lines><TAB><name from a model><T
 Run with python -I.
 
 Then, with the model's answers (one JSON object a line, as INSTRUCTIONS.txt asks):
-  story_dossiers.py --assemble <out dir> <briefs.jsonl>... <ViceVersa.characters.txt>
+  story_dossiers.py --assemble <out dir> <briefs.jsonl>... <VoiceCity.characters.txt>
 writes the characters file ("<voice>|<name>|<persona>|<relation>|<models>", docs/data-files.md). "If {you} is Jason, " becomes
 "With Jason, ". A brief that breaks the rules (a "|", a persona that does not start with the name, a relation that names
 neither {you} nor Jason nor Lucia) is left out and said; one with a word that tells an event ("killed", "arrested",
@@ -119,7 +119,7 @@ def pick_targets(count, voiceOf, clip, min_lines, unnamed):
 # --- The ped models ---------------------------------------------------------------------------------------------------
 
 def read_models(path):
-    """The model names of ViceVersa.pednames.txt ("<key> <name>" a line)."""
+    """The model names of VoiceCity.pednames.txt ("<key> <name>" a line)."""
     return [l.split()[1] for l in open(path, encoding='utf-8') if len(l.split()) > 1 and not l.startswith('#')]
 
 

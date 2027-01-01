@@ -1,5 +1,5 @@
-// What Vice Versa writes, and the names it knows: the log file beside the plugin, ViceVersa.names.txt (hashes
-// and numbers the game doesn't give names to) and ViceVersa.trace.txt. Nothing here calls the game.
+// What Voice City writes, and the names it knows: the log file beside the plugin, VoiceCity.names.txt (hashes
+// and numbers the game doesn't give names to) and VoiceCity.trace.txt. Nothing here calls the game.
 #pragma once
 
 #include <cstdint>
@@ -9,13 +9,13 @@
 #include <vector>
 
 extern std::wstring g_dir;  // the mod's folder
-extern FILE* g_log;         // ViceVersa.log
+extern FILE* g_log;         // VoiceCity.log
 
-// A line in ViceVersa.log, time-stamped. Does nothing when the log could not be opened.
+// A line in VoiceCity.log, time-stamped. Does nothing when the log could not be opened.
 void logf(const char* fmt, ...);
 
-void loadNames();  // ViceVersa.names.txt
-void loadTrace();  // ViceVersa.trace.txt
+void loadNames();  // VoiceCity.names.txt
+void loadTrace();  // VoiceCity.trace.txt
 
 extern std::unordered_map<uint32_t, std::string> g_ctx;
 extern std::unordered_map<int, std::string> g_mem;

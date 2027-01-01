@@ -67,7 +67,7 @@ void forgetOld(const npc::Watch& w, npc::Memory& mem, const roster::Record* rec,
 }
 
 // The persona, once per ped: the same as last time when a roster record has one, else the one written for its voice
-// (ViceVersa.personas.txt: what the voice's own takes say about who it is), else invented from the game's word for its
+// (VoiceCity.personas.txt: what the voice's own takes say about who it is), else invented from the game's word for its
 // trade (a cop, a gang member: scene::Facts) or its model.
 void choosePersona(const npc::Watch& w, npc::Memory& mem, const roster::Record* rec) {
     if (mem.persona.empty() && rec) mem.persona = rec->persona;
@@ -328,7 +328,7 @@ void ensureMind(npc::Watch& w, ULONGLONG now) {
     actor::observe(w, now);  // what it is doing right now, and what is around, as it was before it is touched
     m.lines = linesItHas(w.e);
 
-    // What it remembers. A story character remembers across sessions (ViceVersa.memory.txt); a passer-by only while it
+    // What it remembers. A story character remembers across sessions (VoiceCity.memory.txt); a passer-by only while it
     // exists. This session's scenes with this ped come from its own memory: the chronicle gives only what is older (both
     // told it twice, then six times over three scenes).
     w.resumed = resumeTalk(w, mem, m, now);

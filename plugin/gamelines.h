@@ -7,7 +7,7 @@
 // bytes are those of the build studied. Lines the mod hands the same renderer itself (subtitle.h) are not taken.
 //
 // A line of the game's conversations comes with the key of its speaker's name in the game's text tables (not a voice).
-// ViceVersa.speakers.txt names the keys of the characters the mod knows (tools/build-data/speaker_names.py): the line goes
+// VoiceCity.speakers.txt names the keys of the characters the mod knows (tools/build-data/speaker_names.py): the line goes
 // to your character, or to the ped near you that is that character (by the voice a conversation gave it, or its own). A
 // key with no name goes to the ped speaking as its line shows, and is that ped's once two of its lines agree. A key is
 // free again after two minutes without a line: an unnamed stranger's word ("Local") serves the next encounter's too. A
@@ -17,11 +17,11 @@
 // The conversations the game's scripts set up are watched too (nativeWatch): CREATE_NEW_SCRIPTED_CONVERSATION and the
 // current line are logged for the research; ADD_PED_TO_CONVERSATION gives a ped a voice (a name, or in build 1.0.2.1 its
 // hash), the id of a story voice (voiceGiven), so voices::identify plays a mission's character in the voice the mission
-// gives it, and with its brief. They are the "game conversation:" lines of ViceVersa.log, with the voice the game holds for
+// gives it, and with its brief. They are the "game conversation:" lines of VoiceCity.log, with the voice the game holds for
 // each speaker. The missions' start and end are not asked for: ViceHook's check for them stalls the game's frame
 // (gamelines.cpp).
 //
-// Up to 2026-12-22, no subtitle of the game's own conversations was taken in play (no "game line:" in ViceVersa.log), with
+// Up to 2026-12-22, no subtitle of the game's own conversations was taken in play (no "game line:" in VoiceCity.log), with
 // the game's subtitles on and a mission's lines on screen: they go through the renderer's add with a speaker
 // (AddSubtitleSpeaker), which is hooked too since then. The first conversation read that way (two story characters on a
 // stoop, ten lines) gave each speaker one key throughout; the ped speaking as a line showed was the wrong one for one line

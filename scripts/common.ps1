@@ -1,11 +1,11 @@
-# Shared by the Vice Versa scripts (dot-source it: . "$PSScriptRoot\common.ps1").
-# Reads vice-versa.config.json (repository root, or the file named by $env:VICEVERSA_CONFIG): the one place your own paths live.
+# Shared by the Voice City scripts (dot-source it: . "$PSScriptRoot\common.ps1").
+# Reads voice-city.config.json (repository root, or the file named by $env:VOICECITY_CONFIG): the one place your own paths live.
 
 $script:RepoRoot = Split-Path -Parent $PSScriptRoot
 
-function Get-ViceVersaConfig {
-    $file = $env:VICEVERSA_CONFIG
-    if (-not $file) { $file = Join-Path $script:RepoRoot 'vice-versa.config.json' }
+function Get-VoiceCityConfig {
+    $file = $env:VOICECITY_CONFIG
+    if (-not $file) { $file = Join-Path $script:RepoRoot 'voice-city.config.json' }
     if (-not (Test-Path -LiteralPath $file)) { return [pscustomobject]@{} }
     try {
         return ([IO.File]::ReadAllText($file) | ConvertFrom-Json)
@@ -24,10 +24,10 @@ function Get-ConfigValue($Config, [string] $Section, [string] $Name, $Default = 
     return $p.Value
 }
 
-# The mods folder (where ViceHook loads plugins and where Vice Versa keeps its files):
-# $env:VICEVERSA_MODS, then "modsDir" in the config, then the first loader folder that exists.
+# The mods folder (where ViceHook loads plugins and where Voice City keeps its files):
+# $env:VOICECITY_MODS, then "modsDir" in the config, then the first loader folder that exists.
 function Get-ModsDir($Config) {
-    if ($env:VICEVERSA_MODS) { return $env:VICEVERSA_MODS }
+    if ($env:VOICECITY_MODS) { return $env:VOICECITY_MODS }
     $fromConfig = $null
     if ($Config -and $Config.PSObject.Properties['modsDir']) { $fromConfig = [string] $Config.modsDir }
     if ($fromConfig) { return $fromConfig }

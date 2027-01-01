@@ -1,6 +1,6 @@
 # Features
 
-Every feature is behind an ini key in `ViceVersa.llm.ini` (the launcher's **Settings** tab edits them; [settings.md](settings.md)
+Every feature is behind an ini key in `VoiceCity.llm.ini` (the launcher's **Settings** tab edits them; [settings.md](settings.md)
 describes each). **Checked** says how far a feature has been proven:
 
 - **game**: it ran in the game and was heard or seen,
@@ -15,7 +15,7 @@ describes each). **Checked** says how far a feature has been proven:
 | Feature | Switch (ini key) | Default | Checked |
 |---|---|---|---|
 | Talk to an NPC through the model; the answer is one line | `enabled`, `provider`, `model`, `base_url` | on | game |
-| The NPC's own voice: free words spoken by a cloned TTS (`say:`) | `stream_say`, `ViceVersa.voice.ini` | on | game |
+| The NPC's own voice: free words spoken by a cloned TTS (`say:`) | `stream_say`, `VoiceCity.voice.ini` | on | game |
 | **Generic voices**: with no data from your game, free words in a generic voice, or as subtitles | `generic_voices` | on | game (a clean install: free words in two default voices, then subtitles only) |
 | Face you, hush the crowd, positional voice, body acts (walk off, flee, follow, hands up...) | `hush`, `positional`, `acts` | on | game |
 | Lip sync, and its **face**: the model picks one of the NPC's recorded lines to play under its words with the NPC's voice turned down, checked against the mood | `lipsync` | off: in play the game still plays that line aloud | unit, offline against DeepSeek, and in game (heard under the words) |
@@ -32,13 +32,13 @@ describes each). **Checked** says how far a feature has been proven:
 | **Gossip**: street rumours reach NPCs by distance and age (tied to a *place*, not to a person) | `gossip`, `gossip_radius` | off | game (one rumour heard after a forced flee; spreading is by chance) |
 | **Extra context**: weekday, month, health, a fistfight, an explosion | `extra_context` | off | unit; health and the date read in game, the rest never |
 | **Fallback lines**: a canned in-character line when the model fails | `fallback_lines` | off | unit |
-| **Editable personas**: who each voice is | `ViceVersa.personas.txt` | file absent = invented personas | unit (launcher), played (plugin side) |
+| **Editable personas**: who each voice is | `VoiceCity.personas.txt` | file absent = invented personas | unit (launcher), played (plugin side) |
 | **Editable prompts**: talk styles, on-mind lines, traits, **names**, **trades with ages**, house rules, opening rules, fallback lines | `prompts_file` | on (file absent = built-in text) | unit |
-| Subtitles, push to talk, free-text speech with names repaired in what the recogniser heard | `ViceVersa.voice.ini` | on | game |
+| Subtitles, push to talk, free-text speech with names repaired in what the recogniser heard | `VoiceCity.voice.ini` | on | game |
 | Subtitles through the game's own renderer (ViceHook 0.14 or later), else drawn by the mod | `game_subtitles` | on | build only; not yet in game |
-| **Ambient subtitles**: the words of what passers-by say by themselves, when certain, in grey; quoted to the model too, shown or not | `ambient_subtitles` (launcher Settings), `ambient_range`, `ViceVersa.ambient.txt` | on | game (grey: build only) |
-| **Mood clips**: an answer cloned from the voice's own takes of its mood (flirty, excited, sad, angry...), or of the nearest one it has | `mood_voices`, `ViceVersa.refs\moods` | on | clips made offline; not yet in game |
-| **Story voices**: a mission or encounter NPC whose voice the index lacks speaks in a clip of its own recordings | `ViceVersa.refs\story` | on (with the clips) | clips made offline; not yet in game |
+| **Ambient subtitles**: the words of what passers-by say by themselves, when certain, in grey; quoted to the model too, shown or not | `ambient_subtitles` (launcher Settings), `ambient_range`, `VoiceCity.ambient.txt` | on | game (grey: build only) |
+| **Mood clips**: an answer cloned from the voice's own takes of its mood (flirty, excited, sad, angry...), or of the nearest one it has | `mood_voices`, `VoiceCity.refs\moods` | on | clips made offline; not yet in game |
+| **Story voices**: a mission or encounter NPC whose voice the index lacks speaks in a clip of its own recordings | `VoiceCity.refs\story` | on (with the clips) | clips made offline; not yet in game |
 | **Game lines**: the game's own subtitles read as they show (ViceHook 0.27), given to the speaker, told to the model | none | on | build only; not yet in game |
 
 ## Not checked in the game at all
@@ -56,7 +56,7 @@ What a mission NPC says in the game's own conversation reaches the mod through t
 each line is given to the ped speaking when it shows, and the model is told the words of that exchange. Without them (an older
 ViceHook, or a line the game showed no subtitle for), when the game reports that the NPC was in such a conversation in the last
 five minutes, the model is told that it happened, not what was said. A mission NPC whose voice is in no index speaks in its own
-voice when `ViceVersa.refs\story` has a clip of it ([voice.md](voice.md#mission-and-story-voices)); without one, and with no
+voice when `VoiceCity.refs\story` has a clip of it ([voice.md](voice.md#mission-and-story-voices)); without one, and with no
 recorded line the mod knows, it cannot be voiced and answers nothing.
 
 ## Opinionated defaults

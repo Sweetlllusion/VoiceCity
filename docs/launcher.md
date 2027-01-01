@@ -12,16 +12,16 @@ npm start
 
 Node.js 20+ (22 recommended) is required. Electron is pinned to 36 in `package.json`.
 
-## Your setup file: `vice-versa.config.json`
+## Your setup file: `voice-city.config.json`
 
-Nothing in the launcher is specific to one PC. What is specific to yours goes in `vice-versa.config.json` in the repository
-root (ignored by git; override the location with the `VICEVERSA_CONFIG` environment variable; if you run the launcher from a
-copy elsewhere, `VICEVERSA_ROOT` names the repository folder). Copy
-[`vice-versa.config.example.json`](../vice-versa.config.example.json), and keep only the parts you use:
+Nothing in the launcher is specific to one PC. What is specific to yours goes in `voice-city.config.json` in the repository
+root (ignored by git; override the location with the `VOICECITY_CONFIG` environment variable; if you run the launcher from a
+copy elsewhere, `VOICECITY_ROOT` names the repository folder). Copy
+[`voice-city.config.example.json`](../voice-city.config.example.json), and keep only the parts you use:
 
 | Key | Meaning | Default |
 |---|---|---|
-| `modsDir` | the mods folder | `VICEVERSA_MODS`, else the first existing of `%LOCALAPPDATA%\larp\mods`, `\victory\mods`, `\darner\mods` |
+| `modsDir` | the mods folder | `VOICECITY_MODS`, else the first existing of `%LOCALAPPDATA%\larp\mods`, `\victory\mods`, `\darner\mods` |
 | `games` | `{ "name": "path" }`: what **Play** starts: a `.ps1` launcher script (run in its own PowerShell window), or any program or shortcut | none: Play only prepares the servers |
 | `defaultGame` | the name pre-selected | the first one |
 | `gameProcesses` | process names that count as "the game is running" | `["game_scarlett_master.exe"]` |
@@ -36,7 +36,7 @@ Hosted providers read their key from `.env` (see `.env.example`).
 
 - **Play**: pick who answers the NPCs, voice in and out (STT, TTS) and the game, then **Play**. For the local card it asks,
   stops whatever is on the model port, starts the model server, warms it up with one request, and starts the game once the
-  port is up. For a hosted or remote card it writes `ViceVersa.llm.ini` through `scripts\vice-versa.ps1` and starts the game
+  port is up. For a hosted or remote card it writes `VoiceCity.llm.ini` through `scripts\voice-city.ps1` and starts the game
   directly. With voice in or out **on**, Play starts the voice server if none is listening; with both **off**, it stops the
   voice server of this PC (so it does not take the graphics card from the game). **voice engine** picks the voice out: **omni** (audio.cpp) or **LuxTTS** (its own server, see [voice.md](voice.md#luxtts-a-second-voice-out-chosen-in-the-launcher)). **Stop server** and **Stop game** do what they say. The header shows three lights: model port, voice port (LuxTTS's port when that engine is on), game.
 - **Live**: the conversation log as a chat. It follows new lines as they are written. Each scene shows:
@@ -51,7 +51,7 @@ Hosted providers read their key from `.env` (see `.env.example`).
 
   Click an NPC's line (or its **raw ↗**) for the whole pass behind it: every message the model was sent (system prompt,
   scene, turns), the request's other fields, what the model wrote, and the response as it came, late answers included. This
-  needs `conversation_log=1`: the plugin writes each pass to `ViceVersa.passes.jsonl`, moved to `ViceVersa.passes.old.jsonl`
+  needs `conversation_log=1`: the plugin writes each pass to `VoiceCity.passes.jsonl`, moved to `VoiceCity.passes.old.jsonl`
   past 32 MB.
 
   **On your phone**: the **On my phone** button, top right, shows this tab in a page of its own, made for a phone (below).
@@ -63,13 +63,13 @@ Hosted providers read their key from `.env` (see `.env.example`).
     position and spreads by distance and age to whoever you meet near it; only `char:` notes are tied to a person.
   - Deleting is refused while the game runs (it would overwrite the plugin's own file).
 - **Settings**: every ini key with a title, help, range, switches for the on/off features, "needs X" badges, and presets (Safe,
-  Memory, The whole world). Saves into `ViceVersa.llm.ini` keeping its comments, with a `.settings.bak` backup. Keys the Play
+  Memory, The whole world). Saves into `VoiceCity.llm.ini` keeping its comments, with a `.settings.bak` backup. Keys the Play
   tab owns (provider, model, key...) are read-only here. The same schema generates [settings.md](settings.md).
-- **Personas**: one persona per voice (`ViceVersa.personas.txt`) with what was measured of the voice (sex, age, trades, lines)
-  from `ViceVersa.voiceprofiles.jsonl` when you have it. Voices without a persona get an invented one at runtime; they are
-  listed too so you can write one. The first copy of the file is kept as `ViceVersa.personas.txt.before-launcher`.
+- **Personas**: one persona per voice (`VoiceCity.personas.txt`) with what was measured of the voice (sex, age, trades, lines)
+  from `VoiceCity.voiceprofiles.jsonl` when you have it. Voices without a persona get an invented one at runtime; they are
+  listed too so you can write one. The first copy of the file is kept as `VoiceCity.personas.txt.before-launcher`.
 - **Prompts**: shows at the top, read only, **the main prompt**: the system prompt as the plugin last sent it
-  (`ViceVersa.prompt.txt`, written when it changes). Below that, it edits `ViceVersa.prompts.txt`: talk styles, on-mind
+  (`VoiceCity.prompt.txt`, written when it changes). Below that, it edits `VoiceCity.prompts.txt`: talk styles, on-mind
   lines, traits, **names** (male/female), **trades** with age ranges, house rules (your own standing instructions to the
   model), opening rules, fallback lines. A section with at least one line replaces the built-in one
   ([`config/prompts.defaults.txt`](../config/prompts.defaults.txt) shows them all). Applies at the next game start, or after
@@ -91,7 +91,7 @@ Without Tailscale, or when `tailscale serve` fails, the page still runs, on this
 address is marked **this PC only**, and hovering it says why. **Stop** ends the page and takes it off the tailnet; so does
 closing the launcher. The page is off each time the launcher starts.
 
-Other ports go in `vice-versa.config.json`: `"liveWeb": { "port": 8094, "tailnetPort": 8444 }` (on this PC, on the tailnet).
+Other ports go in `voice-city.config.json`: `"liveWeb": { "port": 8094, "tailnetPort": 8444 }` (on this PC, on the tailnet).
 
 **Without the launcher**, run in a PowerShell window:
 
@@ -154,9 +154,9 @@ saves a picture per tab. [`launcher/test/fixtures/mods/`](../launcher/test/fixtu
 
 ```powershell
 copy-item -Recurse launcher\test\fixtures\mods $env:TEMP\vv-mods
-$env:VICEVERSA_MODS = "$env:TEMP\vv-mods"
-$env:VICEVERSA_LAUNCHER_SMOKE = "$env:TEMP\smoke.txt"
-$env:VICEVERSA_LAUNCHER_SHOTS = "$env:TEMP\shots"        # optional: one PNG per tab, drawn offscreen
+$env:VOICECITY_MODS = "$env:TEMP\vv-mods"
+$env:VOICECITY_LAUNCHER_SMOKE = "$env:TEMP\smoke.txt"
+$env:VOICECITY_LAUNCHER_SHOTS = "$env:TEMP\shots"        # optional: one PNG per tab, drawn offscreen
 launcher\node_modules\electron\dist\electron.exe launcher
 Get-Content $env:TEMP\smoke.txt                          # should read: smoke ok ... "errors":[]
 ```

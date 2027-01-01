@@ -41,10 +41,10 @@ std::unordered_map<uint32_t, std::unordered_map<std::string, std::vector<Take>>>
 std::map<std::pair<uint64_t, uint64_t>, Id> g_cache;
 uint32_t g_playerVoice[2];  // female, male
 std::unordered_map<std::string, int> g_said;  // "voice/ctx" -> counter, so that takes rotate
-// The sex of a voice, learned from peds it matched exactly (ViceVersa.voicegenders.txt keeps it between sessions): a
+// The sex of a voice, learned from peds it matched exactly (VoiceCity.voicegenders.txt keeps it between sessions): a
 // female voice on a male ped is the one mistake a wrong-voice guess must never make.
 std::unordered_map<uint32_t, bool> g_voiceMale;
-// The voices of the game's own conversations that have a clip (ViceVersa.refs\story\story.idx, from
+// The voices of the game's own conversations that have a clip (VoiceCity.refs\story\story.idx, from
 // tools/build-data/make_story_refs.py): voice -> the game's name for the character, or its hash when it has none.
 std::unordered_map<uint32_t, std::string> g_story;
 
@@ -53,16 +53,16 @@ void rememberGender(uint32_t voice, bool male) {
     auto it = g_voiceMale.find(voice);
     if (it != g_voiceMale.end()) return;
     g_voiceMale[voice] = male;
-    FILE* f = _wfsopen((g_dir + L"\\ViceVersa.voicegenders.txt").c_str(), L"a", _SH_DENYNO);
+    FILE* f = _wfsopen((g_dir + L"\\VoiceCity.voicegenders.txt").c_str(), L"a", _SH_DENYNO);
     if (!f) return;
     fprintf(f, "%08x %s\n", voice, male ? "male" : "female");
     fclose(f);
-    logf("voices: voice %08x is %s (kept in ViceVersa.voicegenders.txt)", voice, male ? "male" : "female");
+    logf("voices: voice %08x is %s (kept in VoiceCity.voicegenders.txt)", voice, male ? "male" : "female");
 }
 
 using textfile::readFile;
 
-// ViceVersa.voiceprofiles.jsonl (tools/voice-profiles.py): what was measured of each voice. The mod uses the sex, the age
+// VoiceCity.voiceprofiles.jsonl (tools/voice-profiles.py): what was measured of each voice. The mod uses the sex, the age
 // decade and the roles; the rest of a line is for the tools.
 struct Profile {
     int sex = -1;  // 1 male, 0 female, -1 undecided
@@ -70,11 +70,11 @@ struct Profile {
     std::vector<std::string> roles;
 };
 std::unordered_map<uint32_t, Profile> g_profiles;
-// ViceVersa.voicetwins.txt: groups of voices with an identical repertoire (different people the game's probes cannot tell apart).
+// VoiceCity.voicetwins.txt: groups of voices with an identical repertoire (different people the game's probes cannot tell apart).
 std::unordered_map<uint32_t, std::vector<uint32_t>> g_twins;
 
 void loadProfiles() {
-    std::istringstream in(readFile(g_dir + L"\\ViceVersa.voiceprofiles.jsonl"));
+    std::istringstream in(readFile(g_dir + L"\\VoiceCity.voiceprofiles.jsonl"));
     std::string line;
     while (std::getline(in, line)) {
         if (line.size() < 8) continue;
@@ -91,7 +91,7 @@ void loadProfiles() {
             if (r.isString()) p.roles.push_back(r.str());
         g_profiles[v] = std::move(p);
     }
-    std::istringstream tw(readFile(g_dir + L"\\ViceVersa.voicetwins.txt"));
+    std::istringstream tw(readFile(g_dir + L"\\VoiceCity.voicetwins.txt"));
     while (std::getline(tw, line)) {
         if (line.empty() || line[0] == '#') continue;
         std::vector<uint32_t> group;
@@ -104,7 +104,7 @@ void loadProfiles() {
         if (group.size() > 1)
             for (uint32_t v : group) g_twins[v] = group;
     }
-    logf("voices: %zu voice profiles (ViceVersa.voiceprofiles.jsonl), %zu voices in twin groups (ViceVersa.voicetwins.txt)",
+    logf("voices: %zu voice profiles (VoiceCity.voiceprofiles.jsonl), %zu voices in twin groups (VoiceCity.voicetwins.txt)",
          g_profiles.size(), g_twins.size());
 }
 
@@ -136,10 +136,10 @@ bool hasRole(uint32_t voice, const char* role) {
 }
 
 void loadSettings() {
-    textfile::forEachSetting(readFile(g_dir + L"\\ViceVersa.voice.ini"), [](const std::string& k, const std::string& v) {
+    textfile::forEachSetting(readFile(g_dir + L"\\VoiceCity.voice.ini"), [](const std::string& k, const std::string& v) {
         if (k == "subtitles") g_settings.subtitles = atoi(v.c_str()) != 0;
         else if (k == "game_subtitles") subtitle::g_useGame = atoi(v.c_str()) != 0;
-        else if (k == "ambient_subtitles" && !ambient::g_settings.subtitlesSet)  // ViceVersa.llm.ini's comes first
+        else if (k == "ambient_subtitles" && !ambient::g_settings.subtitlesSet)  // VoiceCity.llm.ini's comes first
             ambient::g_settings.subtitles = atoi(v.c_str()) != 0;
         else if (k == "ambient_range") ambient::g_settings.range = static_cast<float>(atof(v.c_str()));
         else if (k == "pin_voice") g_settings.pin = atoi(v.c_str()) != 0;
@@ -163,8 +163,8 @@ const VoiceMask* maskOf(uint32_t voice) {
 }
 
 // 1. A voice of the game's own conversations (a mission's, a street encounter's), when the ped has one with a clip
-// (g_story): no ambient lines, but a clip of its own recordings (ViceVersa.refs\story, tools/build-data/make_story_refs.py),
-// so its free words are its own voice, and ViceVersa.characters.txt may say who it is. Returns the voice and how it is
+// (g_story): no ambient lines, but a clip of its own recordings (VoiceCity.refs\story, tools/build-data/make_story_refs.py),
+// so its free words are its own voice, and VoiceCity.characters.txt may say who it is. Returns the voice and how it is
 // known, or 0. First the voice a mission gave the ped in one of its conversations (gamelines.cpp): the game speaks the
 // mission's lines in it, whatever the ped holds besides (in play, a mission's man held an ambient voice of the index and
 // was given a story voice in twenty conversations: played as the ambient one, he had a stranger's voice and persona). Then
@@ -295,8 +295,8 @@ void logIdentity(const Entity& ped, const Id& id, size_t twins, bool overProbes)
 
 // --- The files load() reads, in its order.
 
-// The sex of a voice, from two files read after the profiles, the measured one last so it wins: ViceVersa.voicegenders.txt
-// is learned in game from exact matches (sparse, certain), ViceVersa.voicegenders.audio.txt is measured on the voice's
+// The sex of a voice, from two files read after the profiles, the measured one last so it wins: VoiceCity.voicegenders.txt
+// is learned in game from exact matches (sparse, certain), VoiceCity.voicegenders.audio.txt is measured on the voice's
 // own recordings by tools/voice-profiles.py (an age-gender classifier on the reference clip and on every take; the game's
 // own table wins there). Clone pitch, the first method, disagreed with it on 32% of voices and was dropped. One voice a
 // line: "<voice hex> male|female".
@@ -331,10 +331,10 @@ std::vector<uint64_t> maskBits(std::string hexs) {
     return bits;
 }
 
-// ViceVersa.voices.txt (tools/build-data/make_fingerprint.py): the probes ("probe <context hash>"), then each voice's repertoire over them
+// VoiceCity.voices.txt (tools/build-data/make_fingerprint.py): the probes ("probe <context hash>"), then each voice's repertoire over them
 // ("voice <voice hex> <mask>"). Voices with the same mask share a speaker() (the lowest of them).
 void loadIndex() {
-    std::istringstream in(readFile(g_dir + L"\\ViceVersa.voices.txt"));
+    std::istringstream in(readFile(g_dir + L"\\VoiceCity.voices.txt"));
     std::string line;
     while (std::getline(in, line)) {
         if (line.rfind("probe ", 0) == 0) {
@@ -353,11 +353,11 @@ void loadIndex() {
     for (const VoiceMask& m : g_masks) g_speaker[m.id] = lowest[m.bits];
 }
 
-// ViceVersa.lines.txt (tools/build-data/make_lines.py): "player male|female <voice hex>" for the protagonists' voices, then for each
+// VoiceCity.lines.txt (tools/build-data/make_lines.py): "player male|female <voice hex>" for the protagonists' voices, then for each
 // voice "v <voice hex>" and its takes, one a line: "<context>\t<variation>\t<milliseconds>\t<words>". Returns the takes read.
 size_t loadLines() {
     size_t takes = 0;
-    std::istringstream in(readFile(g_dir + L"\\ViceVersa.lines.txt"));
+    std::istringstream in(readFile(g_dir + L"\\VoiceCity.lines.txt"));
     std::string line;
     std::unordered_map<std::string, std::vector<Take>>* cur = nullptr;
     while (std::getline(in, line)) {
@@ -379,10 +379,10 @@ size_t loadLines() {
     return takes;
 }
 
-// ViceVersa.refs\story\story.idx (tools/build-data/make_story_refs.py): "<voice> <label> <seconds> <lines> <f0> <sex>"
+// VoiceCity.refs\story\story.idx (tools/build-data/make_story_refs.py): "<voice> <label> <seconds> <lines> <f0> <sex>"
 // for each voice of the game's conversations; seconds 0 means no clip, and such a voice is left out of g_story.
 void loadStory() {
-    std::istringstream in(readFile(g_dir + L"\\ViceVersa.refs\\story\\story.idx"));
+    std::istringstream in(readFile(g_dir + L"\\VoiceCity.refs\\story\\story.idx"));
     std::string line;
     while (std::getline(in, line)) {
         char v[16] = "", label[96] = "";
@@ -399,8 +399,8 @@ void load() {
     loadProfiles();
     for (const auto& p : g_profiles)
         if (p.second.sex >= 0) g_voiceMale[p.first] = p.second.sex == 1;  // the two files below, which can only agree, still win
-    loadGenders(g_dir + L"\\ViceVersa.voicegenders.txt", "known from an exact match in game");
-    loadGenders(g_dir + L"\\ViceVersa.voicegenders.audio.txt", "measured on the voice's own recordings");
+    loadGenders(g_dir + L"\\VoiceCity.voicegenders.txt", "known from an exact match in game");
+    loadGenders(g_dir + L"\\VoiceCity.voicegenders.audio.txt", "measured on the voice's own recordings");
     loadIndex();
     const size_t takes = loadLines();
     loadStory();
@@ -523,14 +523,14 @@ const Take* pick(uint32_t voice, const std::string& ctx) {
     return r;
 }
 
-// ViceVersa.personas.txt: "<voice 8 hex> <persona>", one per line, written by tools/voice-personas.py from the
+// VoiceCity.personas.txt: "<voice 8 hex> <persona>", one per line, written by tools/voice-personas.py from the
 // subtitles of the voice's own takes. Read once, lazily; a missing file just means the persona is invented as before.
 std::string personaOf(uint32_t voice) {
     static std::unordered_map<uint32_t, std::string> personas;
     static bool loaded = false;
     if (!loaded) {
         loaded = true;
-        std::istringstream in(readFile(g_dir + L"\\ViceVersa.personas.txt"));
+        std::istringstream in(readFile(g_dir + L"\\VoiceCity.personas.txt"));
         std::string line;
         while (std::getline(in, line)) {
             if (line.empty() || line[0] == '#') continue;
@@ -542,7 +542,7 @@ std::string personaOf(uint32_t voice) {
             while (!what.empty() && (what.back() == '\r' || what.back() == ' ' || what.back() == '\t')) what.pop_back();
             if (v && !what.empty()) personas[v] = what;
         }
-        logf("personas: %zu voices with a persona in ViceVersa.personas.txt", personas.size());
+        logf("personas: %zu voices with a persona in VoiceCity.personas.txt", personas.size());
     }
     auto it = personas.find(voice);
     return it == personas.end() ? std::string() : it->second;

@@ -167,7 +167,7 @@ struct Handles {
 // The session (this PC's servers bypass the proxy), the connection and the request, redirects off. False, with
 // err, when one of them cannot be made: then nothing is sent.
 bool open(Handles& h, const Url& u, const Job& job, int timeoutMs, std::string& err) {
-    h.session = WinHttpOpen(L"ViceVersa/1.0", isLocal(u.host) ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+    h.session = WinHttpOpen(L"VoiceCity/1.0", isLocal(u.host) ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!h.session) {
         err = "WinHTTP did not start (" + std::to_string(GetLastError()) + ")";

@@ -2,7 +2,7 @@
 """Merge everything known about each voice into one profile, and write the sex table the mod reads.
 
 Evidence per voice (all measured on this PC from the game's own recordings, nothing from the network):
-  * the game's own word: ViceVersa.voicegenders.txt (learned from exact matches with peds of known sex)   -> wins
+  * the game's own word: VoiceCity.voicegenders.txt (learned from exact matches with peds of known sex)   -> wins
   * audeering age-gender model on the 9-12 s reference clip (refs_scan.npz)                                  -> 26/26 vs the game
   * the same model on every transcribed take of the voice (voice_audio.jsonl, from banks/*.npz)              -> take-level share
   * speaker embeddings (ECAPA): is the voice one speaker? (clusters), which voices are the same person, twins
@@ -42,12 +42,12 @@ text = {}
 for l in open(a.text, encoding="utf-8"):
     d = json.loads(l); text[d["voice"]] = d
 truth = {}
-for l in open(os.path.join(M, "ViceVersa.voicegenders.txt"), encoding="utf-8"):
+for l in open(os.path.join(M, "VoiceCity.voicegenders.txt"), encoding="utf-8"):
     f = l.split()
     if len(f) >= 2 and not f[0].startswith("#"):
         truth[f[0]] = f[1]
 personas = {}
-pp = os.path.join(M, "ViceVersa.personas.txt")
+pp = os.path.join(M, "VoiceCity.personas.txt")
 if os.path.exists(pp):
     for l in open(pp, encoding="utf-8"):
         if "\t" in l and not l.startswith("#"):
@@ -109,13 +109,13 @@ bad = [(v, truth[v], sex_table.get(v)) for v in truth if v in ref and sex_table.
 print("agreement with the game's own table: %d/%d" % (sum(1 for v in truth if v in ref) - len(bad), sum(1 for v in truth if v in ref)), bad[:5])
 print("twin groups:", len({tuple(x) for x in twin.values()}), "; voices with a same-person partner:", sum(1 for v in same if same[v]))
 if a.write:
-    with open(os.path.join(M, "ViceVersa.voiceprofiles.jsonl"), "w", encoding="utf-8") as f:
+    with open(os.path.join(M, "VoiceCity.voiceprofiles.jsonl"), "w", encoding="utf-8") as f:
         for d in profiles: f.write(json.dumps(d, ensure_ascii=False) + "\n")
-    with open(os.path.join(M, "ViceVersa.voicegenders.audio.txt"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(M, "VoiceCity.voicegenders.audio.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# Voices whose sex was measured on the voice's own recordings (audeering age-gender model on the reference clip and on its takes;\n"
                 "# the game's own table wins). tools/voice-profiles.py. <voice>\\t<male|female>; voices left out are undecided: the mod uses the ped's sex.\n")
         for v in sorted(sex_table): f.write("%s\t%s\n" % (v, sex_table[v]))
-    with open(os.path.join(M, "ViceVersa.voicetwins.txt"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(M, "VoiceCity.voicetwins.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# Voices with an identical repertoire cannot be told apart by DOES_CONTEXT_EXIST_FOR_THIS_PED, and they are DIFFERENT people.\n"
                 "# One line per group: <voice>:<male|female|?> ...  (tools/voice-profiles.py)\n")
         for grp in sorted({tuple(x) for x in twin.values()}):

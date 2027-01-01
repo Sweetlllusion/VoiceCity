@@ -9,13 +9,13 @@ pitch is stable (three runs of one male voice: 86, 88, 87 Hz). So the clone is t
 Each voice is cloned two times. A voice is written only when both clones land on the same side of the boundary, so one
 odd synthesis cannot decide a sex:
 
-    <voice 8 hex>\\t<male|female>      into ViceVersa.voicegenders.audio.txt
+    <voice 8 hex>\\t<male|female>      into VoiceCity.voicegenders.audio.txt
 
 The mod reads that file after its in-game table (which stays the authority for voices it learned by exact match); a
 voice that is not in either is left alone and the NPC answers with a recorded line instead of a clone.
 
-    python tools/dump-pipeline/voice-sex-pass.py --refs <mods>/ViceVersa.refs --ini <mods>/ViceVersa.voice.ini \
-        --out <mods>/ViceVersa.voicegenders.audio.txt [--runs 2] [--limit 0] [--threshold 175] \
+    python tools/dump-pipeline/voice-sex-pass.py --refs <mods>/VoiceCity.refs --ini <mods>/VoiceCity.voice.ini \
+        --out <mods>/VoiceCity.voicegenders.audio.txt [--runs 2] [--limit 0] [--threshold 175] \
         [--report <file>.jsonl] [--allow-game]
 
 Resumable: voices already in --out are skipped, and every result is flushed as it is written, so the script can be
@@ -31,7 +31,7 @@ import sys
 import time
 import urllib.request
 
-GAME_PROCESS = os.environ.get("VICEVERSA_GAME_PROCESS", "game_scarlett_master.exe")  # the game's process name
+GAME_PROCESS = os.environ.get("VOICECITY_GAME_PROCESS", "game_scarlett_master.exe")  # the game's process name
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -60,11 +60,11 @@ def game_running(mods_dir):
     """Is a playtest going on? The mod writes its log every few seconds while the game runs, so a log touched in the
     last 90 s means the game is up — a better test than tasklist, whose piped output is not always readable under a
     sandbox."""
-    log = os.path.join(mods_dir, "ViceVersa.log")
+    log = os.path.join(mods_dir, "VoiceCity.log")
     try:
         age = time.time() - os.path.getmtime(log)
         if age < 90:
-            return True, "ViceVersa.log was written %d s ago" % age
+            return True, "VoiceCity.log was written %d s ago" % age
     except OSError:
         pass
     try:

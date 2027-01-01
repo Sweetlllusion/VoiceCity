@@ -1,4 +1,4 @@
-// What outlives a play session: ViceVersa.memory.txt, one fact a line ("<kind><TAB><unix time><TAB><where><TAB><text>").
+// What outlives a play session: VoiceCity.memory.txt, one fact a line ("<kind><TAB><unix time><TAB><where><TAB><text>").
 // Ambient passers-by despawn, so none of them remembers you from one session to the next, and this file does not pretend
 // otherwise. It keeps two things instead:
 //   - what the story characters (Lucia, Cal...) and you did together: their notes carry over, so the one who was told
@@ -38,7 +38,7 @@ std::vector<std::string> rumours(const std::string& where, uint64_t seed, long l
 // `before` (unix time, 0: none): only notes written before it (the scenes of this session are told from the NPC's own memory).
 std::vector<std::string> characterNotes(const std::string& name, size_t max = 6, long long now = 0, long long before = 0);
 
-// ---- gossip (gossip=1 in ViceVersa.llm.ini, OFF by default) ---------------------------------------------------------------
+// ---- gossip (gossip=1 in VoiceCity.llm.ini, OFF by default) ---------------------------------------------------------------
 // Instead of "the same street always, the others a quarter of the time", a rumour spreads from where it happened: after `age` seconds it
 // has reached 25 m + 0.6 m a second of it, up to `radius`. Whoever stands inside has probably heard it (a gossipy one nearly always, a
 // far one rarely), and the farther it travelled, the less exact it is: near, the words as they were; further, "people are saying that

@@ -1,6 +1,6 @@
 // The words the mod gives the model that are meant to be tuned by hand: how a passer-by talks, what is on their mind, their traits,
 // house rules added to the system prompt, how an NPC opens a conversation, and the filler lines said when the model has failed. They
-// are built in (the defaults below), and ViceVersa.prompts.txt beside the plugin replaces any of them, section by section:
+// are built in (the defaults below), and VoiceCity.prompts.txt beside the plugin replaces any of them, section by section:
 //
 //   # a comment
 //   [talk_styles]

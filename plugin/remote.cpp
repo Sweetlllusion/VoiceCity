@@ -423,7 +423,7 @@ void run(const std::string& line, ULONGLONG now) {
 
 // The command file's lines, without blank lines, comments (#) and trailing spaces; empty when there is no file, or it is being written.
 std::deque<std::string> takeFile() {
-    const std::wstring path = g_dir + L"\\ViceVersa.cmd.txt";
+    const std::wstring path = g_dir + L"\\VoiceCity.cmd.txt";
     if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return {};
     const std::string content = textfile::readFile(path);
     if (content.empty() || !DeleteFileW(path.c_str())) return {};  // DeleteFile fails while someone writes it: next time

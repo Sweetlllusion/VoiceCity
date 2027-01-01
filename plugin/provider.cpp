@@ -156,7 +156,7 @@ std::vector<llm::Header> headers(const Provider& p, const std::string& apiKey) {
         h.push_back({"Authorization", "Bearer " + apiKey});
     }
     if (p.name == "openrouter") {
-        h.push_back({"X-Title", "Vice Versa"});
+        h.push_back({"X-Title", "Voice City"});
     }
     return h;
 }

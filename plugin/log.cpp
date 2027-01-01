@@ -14,7 +14,7 @@ std::wstring g_dir;
 FILE* g_log;
 std::unordered_map<uint32_t, std::string> g_ctx;
 std::unordered_map<int, std::string> g_mem;
-std::vector<std::string> g_traceLines;               // from ViceVersa.trace.txt
+std::vector<std::string> g_traceLines;               // from VoiceCity.trace.txt
 
 void logf(const char* fmt, ...) {
     if (!g_log) return;
@@ -29,11 +29,11 @@ void logf(const char* fmt, ...) {
     fflush(g_log);
 }
 
-// ViceVersa.names.txt: "ctx <hash hex> <name>" (a speech context) and "mem <number> <name>" (a memory type), a line.
+// VoiceCity.names.txt: "ctx <hash hex> <name>" (a speech context) and "mem <number> <name>" (a memory type), a line.
 void loadNames() {
-    const std::string text = textfile::readFile(g_dir + L"\\ViceVersa.names.txt");
+    const std::string text = textfile::readFile(g_dir + L"\\VoiceCity.names.txt");
     if (text.empty()) {
-        logf("no ViceVersa.names.txt: hashes and numbers only");
+        logf("no VoiceCity.names.txt: hashes and numbers only");
         return;
     }
     textfile::forEachLine(text, [](const std::string& line) {
@@ -48,11 +48,11 @@ void loadNames() {
     logf("names: %zu speech, %zu memory types", g_ctx.size(), g_mem.size());
 }
 
-// ViceVersa.trace.txt: the trace commands Chat starts, a line each (# lines are comments).
+// VoiceCity.trace.txt: the trace commands Chat starts, a line each (# lines are comments).
 void loadTrace() {
-    const std::string text = textfile::readFile(g_dir + L"\\ViceVersa.trace.txt");
+    const std::string text = textfile::readFile(g_dir + L"\\VoiceCity.trace.txt");
     if (text.empty()) {
-        logf("no ViceVersa.trace.txt: Chat starts no trace");
+        logf("no VoiceCity.trace.txt: Chat starts no trace");
         return;
     }
     textfile::forEachLine(text, [](const std::string& l) {

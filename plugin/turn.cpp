@@ -60,7 +60,7 @@ static void logPass(const npc::Watch& w, const std::string& content, bool used, 
 static std::unordered_map<uint32_t, int> g_mySaidAt;
 
 static void transcript(const std::string& line) {
-    FILE* f = _wfsopen((g_dir + L"\\ViceVersa.dialogue.txt").c_str(), L"a", _SH_DENYWR);
+    FILE* f = _wfsopen((g_dir + L"\\VoiceCity.dialogue.txt").c_str(), L"a", _SH_DENYWR);
     if (!f) return;
     SYSTEMTIME t;
     GetLocalTime(&t);
@@ -326,7 +326,7 @@ static void goOn(npc::Watch& w, const Reply& r, const speech::Said& said, ULONGL
     if (lt::g_lt.npc == w.e && lt::g_lt.group > 0) lt::refreshLt(w.e);  // the menu on screen takes the next choices
 }
 
-// The turn in ViceVersa.log, the conversation log (convlog.h) and ViceVersa.dialogue.txt.
+// The turn in VoiceCity.log, the conversation log (convlog.h) and VoiceCity.dialogue.txt.
 static void logTurn(const npc::Watch& w, const Reply& r, const speech::Said& said, bool freeWords, ULONGLONG afterMs) {
     const choices::Offer& o = g_turn.offer;
     const choices::Offer na = choices::offerOf(w.e, 0), nx = choices::offerOf(w.e, 1);

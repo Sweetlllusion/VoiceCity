@@ -1,4 +1,4 @@
-// The NPCs Vice Versa watches: what each one is, what it remembers of you, and where its dialogue stands. This
+// The NPCs Voice City watches: what each one is, what it remembers of you, and where its dialogue stands. This
 // list is the mod's state: the other modules read it through find().
 #pragma once
 
@@ -54,7 +54,7 @@ struct Watch {
     bool reunion = false;       // brought back by the mod (respawn.h): the scene starts as a chance meeting
     float sceneX = 0, sceneY = 0, sceneZ = 0;  // where it stood when the scene began (the roster's anchor)
     int sceneTurns0 = 0;        // `turns` at the start of the scene
-    int sceneId = 0;            // the conversation's number in ViceVersa.conversations.jsonl (0: none going)
+    int sceneId = 0;            // the conversation's number in VoiceCity.conversations.jsonl (0: none going)
     ULONGLONG sceneStartedAt = 0;
     bool special = false;       // scripted: it has options of its own on the LT menu, which the mod does not replace
     std::string specialWhy;

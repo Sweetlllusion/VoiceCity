@@ -71,7 +71,7 @@ test('schema.view: values come from the ini, defaults otherwise; blocked says wh
 });
 
 const SAMPLE = [
-  '{"t":"2026-12-15T19:20:11.123","session":"S1","event":"session","note":"Vice Versa v12"}',
+  '{"t":"2026-12-15T19:20:11.123","session":"S1","event":"session","note":"Voice City v12"}',
   '{"t":"2026-12-15T19:21:02.001","session":"S1","event":"scene_start","scene":1,"npc":4,"persona":"Maria, a bartender","npc_sex":"female","street":"Ocean Drive","clock":"23:14","mood":"neutral","remembers":["x"]}',
   '{"t":"2026-12-15T19:21:09.500","session":"S1","event":"turn","scene":1,"npc":4,"turn":1,"mode":"spoken","you_said":"Got a light?","npc_said":"Sorry, I quit.","how":"voice server","source":"model","mood":"amused","act":"smoke","model_ms":800}',
   '{"t":"2026-12-15T19:21:12.000","session":"S1","event":"act","scene":1,"npc":4,"asked":"smoke","done":"stay","why_not":"it is not at ease"}',
@@ -232,7 +232,7 @@ const data = require('../data');
 function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sw-launcher-'));
   const cfg = {
-    llmIni: path.join(dir, 'ViceVersa.llm.ini'), conversations: path.join(dir, 'c.jsonl'), roster: path.join(dir, 'r.jsonl'),
+    llmIni: path.join(dir, 'VoiceCity.llm.ini'), conversations: path.join(dir, 'c.jsonl'), roster: path.join(dir, 'r.jsonl'),
     chronicle: path.join(dir, 'm.txt'), promptsFile: path.join(dir, 'p.txt'),
     personas: path.join(dir, 'personas.txt'), voiceProfiles: path.join(dir, 'profiles.jsonl'),
     schemaFile: path.join(root, 'config', 'settings.schema.json'), promptDefaults: path.join(root, 'config', 'prompts.defaults.txt'),
@@ -256,7 +256,7 @@ test('data.settings / saveSettings: edits reach the file and nothing else change
   assert.deepStrictEqual(ini.parse(text).speak_first, '1');
   assert.ok(fs.existsSync(cfg.llmIni + '.settings.bak'));
   assert.throws(() => d.saveSettings({ provider: 'deepseek' }), /Play tab/);
-  assert.throws(() => d.saveSettings({ nonsense: 1 }), /not a Vice Versa setting/);
+  assert.throws(() => d.saveSettings({ nonsense: 1 }), /not a Voice City setting/);
   assert.ok(!fs.existsSync(cfg.llmIni + '.launcher.tmp'));
   game = true;
   d.saveSettings({ gossip: 1 });  // the ini may be edited with the game running
@@ -424,10 +424,10 @@ test('data.memory: places and people stay apart: rumours vs story characters, th
   fs.rmSync(dir, { recursive: true });
 });
 
-// config.js reads vice-versa.config.json (or the file VICEVERSA_CONFIG names); it is loaded fresh each time because it reads at require.
+// config.js reads voice-city.config.json (or the file VOICECITY_CONFIG names); it is loaded fresh each time because it reads at require.
 function loadConfig(env) {
   const saved = { ...process.env };
-  for (const k of ['VICEVERSA_CONFIG', 'VICEVERSA_MODS']) delete process.env[k];
+  for (const k of ['VOICECITY_CONFIG', 'VOICECITY_MODS']) delete process.env[k];
   Object.assign(process.env, env);
   const file = require.resolve('../config');
   delete require.cache[file];
@@ -439,7 +439,7 @@ function loadConfig(env) {
 
 test('config: no config file means local + DeepSeek, no game, the stock process name', () => {
   const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'vv-cfg-'));
-  const cfg = loadConfig({ VICEVERSA_CONFIG: path.join(dir, 'missing.json'), VICEVERSA_MODS: dir });
+  const cfg = loadConfig({ VOICECITY_CONFIG: path.join(dir, 'missing.json'), VOICECITY_MODS: dir });
   assert.deepStrictEqual(cfg.cards.map((c) => c.id), ['local', 'deepseek']);
   assert.deepStrictEqual(cfg.games, {});
   assert.strictEqual(cfg.defaultGame, '');
@@ -447,7 +447,7 @@ test('config: no config file means local + DeepSeek, no game, the stock process 
   assert.strictEqual(cfg.llmServer.configured, false);
   assert.strictEqual(cfg.configProblem, '');
   assert.strictEqual(cfg.mods, dir);
-  assert.ok(cfg.llmIni.endsWith('ViceVersa.llm.ini'));
+  assert.ok(cfg.llmIni.endsWith('VoiceCity.llm.ini'));
   fs.rmSync(dir, { recursive: true });
 });
 
@@ -461,7 +461,7 @@ test('config: games, remote card, ports and process names come from the file; a 
     cards: ['remote', 'local', 'nonsense'],
     llm: { exe: 'x.exe', model: 'm.gguf', port: 9000 }, voice: { exe: 'v.exe', port: 9001 },
   }));
-  const cfg = loadConfig({ VICEVERSA_CONFIG: good });
+  const cfg = loadConfig({ VOICECITY_CONFIG: good });
   assert.strictEqual(cfg.mods, path.join(dir, 'mods'));
   assert.deepStrictEqual(cfg.cards.map((c) => c.id), ['remote', 'local']);
   assert.strictEqual(cfg.cards[0].title, 'Back room');
@@ -474,7 +474,7 @@ test('config: games, remote card, ports and process names come from the file; a 
 
   const bad = path.join(dir, 'bad.json');
   fs.writeFileSync(bad, '{ not json');
-  const cfg2 = loadConfig({ VICEVERSA_CONFIG: bad, VICEVERSA_MODS: dir });
+  const cfg2 = loadConfig({ VOICECITY_CONFIG: bad, VOICECITY_MODS: dir });
   assert.match(cfg2.configProblem, /could not be read/);
   assert.deepStrictEqual(cfg2.cards.map((c) => c.id), ['local', 'deepseek']);
   fs.rmSync(dir, { recursive: true });

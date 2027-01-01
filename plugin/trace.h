@@ -1,5 +1,5 @@
 // ViceHook's own trace, through ViceConsole.run: started from the chat key, it runs a while and writes to
-// ViceTrace.log. The file is only written when it is absent or Vice Versa's own.
+// ViceTrace.log. The file is only written when it is absent or Voice City's own.
 #pragma once
 
 #include <windows.h>

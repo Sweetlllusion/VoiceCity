@@ -1,12 +1,12 @@
-"""The names the game's conversations show their speakers by, for ViceVersa.speakers.txt.
+"""The names the game's conversations show their speakers by, for VoiceCity.speakers.txt.
 
 The game hands each line of its conversations to its subtitle renderer with the key of the speaker's name in its text
 tables (a label hash; the text is the character's first name, as the subtitles show it). A character has several such
 keys, under labels not all known, so this takes every key whose text is the name of a character the mod knows: the
-characters of ViceVersa.characters.txt, by their whole name or its first word, and the protagonists. The plugin matches
+characters of VoiceCity.characters.txt, by their whole name or its first word, and the protagonists. The plugin matches
 the name to the ped of that character near the player (plugin/gamelines.h). Run with python -I.
 
-Usage: speaker_names.py <english text table.json> <ViceVersa.characters.txt> <out ViceVersa.speakers.txt>
+Usage: speaker_names.py <english text table.json> <VoiceCity.characters.txt> <out VoiceCity.speakers.txt>
 
 The text table is english_text.py's merged file ({"strings": {"<hash hex>": "<text>"}}); README.md says how. Only the
 keys matter: the game's other languages use the same keys, and the plugin never shows these names.
@@ -57,7 +57,7 @@ def main():
     keys.sort()
     with open(out, 'w', encoding='utf-8', newline='\n') as fo:
         fo.write('# The names the game\'s conversations show their speakers by: "<name key> <name>" (the key a line of a\n'
-                 '# conversation comes with). Only the names of ViceVersa.characters.txt\'s characters and the protagonists.\n'
+                 '# conversation comes with). Only the names of VoiceCity.characters.txt\'s characters and the protagonists.\n'
                  '# Written by tools/build-data/speaker_names.py from the game\'s text tables.\n')
         for k, t in keys:
             fo.write('%08x %s\n' % (k, t))

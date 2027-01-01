@@ -1,6 +1,6 @@
 # Notes for coding agents
 
-Vice Versa is a GTA VI plugin (a ViceHook `.asi`, C++17/MSVC) that lets the player talk with pedestrians through a
+Voice City is a GTA VI plugin (a ViceHook `.asi`, C++17/MSVC) that lets the player talk with pedestrians through a
 language model, plus an Electron launcher and Python tools that build data from the player's own copy of the game.
 The game cannot run here: everything that can be decided without it lives in pure modules tested offline.
 
@@ -9,14 +9,14 @@ The game cannot run here: everything that can be decided without it lives in pur
 | You want | Read |
 |---|---|
 | The module map, one turn end to end, how an NPC becomes a voice and a character | [docs/architecture.md](docs/architecture.md) |
-| The entry point and the per-frame steps | [plugin/viceversa.cpp](plugin/viceversa.cpp) (`DllMain`, `scriptMain`, `tick`) |
+| The entry point and the per-frame steps | [plugin/voicecity.cpp](plugin/voicecity.cpp) (`DllMain`, `scriptMain`, `tick`) |
 | A module's role | the comment at the top of its `.h` (every file has one; a `.cpp` says `// See x.h.`) |
 | Settings and files | [docs/settings.md](docs/settings.md) (generated), [docs/data-files.md](docs/data-files.md) |
 | What has been seen working in the game | [docs/features.md](docs/features.md) |
 | The data tools | [tools/build-data/README.md](tools/build-data/README.md) (a table of scripts and what they make) |
 | The launcher | [launcher/README.md](launcher/README.md), [docs/launcher.md](docs/launcher.md) |
 
-From a line of `ViceVersa.log` to the code: its prefix names the module.
+From a line of `VoiceCity.log` to the code: its prefix names the module.
 
 | Prefix | Module | Prefix | Module |
 |---|---|---|---|
@@ -28,7 +28,7 @@ From a line of `ViceVersa.log` to the code: its prefix names the module.
 | `menu:`, `LT menu:` | `ltmenu.cpp` | `remote:` | `remote.cpp` (the test command file) |
 | `initiative:` | `approach.cpp` | `respawn:` | `respawn.cpp` |
 | `reflection:` | `reflect.cpp` | `streets:`, `places:`, `looks:` | `scene.cpp` |
-| `weather:` | `live.cpp` | `frame:` | `viceversa.cpp` (the plugin's cost per frame) |
+| `weather:` | `live.cpp` | `frame:` | `voicecity.cpp` (the plugin's cost per frame) |
 
 ## Build and check
 
@@ -51,8 +51,8 @@ The plugin itself needs ViceHook's SDK ([docs/building.md](docs/building.md)). P
 ## Rules
 
 - **Nothing made from the game or from play is ever committed**: voice ids beyond the public examples, recordings,
-  extracted text or lines, personas or briefs written from them, `ViceVersa.*` data, screenshots, `.env`,
-  `vice-versa.config.json`, API keys. Examples in docs and code use public names only. CI's `nothing-from-a-game` job
+  extracted text or lines, personas or briefs written from them, `VoiceCity.*` data, screenshots, `.env`,
+  `voice-city.config.json`, API keys. Examples in docs and code use public names only. CI's `nothing-from-a-game` job
   is a safety net, not the rule.
 - **Logic goes in the pure modules** (no game, no network: listed in docs/architecture.md) or in a header like
   `plugin/charline.h`, with a check in `plugin/llmtest.cpp` (one `test...` function per subject, called in order from

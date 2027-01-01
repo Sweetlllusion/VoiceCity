@@ -225,16 +225,16 @@ static std::string modsFile(const std::string& given, const char* name) {
     return std::string();
 }
 
-// The model ViceVersa.llm.ini names, set up for llm::post the way the mod sets it up. False when there is no ini.
+// The model VoiceCity.llm.ini names, set up for llm::post the way the mod sets it up. False when there is no ini.
 static bool openModel(const std::string& given, std::map<std::string, std::string>& ini, ai::Provider& p, int& timeout) {
-    const std::string path = modsFile(given, "ViceVersa.llm.ini");
+    const std::string path = modsFile(given, "VoiceCity.llm.ini");
     std::ifstream in(path, std::ios::binary);
     if (path.empty() || !in.good()) return false;
     std::ostringstream text;
     text << in.rdbuf();
     textfile::forEachSetting(text.str(), [&ini](const std::string& k, const std::string& v) { ini[k] = v; });  // as the mod reads it
     std::string key = ini["api_key"];
-    if (const char* k = getenv("VICEVERSA_TRY_KEY")) key = k;  // a key not kept in the ini
+    if (const char* k = getenv("VOICECITY_TRY_KEY")) key = k;  // a key not kept in the ini
     std::string err;
     p = ai::resolve(ini["provider"], ini["model"], ini["base_url"], key, err);
     if (!err.empty()) printf("note: %s\n", err.c_str());
@@ -251,7 +251,7 @@ static int tryModel(int argc, char** argv) {
     int timeout = 20000;
     std::string err;
     if (!openModel(argc >= 3 ? argv[2] : "", ini, p, timeout)) {
-        printf("No ViceVersa.llm.ini found. Usage: llmtest try-model <path to ViceVersa.llm.ini>\n");
+        printf("No VoiceCity.llm.ini found. Usage: llmtest try-model <path to VoiceCity.llm.ini>\n");
         return 2;
     }
     const int waitMs = ini["wait_ms"].empty() ? 2500 : atoi(ini["wait_ms"].c_str());
@@ -478,7 +478,7 @@ static int replay(int argc, char** argv, bool talk) {
         else if (a.rfind("format=", 0) == 0) dlg::g_answerFormat = a.substr(7) == "json" ? dlg::Format::Json : dlg::Format::Bars;
         else logPath = a;
     }
-    logPath = modsFile(logPath, "ViceVersa.conversations.jsonl");
+    logPath = modsFile(logPath, "VoiceCity.conversations.jsonl");
     std::vector<LoggedScene> all = readScenes(logPath);
     if (logPath.empty() || all.empty()) {
         printf("No scenes in %s. Usage: llmtest %s [conversations.jsonl] ...\n", logPath.empty() ? "the conversation log" : logPath.c_str(),
@@ -489,7 +489,7 @@ static int replay(int argc, char** argv, bool talk) {
     ai::Provider p;
     int timeout = 20000;
     if (!openModel(iniPath, ini, p, timeout)) {
-        printf("No ViceVersa.llm.ini found: give ini=<path>.\n");
+        printf("No VoiceCity.llm.ini found: give ini=<path>.\n");
         return 2;
     }
     printf("model %s at %s, %s, answers as %s%s\n", p.model.empty() ? "(the server's own)" : p.model.c_str(), p.baseUrl.c_str(),
@@ -593,7 +593,7 @@ static int probe(int argc, char** argv) {
     ai::Provider p;
     int timeout = 20000;
     if (!openModel(iniPath, ini, p, timeout)) {
-        printf("No ViceVersa.llm.ini found: give ini=<path>.\n");
+        printf("No VoiceCity.llm.ini found: give ini=<path>.\n");
         return 2;
     }
     printf("model %s at %s, answers as %s%s\n", p.model.empty() ? "(the server's own)" : p.model.c_str(), p.baseUrl.c_str(),
@@ -1689,7 +1689,7 @@ static void testRoster() {
     roster::g_settings = roster::Settings();
 }
 
-// charline.h: a line of ViceVersa.characters.txt; text.h: a story voice is joaat of its voice name.
+// charline.h: a line of VoiceCity.characters.txt; text.h: a story voice is joaat of its voice name.
 static void testCharacterLines() {
     characters::Line l;
     CHECK(characters::parseLine("f7550e55|Cal Hampton|Cal, a man.|With Jason, a buddy.|cs_cal, CS_Cal_Fishing\r", l));
@@ -1702,14 +1702,14 @@ static void testCharacterLines() {
     // The voice name ADD_PED_TO_CONVERSATION is given hashes to the voice id of dialogue_links.json, whatever its case.
     CHECK(text::joaat("cal") == 0xf7550e55u && text::joaat("CAL") == 0xf7550e55u && text::joaat("jason") == 0x257e5bacu &&
           text::joaat("lucia") == 0x2fe5af54u && text::joaat("lori_heder") == 0xb9b8484du);
-    // The name a conversation's subtitle shows its speaker by (ViceVersa.speakers.txt) is a character's whole name or its
+    // The name a conversation's subtitle shows its speaker by (VoiceCity.speakers.txt) is a character's whole name or its
     // first word, whatever the case; never a part of a word, nor its surname alone.
     CHECK(text::isNameOf("Ann", "Ann Smith") && text::isNameOf("ann smith", "Ann Smith") && text::isNameOf("JASON", "Jason"));
     CHECK(!text::isNameOf("An", "Ann Smith") && !text::isNameOf("Smith", "Ann Smith") && !text::isNameOf("Anne", "Ann") &&
           !text::isNameOf("", "Ann") && !text::isNameOf("Ann", "") && !text::isNameOf("Ann Smith", "Ann"));
 }
 
-// textfile.h: the ini reader (ViceVersa.llm.ini, ViceVersa.voice.ini).
+// textfile.h: the ini reader (VoiceCity.llm.ini, VoiceCity.voice.ini).
 static void testIniReader() {
     const std::string longKey = "sk-proj-" + std::string(300, 'x');  // a project key is longer than the old 159-character cap
     const std::string ini = "\xEF\xBB\xBF" "enabled=1\r\n# provider=nope\r\n  provider = openai  \r\n\r\nno equals here\r\n=no key\r\n"
@@ -1755,7 +1755,7 @@ static void testIniReader() {
           keyed[1] == std::make_pair(0x1a2bull, std::string("the docks")) && keyed[2].first == 0xffffffffffffffffull);
 }
 
-// ambientfile.h: ViceVersa.ambient.txt, parsed in its own buffer.
+// ambientfile.h: VoiceCity.ambient.txt, parsed in its own buffer.
 static void testAmbientFile() {
     ambientfile::Table t;
     const std::string text = "\xEF\xBB\xBF" "GREET\t0\t1500\tbefore any voice\r\n"  // no voice yet: skipped
@@ -1783,7 +1783,7 @@ static void testAmbientFile() {
     CHECK(!t.parse("v 2\nX\t0\t1\tno\n", &stop) && !t.hasVoice(2) && t.find(1, "greet").text == "Yo.");
 }
 
-// v12 (each feature is OFF in the ini; here each is switched on). prompts.h: the built-in text, and what ViceVersa.prompts.txt replaces.
+// v12 (each feature is OFF in the ini; here each is switched on). prompts.h: the built-in text, and what VoiceCity.prompts.txt replaces.
 static void testPrompts() {
     prompts::load(L"");
     CHECK(prompts::list(prompts::kTalkStyles).size() == 16 && prompts::list(prompts::kOnMind).size() == 16 && prompts::list(prompts::kTraits).size() == 15);
@@ -2056,7 +2056,8 @@ static void testReflection(int port) {
     CHECK(b.find("\"system\":\"SYS\"") != std::string::npos && b.find("\"max_tokens\":100") != std::string::npos);
 }
 
-// migrate.h: the files of the old name (SpeechWatch.*) become Vice Versa's, nothing is overwritten, the old plugin is left alone.
+// migrate.h: the files of the old names (ViceVersa.*, SpeechWatch.*) become Voice City's, nothing is overwritten, an old plugin
+// is left alone.
 static void testMigrate() {
     const std::wstring dir = L"swtest-migrate";
     CreateDirectoryW(dir.c_str(), nullptr);
@@ -2072,26 +2073,32 @@ static void testMigrate() {
     };
     auto exists = [&](const std::wstring& name) { return GetFileAttributesW((dir + L"\\" + name).c_str()) != INVALID_FILE_ATTRIBUTES; };
     put(L"SpeechWatch.llm.ini", "old ini");
+    put(L"ViceVersa.voice.ini", "newer voice");    // both old names left this one: the newer wins
+    put(L"SpeechWatch.voice.ini", "older voice");
+    put(L"ViceVersa.asi", "old plugin");
     put(L"SpeechWatch.roster.jsonl", "old roster");
-    put(L"ViceVersa.roster.jsonl", "new roster");   // already there: the old one stays, the new one is not overwritten
+    put(L"VoiceCity.roster.jsonl", "new roster");   // already there: the old one stays, the new one is not overwritten
     put(L"SpeechWatch.asi", "old plugin");
     put(L"SpeechWatch.asi.before-v12", "a backup");
     put(L"ViceHook.dll", "not ours");
     CreateDirectoryW((dir + L"\\SpeechWatch.refs").c_str(), nullptr);
     put(L"SpeechWatch.refs\\aabbccdd.wav", "wav");
     const migrate::Result r = migrate::legacyFiles(dir);
-    CHECK(read(L"ViceVersa.llm.ini") == "old ini" && !exists(L"SpeechWatch.llm.ini"));
-    CHECK(read(L"ViceVersa.roster.jsonl") == "new roster" && read(L"SpeechWatch.roster.jsonl") == "old roster");
-    CHECK(read(L"ViceVersa.refs\\aabbccdd.wav") == "wav" && !exists(L"SpeechWatch.refs"));  // a folder moves with its files
-    CHECK(r.oldPlugin && exists(L"SpeechWatch.asi") && exists(L"SpeechWatch.asi.before-v12") && !exists(L"ViceVersa.asi"));
-    CHECK(r.moved.size() == 2 && r.kept.size() == 1 && r.kept[0].find("already exists") != std::string::npos);
+    CHECK(read(L"VoiceCity.llm.ini") == "old ini" && !exists(L"SpeechWatch.llm.ini"));
+    CHECK(read(L"VoiceCity.roster.jsonl") == "new roster" && read(L"SpeechWatch.roster.jsonl") == "old roster");
+    CHECK(read(L"VoiceCity.refs\\aabbccdd.wav") == "wav" && !exists(L"SpeechWatch.refs"));  // a folder moves with its files
+    CHECK(read(L"VoiceCity.voice.ini") == "newer voice" && read(L"SpeechWatch.voice.ini") == "older voice");
+    CHECK(r.oldPlugins.size() == 2 && exists(L"ViceVersa.asi") && exists(L"SpeechWatch.asi") && exists(L"SpeechWatch.asi.before-v12") &&
+          !exists(L"VoiceCity.asi"));
+    CHECK(r.moved.size() == 3 && r.kept.size() == 2 && r.kept[0].find("already exists") != std::string::npos);
     const migrate::Result again = migrate::legacyFiles(dir);  // safe to run on every start
-    CHECK(again.moved.empty() && again.kept.size() == 1);
+    CHECK(again.moved.empty() && again.kept.size() == 2);
     CHECK(migrate::legacyFiles(L"swtest-no-such-folder").moved.empty());
-    for (const wchar_t* n : {L"ViceVersa.llm.ini", L"SpeechWatch.roster.jsonl", L"ViceVersa.roster.jsonl", L"SpeechWatch.asi", L"SpeechWatch.asi.before-v12",
-                             L"ViceHook.dll", L"ViceVersa.refs\\aabbccdd.wav"})
+    for (const wchar_t* n : {L"VoiceCity.llm.ini", L"SpeechWatch.roster.jsonl", L"VoiceCity.roster.jsonl", L"SpeechWatch.asi", L"SpeechWatch.asi.before-v12",
+                             L"VoiceCity.voice.ini", L"SpeechWatch.voice.ini", L"ViceVersa.asi",
+                             L"ViceHook.dll", L"VoiceCity.refs\\aabbccdd.wav"})
         DeleteFileW((dir + L"\\" + n).c_str());
-    RemoveDirectoryW((dir + L"\\ViceVersa.refs").c_str());
+    RemoveDirectoryW((dir + L"\\VoiceCity.refs").c_str());
     RemoveDirectoryW(dir.c_str());
 }
 
@@ -2118,7 +2125,7 @@ static int liveStream(int argc, char** argv) {
 }
 
 // llmtest system-prompt [json] [lucia] [prompts[=<path>]]: the system prompt as the mod sends it, with the built-in prompts
-// or, given `prompts`, those of the mods folder's ViceVersa.prompts.txt (or of the file named). Nothing is sent.
+// or, given `prompts`, those of the mods folder's VoiceCity.prompts.txt (or of the file named). Nothing is sent.
 static int printSystemPrompt(int argc, char** argv) {
     dlg::You you;
     for (int i = 2; i < argc; i++) {
@@ -2126,9 +2133,9 @@ static int printSystemPrompt(int argc, char** argv) {
         if (a == "json") dlg::g_answerFormat = dlg::Format::Json;
         if (a == "lucia") you.name = "Lucia", you.male = false;
         if (a == "prompts" || a.rfind("prompts=", 0) == 0) {
-            const std::string path = modsFile(a.size() > 8 ? a.substr(8) : std::string(), "ViceVersa.prompts.txt");
+            const std::string path = modsFile(a.size() > 8 ? a.substr(8) : std::string(), "VoiceCity.prompts.txt");
             if (path.empty() || !std::ifstream(path).good()) {
-                fprintf(stderr, "No ViceVersa.prompts.txt found: give prompts=<path>.\n");
+                fprintf(stderr, "No VoiceCity.prompts.txt found: give prompts=<path>.\n");
                 return 1;
             }
             const int n = MultiByteToWideChar(CP_ACP, 0, path.data(), static_cast<int>(path.size()), nullptr, 0);  // argv is ANSI
@@ -2178,7 +2185,7 @@ struct Command {
     int (*run)(int argc, char** argv);
 };
 static const Command kCommands[] = {
-    {"try-model", 0, "[ViceVersa.llm.ini]: asks the model the ini names a few turns the way the mod does; how many answers it could read",
+    {"try-model", 0, "[VoiceCity.llm.ini]: asks the model the ini names a few turns the way the mod does; how many answers it could read",
      tryModel},
     {"replay", 0, "[conversations.jsonl] [scenes=N] [free=0|1] [ini=<path>]: the last scenes of the conversation log, asked again",
      [](int argc, char** argv) { return replay(argc, argv, false); }},

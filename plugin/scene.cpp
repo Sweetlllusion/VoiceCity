@@ -74,13 +74,13 @@ const char* lookup(const Named* table, size_t count, uint32_t h) {
     return nullptr;
 }
 
-// ViceVersa.looks.txt: what the player wrote of a model — "<model, 16 hex digits> <what it looks like>, one per
+// VoiceCity.looks.txt: what the player wrote of a model — "<model, 16 hex digits> <what it looks like>, one per
 // line. The game cannot name a model or describe a body, so the description is taught once per model instead.
 // Read once, lazily; a missing file just means no descriptions.
 const std::string& lookOf(uint64_t model) {
     static const std::unordered_map<uint64_t, std::string> looks = [] {
-        auto t = textfile::readKeyed<uint64_t>(g_dir + L"\\ViceVersa.looks.txt");
-        if (!t.empty()) logf("looks: %zu model descriptions in ViceVersa.looks.txt", t.size());
+        auto t = textfile::readKeyed<uint64_t>(g_dir + L"\\VoiceCity.looks.txt");
+        if (!t.empty()) logf("looks: %zu model descriptions in VoiceCity.looks.txt", t.size());
         return t;
     }();
     static const std::string none;
@@ -88,14 +88,14 @@ const std::string& lookOf(uint64_t model) {
     return it == looks.end() ? none : it->second;
 }
 
-// ViceVersa.places.txt: what the player wrote of an interior — "<name hash, 16 hex digits> <where it is>, one per
+// VoiceCity.places.txt: what the player wrote of an interior — "<name hash, 16 hex digits> <where it is>, one per
 // line, e.g. "0f3c11a4d5e6b789 a bar". The game cannot name a venue in words (the native gives hashes only), so the
 // place is taught once per interior instead, the way looks are. The log prints the hash of every interior met, which
 // is what a line is made from. Read once, lazily; a missing file just means no places.
 const std::string& placeOf(uint64_t nameHash) {
     static const std::unordered_map<uint64_t, std::string> places = [] {
-        auto t = textfile::readKeyed<uint64_t>(g_dir + L"\\ViceVersa.places.txt");
-        if (!t.empty()) logf("places: %zu interiors named in ViceVersa.places.txt", t.size());
+        auto t = textfile::readKeyed<uint64_t>(g_dir + L"\\VoiceCity.places.txt");
+        if (!t.empty()) logf("places: %zu interiors named in VoiceCity.places.txt", t.size());
         return t;
     }();
     static const std::string none;
@@ -103,12 +103,12 @@ const std::string& placeOf(uint64_t nameHash) {
     return it == places.end() ? none : it->second;
 }
 
-// ViceVersa.streets.txt: "<street hash 8 hex> <name>" (tools/build-streets.py, from the game's road graph).
+// VoiceCity.streets.txt: "<street hash 8 hex> <name>" (tools/build-streets.py, from the game's road graph).
 // GET_STREET_NAME_AT_COORD returns exactly those hashes (19 of 20 road probes in the game, 2026-12-11).
 const std::string& streetOf(uint32_t hash) {
     static const std::unordered_map<uint32_t, std::string> streets = [] {
-        auto t = textfile::readKeyed<uint32_t>(g_dir + L"\\ViceVersa.streets.txt");
-        if (!t.empty()) logf("streets: %zu named in ViceVersa.streets.txt", t.size());
+        auto t = textfile::readKeyed<uint32_t>(g_dir + L"\\VoiceCity.streets.txt");
+        if (!t.empty()) logf("streets: %zu named in VoiceCity.streets.txt", t.size());
         return t;
     }();
     static const std::string none;
@@ -128,7 +128,7 @@ Facts of(const Entity& ped) {
     int interior = vh::invoke<int>(N::GET_INTERIOR_FROM_ENTITY, ped);
     if (!interior) interior = vh::invoke<int>(N::GET_INTERIOR_AT_COORDS, where);  // the player reads 0 by entity inside the bar, not by coordinates
     f.indoors = interior != 0;
-    if (f.indoors) {  // the interior can be named: its key (archetype << 32 | z bits, measured 169 of 182 in the game) is the key of ViceVersa.places.txt
+    if (f.indoors) {  // the interior can be named: its key (archetype << 32 | z bits, measured 169 of 182 in the game) is the key of VoiceCity.places.txt
         uint64_t loc[4] = {}, name[4] = {};  // 16-byte slots: whichever width the native writes lands in its own slot
         vh::invoke<void>(N::GET_INTERIOR_LOCATION_AND_NAMEHASH, interior, reinterpret_cast<uint64_t>(&loc[0]),
                          reinterpret_cast<uint64_t>(&name[0]));
@@ -186,7 +186,7 @@ std::string timeOfDay(int hour) {
 
 std::string describe(const Facts& f, bool male) {
     const char* he = male ? "He" : "She";
-    // Where it is: the place the player named for that interior ("a bar") when ViceVersa.places.txt has it, else the
+    // Where it is: the place the player named for that interior ("a bar") when VoiceCity.places.txt has it, else the
     // bare in/out of doors. A venue is what the model gets wrong most without it: "indoors" is true of a bar, a bank
     // and a bedroom alike.
     std::string where = !f.place.empty() ? "you are in " + f.place

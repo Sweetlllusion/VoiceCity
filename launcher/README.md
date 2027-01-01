@@ -1,4 +1,4 @@
-# Vice Versa launcher
+# Voice City launcher
 
 The control panel for the mod (Electron). Full guide: [`docs/launcher.md`](../docs/launcher.md).
 
@@ -6,7 +6,7 @@ The control panel for the mod (Electron). Full guide: [`docs/launcher.md`](../do
     npm install
     npm start
 
-Your paths (game launcher, model and voice servers) go in `vice-versa.config.json` in the repository root; copy
-[`vice-versa.config.example.json`](../vice-versa.config.example.json).
+Your paths (game launcher, model and voice servers) go in `voice-city.config.json` in the repository root; copy
+[`voice-city.config.example.json`](../voice-city.config.example.json).
 
     node --test test/lib.test.js      # tests that need no Electron

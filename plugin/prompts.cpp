@@ -156,7 +156,7 @@ const std::vector<std::string>& sectionNames() {
 
 std::string defaultsText() {
     std::string o =
-        "# ViceVersa.prompts.txt: the words of the prompts that are meant to be tuned. Copy a section into ViceVersa.prompts.txt\n"
+        "# VoiceCity.prompts.txt: the words of the prompts that are meant to be tuned. Copy a section into VoiceCity.prompts.txt\n"
         "# (beside the plugin) and edit it; a section with at least one line there replaces the built-in one below. The launcher's\n"
         "# Prompts tab does this for you. A change applies at the game's next start or after a reload (Insert).\n";
     for (const Builtin& b : builtins()) {

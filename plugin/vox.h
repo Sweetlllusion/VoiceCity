@@ -15,17 +15,17 @@
 namespace vox {
 
 struct Settings {
-    bool enabled = false;          // ViceVersa.voice.ini: enabled=1 (and a server to talk to)
+    bool enabled = false;          // VoiceCity.voice.ini: enabled=1 (and a server to talk to)
     speechapi::Stt stt;            // the speech-to-text server and its dialect (speechapi.h)
     speechapi::Tts tts;            // the text-to-speech server and its dialect: another one, if the ini says so
     float volume = 1.0f;           // of the NPC's spoken lines
     int minMs = 350;               // a recording shorter than this is a slip of the key
-    bool micOn = true;             // push to talk works (hold LT+RT, or U, with an NPC locked on: viceversa.cpp)
+    bool micOn = true;             // push to talk works (hold LT+RT, or U, with an NPC locked on: voicecity.cpp)
     bool ttsOn = true;             // free lines are spoken (else only shown)
     int hedgeMs = 3000;            // a line not back after this long is asked again on a second connection (0: never), when no other line is in flight
     int staleMs = 15000;           // a line asked for this long ago, with a later one waiting, is dropped (0: never)
     bool warmUp = true;            // a first short line is made at start, so the first real one is not slow (audiocpp)
-    bool moodVoices = true;        // mood_voices: a line said in a mood is cloned from the voice's takes of that manner (ViceVersa.refs\moods)
+    bool moodVoices = true;        // mood_voices: a line said in a mood is cloned from the voice's takes of that manner (VoiceCity.refs\moods)
 };
 
 inline Settings g_settings;
@@ -33,7 +33,7 @@ inline Settings g_settings;
 void load();                       // the settings and the audio devices, in the background
 bool ready();                      // the voice server is configured and the audio is open
 bool canSpeak();                   // free words can be spoken (text-to-speech is set up and on)
-// This voice can actually be said: the server's voice library has it, or ViceVersa.refs has its reference. False
+// This voice can actually be said: the server's voice library has it, or VoiceCity.refs has its reference. False
 // means a free line would come out in a default voice (another person), so the NPC should use a recorded line.
 bool canVoice(uint32_t voice);
 
@@ -63,7 +63,7 @@ std::string takeProblem();
 // voice, `male` picks the default one): the subtitle appears when the audio starts. Returns false at once when
 // speech is not set up. `mood` (the model's: angry, friendly...): a clone copies the manner of its reference, so with
 // mood_voices=1 the line is cloned from the voice's own takes of that manner, or of the nearest it has (dlg::moodClips;
-// ViceVersa.refs\moods\<voice>.<manner>.wav, tools/build-data/make_refs.py --moods), sent along with the line.
+// VoiceCity.refs\moods\<voice>.<manner>.wav, tools/build-data/make_refs.py --moods), sent along with the line.
 bool speak(const std::string& who, const std::string& text, uint32_t voice, bool male, uint32_t whoColor = 0,
            const std::string& mood = std::string());
 // A line is being made or played.

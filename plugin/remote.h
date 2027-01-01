@@ -1,6 +1,6 @@
-// A command file for unattended experiments: ViceVersa.cmd.txt in the mods folder is read twice a second, emptied,
+// A command file for unattended experiments: VoiceCity.cmd.txt in the mods folder is read twice a second, emptied,
 // and run line by line (blank lines and lines starting with # are skipped; `wait <ms>` holds back the lines after it).
-// Results go to ViceVersa.log, each line starting "remote:". The commands, their arguments and what they do are the
+// Results go to VoiceCity.log, each line starting "remote:". The commands, their arguments and what they do are the
 // table kCommands at the end of remote.cpp: a line such as
 //   near 8
 //   say greet_friendly 2

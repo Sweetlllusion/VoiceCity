@@ -15,9 +15,9 @@ v3 gives each voice, deterministically from its hash and spread evenly over the 
 The model only has to weave the card, the facts and a few lines into one or two sentences. Voices whose sex is
 undecided get no name and no gendered word at all (the mod knows the ped's own sex). Local model only.
 
-    python tools/dump-pipeline/voice-personas3.py --lines <mods>/ViceVersa.lines.txt --profiles <mods>/ViceVersa.voiceprofiles.jsonl \
+    python tools/dump-pipeline/voice-personas3.py --lines <mods>/VoiceCity.lines.txt --profiles <mods>/VoiceCity.voiceprofiles.jsonl \
         --base-url http://127.0.0.1:8089/v1 --key-file <file holding the server key> --model qwen \
-        --out <mods>/ViceVersa.personas.txt [--limit N] [--workers 2] [--dry-run]
+        --out <mods>/VoiceCity.personas.txt [--limit N] [--workers 2] [--dry-run]
 """
 import argparse, collections, hashlib, json, os, re, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -230,7 +230,7 @@ def main():
     for t in ts: t.join()
     if not a.dry_run:
         with open(a.out, "w", encoding="utf-8", newline="\n") as f:
-            f.write("# Vice Versa personas: one per voice, from the voice's measured sex/age/role plus a character card (tools/voice-personas3.py).\n")
+            f.write("# Voice City personas: one per voice, from the voice's measured sex/age/role plus a character card (tools/voice-personas3.py).\n")
             f.write("# <voice 8 hex>\\t<persona>. voices::personaOf reads it; a ped whose voice is known uses it.\n")
             for v in sorted(out): f.write("%s\t%s\n" % (v, out[v]))
 

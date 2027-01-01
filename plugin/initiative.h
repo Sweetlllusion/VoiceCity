@@ -1,4 +1,4 @@
-// An NPC that speaks first. Two features, both OFF by default (ViceVersa.llm.ini), both only for an NPC the mod already knows:
+// An NPC that speaks first. Two features, both OFF by default (VoiceCity.llm.ini), both only for an NPC the mod already knows:
 //
 //   speak_first=1   a passer-by with a roster record (long_term_memory=1) who stands where it was met, or a respawned one, may open the
 //                   conversation when you come near: it turns to you and says an opening line (the model writes it, with what it

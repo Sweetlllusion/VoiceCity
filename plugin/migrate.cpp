@@ -6,8 +6,9 @@
 namespace migrate {
 namespace {
 
-const wchar_t kOld[] = L"SpeechWatch.";
-const wchar_t kNew[] = L"ViceVersa.";
+// The newer name first: where both left a file, the Vice Versa one is what the player used last.
+const wchar_t* const kOldNames[] = {L"ViceVersa", L"SpeechWatch"};
+const wchar_t kNew[] = L"VoiceCity.";
 
 std::string narrow(const std::wstring& w) {
     if (w.empty()) return std::string();
@@ -51,11 +52,13 @@ bool move(const std::wstring& from, const std::wstring& to) {
 
 }  // namespace
 
-Result legacyFiles(const std::wstring& dir) {
-    Result r;
+namespace {
+
+// The files of one old name.
+void carryOver(const std::wstring& dir, const std::wstring& old, Result& r) {
     WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileW((dir + L"\\SpeechWatch.*").c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return r;
+    HANDLE h = FindFirstFileW((dir + L"\\" + old + L".*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
     std::vector<std::wstring> names;
     do {
         names.push_back(fd.cFileName);
@@ -63,11 +66,11 @@ Result legacyFiles(const std::wstring& dir) {
     FindClose(h);
     for (const std::wstring& name : names) {
         if (containsNoCase(name, L".asi")) {  // the old plugin or a backup of it: not ours to rename
-            if (_wcsicmp(name.c_str(), L"SpeechWatch.asi") == 0) r.oldPlugin = true;
+            if (_wcsicmp(name.c_str(), (old + L".asi").c_str()) == 0) r.oldPlugins.push_back(narrow(name));
             continue;
         }
-        if (containsNoCase(name, L".tmp") || name.size() <= wcslen(kOld)) continue;
-        const std::wstring to = std::wstring(kNew) + name.substr(wcslen(kOld));
+        if (containsNoCase(name, L".tmp") || name.size() <= old.size() + 1) continue;
+        const std::wstring to = std::wstring(kNew) + name.substr(old.size() + 1);
         const std::string label = narrow(name) + " -> " + narrow(to);
         if (GetFileAttributesW((dir + L"\\" + to).c_str()) != INVALID_FILE_ATTRIBUTES) {
             r.kept.push_back(label + " (the new name already exists)");
@@ -76,6 +79,13 @@ Result legacyFiles(const std::wstring& dir) {
         if (move(dir + L"\\" + name, dir + L"\\" + to)) r.moved.push_back(label);
         else r.kept.push_back(label + " (rename failed, error " + std::to_string(GetLastError()) + ")");
     }
+}
+
+}  // namespace
+
+Result legacyFiles(const std::wstring& dir) {
+    Result r;
+    for (const wchar_t* old : kOldNames) carryOver(dir, old, r);
     return r;
 }
 

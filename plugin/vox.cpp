@@ -84,7 +84,7 @@ void loadIni() {
     Settings& s = g_settings;
     std::string sharedUrl, sharedKey, sttUrl, sttKey, ttsUrl, ttsKey;
     int timeout = 30000;
-    textfile::forEachSetting(readFile(g_dir + L"\\ViceVersa.voice.ini"), [&](const std::string& k, const std::string& v) {
+    textfile::forEachSetting(readFile(g_dir + L"\\VoiceCity.voice.ini"), [&](const std::string& k, const std::string& v) {
         if (k == "enabled") s.enabled = atoi(v.c_str()) != 0;
         else if (k == "base_url") sharedUrl = v;
         else if (k == "api_key") sharedKey = v;
@@ -120,7 +120,7 @@ void loadIni() {
     s.tts.apiKey = ttsKey.empty() ? sharedKey : ttsKey;
     s.stt.timeoutMs = s.tts.timeoutMs = timeout;
     // Per-voice names for a provider that has voices of its own: "<voice hash> <name>" per line.
-    std::istringstream map(readFile(g_dir + L"\\ViceVersa.voicemap.txt"));
+    std::istringstream map(readFile(g_dir + L"\\VoiceCity.voicemap.txt"));
     for (std::string line; std::getline(map, line);) {
         line = trim(line);
         if (line.empty() || line[0] == '#') continue;
@@ -141,12 +141,12 @@ struct Reference {
     std::string b64, text;
 };
 
-// ViceVersa.refs\<voice hash>.wav with its words in the .txt beside it (or the same in refs\story), else default_male /
+// VoiceCity.refs\<voice hash>.wav with its words in the .txt beside it (or the same in refs\story), else default_male /
 // default_female. Null when there is none (the model then speaks in its own voice). The last few are kept: a scene sends
 // the same one with every line, and reading and encoding a clip of up to 5 MB each time would hold up the frame.
 const Reference* referenceFor(uint32_t voice, bool male) {
     static std::map<std::string, Reference> cache;  // by the file's name; a missing file is kept too (empty), looked for once
-    const std::wstring dir = g_dir + L"\\ViceVersa.refs\\";
+    const std::wstring dir = g_dir + L"\\VoiceCity.refs\\";
     auto load = [&](const std::string& base) -> const Reference* {
         auto it = cache.find(base);
         if (it == cache.end()) {
@@ -172,7 +172,7 @@ const Reference* referenceFor(uint32_t voice, bool male) {
     return load(male ? "default_male" : "default_female");
 }
 
-// A voice of the game's own conversations has a clip in ViceVersa.refs\story (a mission's or a street encounter's person,
+// A voice of the game's own conversations has a clip in VoiceCity.refs\story (a mission's or a street encounter's person,
 // whose voice the ambient index lacks): the server's library never holds it, so the clip goes with each line.
 bool storyClip(uint32_t voice) {
     static std::unordered_map<uint32_t, bool> known;
@@ -181,7 +181,7 @@ bool storyClip(uint32_t voice) {
     char hex[16];
     snprintf(hex, sizeof(hex), "%08x", voice);
     const std::wstring w(hex, hex + strlen(hex));
-    const bool has = voice && GetFileAttributesW((g_dir + L"\\ViceVersa.refs\\story\\" + w + L".wav").c_str()) != INVALID_FILE_ATTRIBUTES;
+    const bool has = voice && GetFileAttributesW((g_dir + L"\\VoiceCity.refs\\story\\" + w + L".wav").c_str()) != INVALID_FILE_ATTRIBUTES;
     known[voice] = has;
     return has;
 }
@@ -220,7 +220,7 @@ speechapi::Voice voiceFor(uint32_t voice, bool male) {
 
 // mood_voices=1: the voice's clip of the manner `mood` is spoken in, else of the nearest manner it has (dlg::moodClips),
 // sent along with the line in place of its usual reference. A server's library holds one clip per voice
-// (start-voice-server.ps1 reads ViceVersa.refs and not its moods folder), so the clip always goes inline. Nothing changes
+// (start-voice-server.ps1 reads VoiceCity.refs and not its moods folder), so the clip always goes inline. Nothing changes
 // for a voice with no clip near that mood, or a provider that takes no reference (openai's named voices).
 void withMood(speechapi::Voice& v, uint32_t voice, const std::string& mood) {
     if (!g_settings.moodVoices || !voice || mood.empty()) return;
@@ -236,7 +236,7 @@ void withMood(speechapi::Voice& v, uint32_t voice, const std::string& mood) {
     if (it == cache.end()) {
         if (cache.size() > 64) cache.clear();
         Clip c;
-        const std::wstring dir = g_dir + L"\\ViceVersa.refs\\moods\\";
+        const std::wstring dir = g_dir + L"\\VoiceCity.refs\\moods\\";
         for (const char* const* m = dlg::moodClips(mood); *m && c.b64.empty(); m++) {
             char base[48];
             snprintf(base, sizeof(base), "%08x.%s", voice, *m);
@@ -385,7 +385,7 @@ void onVoices(const llm::Result& r, ULONGLONG now) {
     if (!r.ok || r.status != 200) return;  // the server is not up (yet): asked again in a while
     for (auto& v : speechapi::parseVoices(r.body)) g_library.insert(v);
     g_libraryKnown = true;
-    if (g_library.empty()) logf("voice: the server has no voice library: each line is sent with its voice's recording (ViceVersa.refs)");
+    if (g_library.empty()) logf("voice: the server has no voice library: each line is sent with its voice's recording (VoiceCity.refs)");
     else logf("voice: the server's voice library has %zu voices", g_library.size());
     if (g_settings.warmUp && !g_warmed && g_settings.ttsOn) {  // one short line, unheard: the model's first request is slow
         g_warmed = true;
@@ -401,12 +401,12 @@ void load() {
     g_loaded = true;
     loadIni();
     if (!g_settings.enabled) {
-        logf("voice: off (ViceVersa.voice.ini has enabled=0)");
+        logf("voice: off (VoiceCity.voice.ini has enabled=0)");
         return;
     }
     std::string problem = speechapi::check(g_settings.stt, g_settings.tts);
     if (!problem.empty()) {
-        logf("voice: off (ViceVersa.voice.ini: %s)", problem.c_str());
+        logf("voice: off (VoiceCity.voice.ini: %s)", problem.c_str());
         g_settings.enabled = false;
         return;
     }
@@ -420,7 +420,7 @@ bool ready() { return g_settings.enabled && g_tts && audio::ready(); }
 bool canSpeak() { return g_settings.enabled && g_settings.ttsOn && g_tts; }
 
 // A free line in a voice the stack cannot clone comes out in the default voice: another person. Cloning providers are
-// held to the voice's own reference (the server's library entry, else ViceVersa.refs\<hash>.wav); a provider without
+// held to the voice's own reference (the server's library entry, else VoiceCity.refs\<hash>.wav); a provider without
 // cloning says every NPC in the same voice anyway, as configured, so nothing is gained by refusing there.
 bool canVoice(uint32_t voice) {  // the reference is found by the voice's hash, whatever its sex
     if (!voice) return false;
@@ -432,7 +432,7 @@ bool canVoice(uint32_t voice) {  // the reference is found by the voice's hash, 
     if (libraryInUse()) return g_library.count(hex) > 0;
     const std::wstring name(hex, hex + strlen(hex));
     WIN32_FILE_ATTRIBUTE_DATA a;  // a non-empty file is enough: it is read when a line is sent (referenceFor)
-    return GetFileAttributesExW((g_dir + L"\\ViceVersa.refs\\" + name + L".wav").c_str(), GetFileExInfoStandard, &a) &&
+    return GetFileAttributesExW((g_dir + L"\\VoiceCity.refs\\" + name + L".wav").c_str(), GetFileExInfoStandard, &a) &&
            !(a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && (a.nFileSizeLow || a.nFileSizeHigh);
 }
 

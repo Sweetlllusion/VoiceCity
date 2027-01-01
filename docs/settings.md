@@ -1,4 +1,4 @@
-# Settings (ViceVersa.llm.ini)
+# Settings (VoiceCity.llm.ini)
 
 Generated from `config/settings.schema.json` by `python -I tools/check-settings.py --markdown`: edit the schema, not this file.
 The launcher's **Settings** tab edits these. A change applies when the game starts or after a reload (Insert).
@@ -20,7 +20,7 @@ Who answers the NPCs, and how long the game waits for it. The provider, address 
 | `wait_spoken_ms` | 9000 | 1000..60000 ms |  | v7 | yes | **NPC waits for the model (spoken).** The same after you spoke into the microphone: free words take longer to write. |
 | `stream_say` | 0 |  |  | v8 | yes | **Speak while the model writes.** The voice server starts speaking the first words while the rest is still being written. Sooner, but each piece is read on its own, so a sentence can sound cut in the middle. Off: the whole answer is sent once it is written. |
 | `answer_format` | auto | auto / bars / json |  | v13 | no | **How the model writes its answer.** auto: one JSON object where the API can be held to JSON (DeepSeek, OpenAI, Groq, Mistral), else eight fields separated by bars. A local llama-server always uses bars: its grammar holds the model to them. |
-| `generic_voices` | 1 |  |  | v13 | yes | **Free words without voice data.** When you have no ViceVersa.voices.txt (no data from your own game), NPCs still answer in free words: in the voice server's default male/female voice, or as subtitles if there is no voice server. Has no effect once that data exists. |
+| `generic_voices` | 1 |  |  | v13 | yes | **Free words without voice data.** When you have no VoiceCity.voices.txt (no data from your own game), NPCs still answer in free words: in the voice server's default male/female voice, or as subtitles if there is no voice server. Has no effect once that data exists. |
 | `special_models` | (empty) |  |  | v7 | yes | **Models that keep the game's LT menu.** Model keys in hex, separated by commas, whose NPC keeps its own menu as a scripted one does. |
 | `reasoning` | (empty) | (empty) / off |  | v8 | yes | **Reasoning.** off asks the server not to think. Needed for a llama-server started without --reasoning off. |
 
@@ -42,7 +42,7 @@ What the mod shows besides your conversations (ambient.cpp, subtitle.cpp).
 
 | Key | Default | Range | Needs | Since | Tested | What it does |
 |---|---|---|---|---|---|---|
-| `ambient_subtitles` | 1 |  |  | v13 | yes | **Subtitles for passers-by.** The words of what passers-by say by themselves (a greeting, a remark), which the game shows no subtitle for, in grey, when the mod is sure of them (needs ViceVersa.ambient.txt). Off hides them; the model is told them all the same. ViceVersa.voice.ini's ambient_subtitles is read only when this file does not set it. |
+| `ambient_subtitles` | 1 |  |  | v13 | yes | **Subtitles for passers-by.** The words of what passers-by say by themselves (a greeting, a remark), which the game shows no subtitle for, in grey, when the mod is sure of them (needs VoiceCity.ambient.txt). Off hides them; the model is told them all the same. VoiceCity.voice.ini's ambient_subtitles is read only when this file does not set it. |
 
 ## Memory
 
@@ -51,8 +51,8 @@ What an NPC remembers, for how long, and what is logged.
 | Key | Default | Range | Needs | Since | Tested | What it does |
 |---|---|---|---|---|---|---|
 | `memory_minutes` | 10 | 1..1440 min |  | v10 | no | **Forgets you after.** An NPC forgets you this long after you stopped talking to it (an NPC with a long-term record keeps its record). |
-| `conversation_log` | 1 |  |  | v10 | no | **Conversation log.** Writes ViceVersa.conversations.jsonl: every scene, turn and act (the Conversations tab reads it). |
-| `long_term_memory` | 0 |  |  | v11 | yes | **Long-term memory (about people).** About people: keeps a record of every NPC you talk to (ViceVersa.roster.jsonl) and tells the model what it remembers, with the age of each memory. |
+| `conversation_log` | 1 |  |  | v10 | no | **Conversation log.** Writes VoiceCity.conversations.jsonl: every scene, turn and act (the Conversations tab reads it). |
+| `long_term_memory` | 0 |  |  | v11 | yes | **Long-term memory (about people).** About people: keeps a record of every NPC you talk to (VoiceCity.roster.jsonl) and tells the model what it remembers, with the age of each memory. |
 | `reflection` | 0 |  | `long_term_memory` | v12 | yes | **Reflection.** When a record has many notes, the model folds the older ones into one summary, in the background while nothing else is going on. |
 | `reflection_min_notes` | 7 | 5..10 |  | v12 | no | **Notes before folding.** A record with at least this many notes is folded. |
 | `reflection_idle_seconds` | 45 | 10..600 s |  | v12 | no | **Quiet time before folding.** Nothing may be going on for this long: the server has one slot, so a request in flight delays your next turn. |
@@ -97,7 +97,7 @@ What the model is told, and what happens when it fails.
 |---|---|---|---|---|---|---|
 | `extra_context` | 0 |  |  | v12 | no | **Extra context.** Also tells the model the day and month, how hurt you or the NPC look, a fistfight, an explosion nearby. |
 | `fallback_lines` | 0 |  |  | v12 | no | **Fallback lines.** When the model failed and no recorded line is left, the NPC says a short filler in its own voice instead of nothing. |
-| `prompts_file` | 1 |  |  | v12 | no | **Read the prompts file.** Reads ViceVersa.prompts.txt (the Prompts tab). Off ignores it and uses the built-in text. |
+| `prompts_file` | 1 |  |  | v12 | no | **Read the prompts file.** Reads VoiceCity.prompts.txt (the Prompts tab). Off ignores it and uses the built-in text. |
 
 ## Sampling
 

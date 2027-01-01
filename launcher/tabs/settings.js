@@ -1,5 +1,5 @@
 'use strict';
-// SETTINGS: every key of ViceVersa.llm.ini (settings.schema.json has the list and the text). Changes are held on the page until "Save to the ini";
+// SETTINGS: every key of VoiceCity.llm.ini (settings.schema.json has the list and the text). Changes are held on the page until "Save to the ini";
 // the ini is then edited in place (comments and order stay), and the plugin reads it when the game starts or after a reload (Insert).
 
 Tabs.settings = (() => {

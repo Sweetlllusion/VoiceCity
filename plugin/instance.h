@@ -9,7 +9,7 @@
 // The claim lives in the process's environment, with the process id, so a variable a child process inherits means nothing.
 //
 // A reload (Insert) ends every plugin's script, frees the plugins, then loads them all again as a new load. The running copy
-// gives its claim up in ViceHook's unload handler (viceversa.cpp), not in DLL_PROCESS_DETACH: its threads hold the DLL until
+// gives its claim up in ViceHook's unload handler (voicecity.cpp), not in DLL_PROCESS_DETACH: its threads hold the DLL until
 // they end, so the detach may come seconds after the next copy has loaded. (A std::thread holds the DLL its function is in:
 // _beginthreadex takes a reference, and lets it go with FreeLibraryAndExitThread as the function returns. So our threads
 // return once told to stop, and none ends itself otherwise: an ExitThread of ours would keep that reference for good.)

@@ -36,7 +36,7 @@ struct Sink {
 Sink g_conv, g_passes;
 std::wstring g_promptPath;
 std::string g_session;
-std::string g_promptWritten;  // the system prompt last written to ViceVersa.prompt.txt
+std::string g_promptWritten;  // the system prompt last written to VoiceCity.prompt.txt
 int g_scene = 0;
 constexpr long long kPassesMax = 32LL * 1024 * 1024;
 
@@ -108,13 +108,13 @@ void open(const std::wstring& path, const std::string& note) {
     g_session = stamp(true);
     g_promptPath.clear(), g_promptWritten.clear();
     if (path.empty()) return;
-    const std::wstring passes = sibling(path, L"ViceVersa.passes.jsonl");
+    const std::wstring passes = sibling(path, L"VoiceCity.passes.jsonl");
     WIN32_FILE_ATTRIBUTE_DATA fa;
     if (GetFileAttributesExW(passes.c_str(), GetFileExInfoStandard, &fa) &&
         ((static_cast<long long>(fa.nFileSizeHigh) << 32) | fa.nFileSizeLow) > kPassesMax)
-        MoveFileExW(passes.c_str(), sibling(path, L"ViceVersa.passes.old.jsonl").c_str(), MOVEFILE_REPLACE_EXISTING);
+        MoveFileExW(passes.c_str(), sibling(path, L"VoiceCity.passes.old.jsonl").c_str(), MOVEFILE_REPLACE_EXISTING);
     g_passes.reset(passes);
-    g_promptPath = sibling(path, L"ViceVersa.prompt.txt");
+    g_promptPath = sibling(path, L"VoiceCity.prompt.txt");
     write(Event("session").str("note", note));
 }
 

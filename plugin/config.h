@@ -1,4 +1,4 @@
-// The ini beside the plugin, ViceVersa.llm.ini: who answers (a provider and its key), and how long the NPC
+// The ini beside the plugin, VoiceCity.llm.ini: who answers (a provider and its key), and how long the NPC
 // waits for it. Everything in the file is optional: what the mod ships with is written on its first start.
 #pragma once
 
@@ -24,10 +24,10 @@ struct LlmConfig {
     // lipSync is off: its mouth plays one of its own lines with SET_PED_VOICE_VOLUME at 0, which the game still plays aloud.
     bool acts = true, lipSync = false, hush = true, positional = true, liveContext = true;
     int memoryMinutes = 10;              // how long an NPC remembers you once you stop talking to it (ini: memory_minutes)
-    bool convLog = true;                 // ViceVersa.conversations.jsonl (ini: conversation_log)
-    bool genericVoices = true;           // with no voice data of your game (no ViceVersa.voices.txt), free words in a generic voice, or as subtitles (ini: generic_voices)
+    bool convLog = true;                 // VoiceCity.conversations.jsonl (ini: conversation_log)
+    bool genericVoices = true;           // with no voice data of your game (no VoiceCity.voices.txt), free words in a generic voice, or as subtitles (ini: generic_voices)
     bool fallbackLines = false;          // a filler line in the NPC's voice when the model failed and no recorded line is left (ini: fallback_lines)
-    bool customPrompts = true;           // ViceVersa.prompts.txt is read (ini: prompts_file)
+    bool customPrompts = true;           // VoiceCity.prompts.txt is read (ini: prompts_file)
     int retryMs = 15000;                 // after "no server", how long before asking again
     bool noThinking = false;             // the server runs reasoning on: ask it not to think (ini: reasoning=off)
     ai::Provider provider;               // providerName, model and baseUrl resolved (provider.h)
@@ -38,6 +38,6 @@ struct LlmConfig {
 extern LlmConfig g_llmCfg;
 extern bool g_llmOn;  // the ini says the model is used and set up
 
-// Reads ViceVersa.llm.ini (writing the defaults first when there is none) into g_llmCfg, and logs what it
+// Reads VoiceCity.llm.ini (writing the defaults first when there is none) into g_llmCfg, and logs what it
 // found. A misconfiguration leaves g_llmCfg.problem set and g_llmOn false.
 void loadLlmConfig();

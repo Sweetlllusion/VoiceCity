@@ -1,5 +1,5 @@
 'use strict';
-// PROMPTS: the words of the prompts that are meant to be tuned (ViceVersa.prompts.txt; the built-in text is prompts.defaults.txt). Each section
+// PROMPTS: the words of the prompts that are meant to be tuned (VoiceCity.prompts.txt; the built-in text is prompts.defaults.txt). Each section
 // is a text box, one entry a line. Only sections that differ from the built-in ones are written, so the file stays small; a section back at its
 // default is dropped, and the plugin uses the built-in text for it.
 
@@ -43,7 +43,7 @@ Tabs.prompts = (() => {
       ? 'prompts.defaults.txt is missing: run llmtest --write-prompt-defaults prompts.defaults.txt, then reopen this tab.'
       : 'One entry per line. An empty list means the built-in text. A change applies when the game starts or after a reload (Insert). Needs prompts_file=1 in Settings (the default).';
     for (const k of Object.keys(boxes)) delete boxes[k];
-    // The main prompt, read only: the system prompt as the plugin last sent it (ViceVersa.prompt.txt). The sections below are the
+    // The main prompt, read only: the system prompt as the plugin last sent it (VoiceCity.prompt.txt). The sections below are the
     // parts of it, and of the personas, that can be changed.
     const sp = view.systemPrompt;
     list.append(UI.h('section', { class: 'prompt system' },
@@ -51,7 +51,7 @@ Tabs.prompts = (() => {
         UI.h('span', { class: 'state end' }, sp ? `as last sent, ${new Date(sp.mtime).toLocaleString()}` : 'not written yet')),
       UI.h('p', {}, sp
         ? 'What the model is told before every scene: how to play a passer-by, the answer format, the acts, the lists. Your house rules (below) are part of it. Each turn\'s whole request, this included, is in the Live tab: click an answer.'
-        : 'The game writes ViceVersa.prompt.txt with its first request to the model (conversation_log=1, the default). Talk to someone, then come back.'),
+        : 'The game writes VoiceCity.prompt.txt with its first request to the model (conversation_log=1, the default). Talk to someone, then come back.'),
       sp ? UI.h('details', {}, UI.h('summary', {}, `Show it (${sp.text.length} characters)`), UI.h('pre', { class: 'raw' }, sp.text)) : null));
     for (const s of view.sections) {
       const box = UI.h('textarea', { spellcheck: 'false', rows: Math.min(14, Math.max(4, s.lines.length + 1)) });
@@ -73,7 +73,7 @@ Tabs.prompts = (() => {
     if (r && r.ok) {
       view = r.view;
       draw();
-      UI.toast(r.changed ? `Saved ${r.changed} section${r.changed === 1 ? '' : 's'} to ViceVersa.prompts.txt.` : 'Back to the built-in text: the prompts file is removed.');
+      UI.toast(r.changed ? `Saved ${r.changed} section${r.changed === 1 ? '' : 's'} to VoiceCity.prompts.txt.` : 'Back to the built-in text: the prompts file is removed.');
     }
   }
 

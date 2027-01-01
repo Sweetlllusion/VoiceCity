@@ -15,8 +15,8 @@ const Module = require('module');
 const L = path.resolve(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vv-dom-'));
 fs.cpSync(path.join(__dirname, 'fixtures', 'mods'), path.join(tmp, 'mods'), { recursive: true });
-process.env.VICEVERSA_MODS = path.join(tmp, 'mods');
-if (!process.env.VICEVERSA_CONFIG) process.env.VICEVERSA_CONFIG = path.join(tmp, 'no-config.json');
+process.env.VOICECITY_MODS = path.join(tmp, 'mods');
+if (!process.env.VOICECITY_CONFIG) process.env.VOICECITY_CONFIG = path.join(tmp, 'no-config.json');
 
 let JSDOM;
 try { ({ JSDOM } = require('jsdom')); } catch { console.error('jsdom is missing: npm install --no-save jsdom'); process.exit(2); }

@@ -1,9 +1,9 @@
-# Vice Versa places: what the model is told of WHERE an NPC is, one line per interior.
+# Voice City places: what the model is told of WHERE an NPC is, one line per interior.
 #
 # The game has no native that names a venue in words (it gives hashes only), so a place is taught once, here, the way
-# ViceVersa.looks.txt teaches what a body looks like. The log prints the key of every interior it meets:
+# VoiceCity.looks.txt teaches what a body looks like. The log prints the key of every interior it meets:
 #
-#   NPC #12 scene: It is 17:37, afternoon and you are indoors. (..., interior name 0f3c11a4d5e6b789 (not in ViceVersa.places.txt))
+#   NPC #12 scene: It is 17:37, afternoon and you are indoors. (..., interior name 0f3c11a4d5e6b789 (not in VoiceCity.places.txt))
 #
 # Copy that 16-hex key, put where it is in words after it, and the model is told "you are in <that>" instead of the bare
 # "you are indoors" — which is true of a bar, a bank and a bedroom alike, and was the cause of NPCs not knowing they were

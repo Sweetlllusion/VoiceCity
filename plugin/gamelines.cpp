@@ -57,7 +57,7 @@ const uint8_t kAddBytes[] = {0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xE
 // conversations show their lines through this one, never through the add: up to 2026-12-22 only the add was hooked, and
 // no line of a mission was ever taken while the player saw them on screen. The speaker is not a voice but the key of the
 // speaker's name in the game's text tables (seen in play: each of a conversation's two speakers had its own key, whose
-// text is that character's first name; ViceVersa.speakers.txt names them).
+// text is that character's first name; VoiceCity.speakers.txt names them).
 constexpr ptrdiff_t kAddSpeakerFromAdd = 0x1F0;
 const uint8_t kAddSpeakerBytes[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0xB8, 0x30, 0x18, 0x00, 0x00, 0xE8};
 
@@ -196,8 +196,8 @@ struct Pending {
     bool withSpeaker = false;
 };
 using PedKey = std::pair<uint64_t, uint64_t>;
-// ViceVersa.speakers.txt: "<name key 8 hex> <name>" (tools/build-data/speaker_names.py, from the game's text tables): the
-// name each key of a line with a speaker stands for, for the characters the mod knows (ViceVersa.characters.txt and the
+// VoiceCity.speakers.txt: "<name key 8 hex> <name>" (tools/build-data/speaker_names.py, from the game's text tables): the
+// name each key of a line with a speaker stands for, for the characters the mod knows (VoiceCity.characters.txt and the
 // protagonists). Read at start.
 std::unordered_map<uint32_t, std::string> g_names;
 // The ped each name key was found to be: by its name, or by who was speaking when two of its lines showed (g_votes). A
@@ -424,8 +424,8 @@ void start(HMODULE module) {
                        : ", but not those with a speaker's (its bytes differ from build 1.0.2.1's): the game's conversations are not read",
          watched);
     if (speakerHook) {
-        g_names = textfile::readKeyed<uint32_t>(g_dir + L"\\ViceVersa.speakers.txt");
-        logf("game lines: %zu speakers' names (ViceVersa.speakers.txt)%s", g_names.size(),
+        g_names = textfile::readKeyed<uint32_t>(g_dir + L"\\VoiceCity.speakers.txt");
+        logf("game lines: %zu speakers' names (VoiceCity.speakers.txt)%s", g_names.size(),
              g_names.empty() ? ": a conversation's line goes to the ped speaking as it shows, until two of a speaker's agree" : "");
     }
 }

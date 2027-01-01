@@ -120,7 +120,7 @@ void load() {
                     "Lucia, a woman in her thirties: sharp, quick with a joke, stubborn and loyal; she does not suffer fools, "
                     "and she is in this with Jason all the way.",
                     "{you} is the person closest to her, her partner: they have been through a lot together and talk like it.");
-    std::istringstream in(readFile(g_dir + L"\\ViceVersa.characters.txt"));
+    std::istringstream in(readFile(g_dir + L"\\VoiceCity.characters.txt"));
     std::string line;
     size_t withModels = 0;
     while (std::getline(in, line)) {
@@ -133,7 +133,7 @@ void load() {
             if (x.voice == c.voice) x = c, c.voice = 0;  // a line of the file replaces the built-in one
         if (c.voice) g_all.push_back(c);
     }
-    logf("characters: %zu known by voice, %zu of them by model too (ViceVersa.characters.txt)", g_all.size(), withModels);
+    logf("characters: %zu known by voice, %zu of them by model too (VoiceCity.characters.txt)", g_all.size(), withModels);
 }
 
 const Character* of(uint32_t voice) {
@@ -145,7 +145,7 @@ const Character* of(uint32_t voice) {
 
 std::vector<std::string> vocabulary(const std::string& npcName) {
     std::vector<std::string> v;
-    // Not every character: ViceVersa.characters.txt's "Kyle" and "Store Clerk" would let names::correct hear a name in
+    // Not every character: VoiceCity.characters.txt's "Kyle" and "Store Clerk" would let names::correct hear a name in
     // every other word.
     for (bool male : {true, false})
         if (const Character* c = of(voices::playerVoice(male))) {

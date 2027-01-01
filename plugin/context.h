@@ -1,4 +1,4 @@
-// Extra context for the model (extra_context=1 in ViceVersa.llm.ini, OFF by default): the day and month, how hurt the player and the
+// Extra context for the model (extra_context=1 in VoiceCity.llm.ini, OFF by default): the day and month, how hurt the player and the
 // NPC look, a fistfight, an explosion nearby. live.cpp reads the numbers from the game (natives of the ViceHook SDK, not yet run in game);
 // everything that turns them into sentences is here, with no game calls, and is tested offline (llmtest).
 #pragma once

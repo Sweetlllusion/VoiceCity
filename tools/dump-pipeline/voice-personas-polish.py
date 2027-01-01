@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rewrites ViceVersa.personas.txt in place, by hand-made rules (no model): breaks up the phrases the generator
+"""Rewrites VoiceCity.personas.txt in place, by hand-made rules (no model): breaks up the phrases the generator
 (voice-personas3.py) repeats, and puts a share of the old, curt temperaments back.
 
 What it found in the 653 personas of the first v3 run: "and when cornered" in 170, "and when pressed" in 122,
@@ -11,7 +11,7 @@ What it found in the 653 personas of the first v3 run: "and when cornered" in 17
     just not all of them.
 The text is edited, not regenerated: names, ages and roles stay as they were.
 
-    python tools/dump-pipeline/voice-personas-polish.py <mods>/ViceVersa.personas.txt <mods>/ViceVersa.voiceprofiles.jsonl
+    python tools/dump-pipeline/voice-personas-polish.py <mods>/VoiceCity.personas.txt <mods>/VoiceCity.voiceprofiles.jsonl
 """
 import hashlib, json, re, sys
 

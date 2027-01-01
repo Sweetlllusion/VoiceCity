@@ -2,11 +2,11 @@
 
 ## What you are installing
 
-Vice Versa has one piece that runs **inside the game** and several optional pieces that run **beside it**:
+Voice City has one piece that runs **inside the game** and several optional pieces that run **beside it**:
 
 | Piece | Runs where | Required? |
 |---|---|---|
-| `ViceVersa.asi`, the plugin | inside the game process (loaded by ViceHook) | yes |
+| `VoiceCity.asi`, the plugin | inside the game process (loaded by ViceHook) | yes |
 | A language model server | a program on your PC, another PC, or a hosted API | for AI answers (without it the mod plays the game's recorded lines) |
 | A speech-to-text server | a program on your PC | only to talk with your voice |
 | A text-to-speech server | a program on your PC | only for spoken free answers (without it the free words are shown as subtitles) |
@@ -36,10 +36,10 @@ By hand:
 2. Put an API key in `.env`, then run
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\vice-versa.ps1 -Provider deepseek -NoLaunch
+   powershell -ExecutionPolicy Bypass -File scripts\voice-city.ps1 -Provider deepseek -NoLaunch
    ```
 
-   This writes `ViceVersa.llm.ini` in your mods folder. (`-Provider` can be `deepseek`, `openai`, `claude`, `groq`, `mistral`,
+   This writes `VoiceCity.llm.ini` in your mods folder. (`-Provider` can be `deepseek`, `openai`, `claude`, `groq`, `mistral`,
    `openrouter`, or `local` / `remote` / `custom` once you configured a server.)
 3. Check it: `powershell -ExecutionPolicy Bypass -File scripts\doctor.ps1 -Probe`.
 4. Start the game, lock on to a pedestrian with LT, and use the LT menu. The model answers; subtitles show the words.

@@ -1,7 +1,7 @@
-// The conversation log: ViceVersa.conversations.jsonl, one JSON object a line, one line per event of a conversation with an NPC
+// The conversation log: VoiceCity.conversations.jsonl, one JSON object a line, one line per event of a conversation with an NPC
 // (a scene starts, a turn is played, an act is done or refused, the scene ends). It is for reading what happened during or after a
 // run: who the NPC was and where, what you said, what it answered and how, how long the model took, what it decided to do. The
-// readable form is tools\conversations.py. It does not replace ViceVersa.log (the engine's own account) or ViceVersa.dialogue.txt
+// readable form is tools\conversations.py. It does not replace VoiceCity.log (the engine's own account) or VoiceCity.dialogue.txt
 // (one line a turn). Nothing here calls the game.
 #pragma once
 
@@ -40,12 +40,12 @@ void write(const Event& e);
 // A scene number, new for each conversation (a scene ends when the LT menu leaves the NPC, a quiet while, or the NPC goes).
 int nextScene();
 
-// The model's passes: ViceVersa.passes.jsonl, next to the conversation log and on when it is. One line a request to the model,
+// The model's passes: VoiceCity.passes.jsonl, next to the conversation log and on when it is. One line a request to the model,
 // with the whole request body as sent and the whole response as it came back (the key is a header, never in either). A turn
 // event names its pass ("pass": the request's id); the launcher's Live tab opens it when you click the answer. The file is set
-// aside as ViceVersa.passes.old.jsonl when it passes 32 MB at a session's start.
+// aside as VoiceCity.passes.old.jsonl when it passes 32 MB at a session's start.
 void writePass(const Event& e);
-// ViceVersa.prompt.txt: the system prompt as last sent, written when it changes (the launcher's Prompts tab shows it).
+// VoiceCity.prompt.txt: the system prompt as last sent, written when it changes (the launcher's Prompts tab shows it).
 void writePrompt(const std::string& system);
 
 }  // namespace convlog

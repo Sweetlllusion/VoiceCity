@@ -1,8 +1,8 @@
 'use strict';
 // MEMORY, in two views that are kept apart on purpose:
-//   People: who remembers you. The roster (ViceVersa.roster.jsonl, long_term_memory=1): one record per NPC you finished a scene with, and
-//           the notes of the story characters (ViceVersa.memory.txt lines "char:<name>").
-//   Places: what happened where. Street rumours (ViceVersa.memory.txt "street" lines: a place, a time, a position) and the spots where
+//   People: who remembers you. The roster (VoiceCity.roster.jsonl, long_term_memory=1): one record per NPC you finished a scene with, and
+//           the notes of the story characters (VoiceCity.memory.txt lines "char:<name>").
+//   Places: what happened where. Street rumours (VoiceCity.memory.txt "street" lines: a place, a time, a position) and the spots where
 //           people were seen (the roster's spots, where a respawned NPC may come back). A rumour belongs to no one: whoever you talk to
 //           later may have heard of it, by distance and age.
 // Reading is always possible; changes are refused (by the main process too) while the game runs, because the plugin owns the files then.
@@ -134,7 +134,7 @@ Tabs.memory = (() => {
 
     // Street rumours, grouped by street.
     const all = rumours().slice().reverse();
-    box.append(UI.h('h4', {}, `Street rumours (${all.length}) · ViceVersa.memory.txt`));
+    box.append(UI.h('h4', {}, `Street rumours (${all.length}) · VoiceCity.memory.txt`));
     if (!all.length) box.append(UI.h('div', { class: 'end' }, 'No rumours yet. One is made when you do something violent during a conversation.'));
     const groups = new Map();
     for (const l of all) { const k = l.where || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); }
@@ -155,7 +155,7 @@ Tabs.memory = (() => {
     }
 
     // The spots where people were seen.
-    box.append(UI.h('h4', {}, `Places where people were seen (${data.spots.length}) · ViceVersa.roster.jsonl`));
+    box.append(UI.h('h4', {}, `Places where people were seen (${data.spots.length}) · VoiceCity.roster.jsonl`));
     box.append(UI.h('div', { class: 'sub' }, 'Where an NPC you talked to for long may come back (respawn_npcs). Collected while long_term_memory is on.'));
     if (!data.spots.length) box.append(UI.h('div', { class: 'end' }, 'No places yet.'));
     for (const s of data.spots.slice().reverse()) {

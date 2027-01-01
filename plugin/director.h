@@ -1,4 +1,4 @@
-// The dialogue director: what Vice Versa tells the language model about a street encounter, and how it
+// The dialogue director: what Voice City tells the language model about a street encounter, and how it
 // reads the answer. The model can't make anyone say free text: the NPC answers with one of its recorded voice
 // lines, and your two next choices are text labels the game already has, each with a line of your
 // character's voice. A grammar holds the model's answer to those lists. Nothing here calls the game.
@@ -115,7 +115,7 @@ int toneFit(const std::string& line, const std::string& mood);
 // A mood on the kind side: friendly, warm, flirty, amused, excited (one may follow you; the roster keeps it as friendly).
 bool kindMood(const std::string& mood);
 // The manners a mood is spoken in, best first, null-terminated: the voice's clip of the first one it has
-// (ViceVersa.refs\moods\<voice>.<manner>.wav, tools/build-data/make_refs.py --moods) is the line's reference.
+// (VoiceCity.refs\moods\<voice>.<manner>.wav, tools/build-data/make_refs.py --moods) is the line's reference.
 const char* const* moodClips(const std::string& mood);
 // The first message of a scene, on its own: who the passer-by is, their lines, what they remember.
 std::string sceneMessage(const Mind& m, const You& you);

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Checks a Vice Versa install and says what works, what is missing, and what to do next.
+    Checks a Voice City install and says what works, what is missing, and what to do next.
 
 .DESCRIPTION
     Read-only: it changes nothing. It looks at the mods folder (plugin, ViceHook, inis), the language model (provider, key, is the
@@ -14,7 +14,7 @@
     Also send one tiny request to the language model (a few tokens) to prove the key, the model name and the address work.
 
 .PARAMETER ModsDir
-    The mods folder (default: vice-versa.config.json, then the first of larp, victory, darner).
+    The mods folder (default: voice-city.config.json, then the first of larp, victory, darner).
 
 .EXAMPLE
     .\doctor.ps1
@@ -30,7 +30,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 
-$Config = Get-ViceVersaConfig
+$Config = Get-VoiceCityConfig
 if (-not $ModsDir) { $ModsDir = Get-ModsDir $Config }
 $script:Problems = 0
 $script:Warnings = 0
@@ -77,36 +77,38 @@ function Test-Http([string] $Url) {
 }
 
 Write-Host ''
-Write-Host '  Vice Versa - doctor' -ForegroundColor Cyan
+Write-Host '  Voice City - doctor' -ForegroundColor Cyan
 Write-Host ('  ' + ('-' * 60)) -ForegroundColor DarkGray
 
 # ---------------------------------------------------------------------------
 Write-Section '1. The plugin and the mods folder'
 if (-not (Test-Path -LiteralPath $ModsDir)) {
     Write-Bad "no mods folder at $ModsDir"
-    Add-Next 'Set "modsDir" in vice-versa.config.json to the folder that holds ViceHook.dll (docs/installing.md).'
+    Add-Next 'Set "modsDir" in voice-city.config.json to the folder that holds ViceHook.dll (docs/installing.md).'
 } else {
     Write-Ok "mods folder: $ModsDir"
     if (Test-Path -LiteralPath (Join-Path $ModsDir 'ViceHook.dll')) { Write-Ok 'ViceHook.dll is there' }
     else { Write-Warn 'no ViceHook.dll in this folder: is it the loader''s mods folder?'; Add-Next 'Check "modsDir": it must be the folder your loader reads plugins from.' }
-    if (Test-Path -LiteralPath (Join-Path $ModsDir 'ViceVersa.asi')) { Write-Ok 'ViceVersa.asi is installed' }
-    else { Write-Bad 'ViceVersa.asi is not in the mods folder'; Add-Next 'Build the plugin (docs/building.md) and copy ViceVersa.asi into the mods folder, or run scripts\setup.ps1.' }
-    if (Test-Path -LiteralPath (Join-Path $ModsDir 'SpeechWatch.asi')) {
-        Write-Bad 'the old SpeechWatch.asi is still there: two copies of the mod would both run'
-        Add-Next 'Run scripts\migrate-from-speechwatch.ps1 (it retires the old plugin and renames your files).'
+    if (Test-Path -LiteralPath (Join-Path $ModsDir 'VoiceCity.asi')) { Write-Ok 'VoiceCity.asi is installed' }
+    else { Write-Bad 'VoiceCity.asi is not in the mods folder'; Add-Next 'Build the plugin (docs/building.md) and copy VoiceCity.asi into the mods folder, or run scripts\setup.ps1.' }
+    foreach ($name in 'ViceVersa', 'SpeechWatch') {
+        if (Test-Path -LiteralPath (Join-Path $ModsDir "$name.asi")) {
+            Write-Bad "the old $name.asi is still there: remove it"
+            Add-Next 'Run scripts\migrate-from-old-name.ps1 (it retires the old plugin and renames your files).'
+        }
     }
-    $old = @(Get-ChildItem -LiteralPath $ModsDir -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'SpeechWatch.*' -and $_.Name -notlike '*.asi*' })
-    if ($old.Count -gt 0) { Write-Info "$($old.Count) file(s) still carry the old name SpeechWatch.* (the plugin renames them when it loads)" }
+    $old = @(Get-ChildItem -LiteralPath $ModsDir -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(ViceVersa|SpeechWatch)\.' -and $_.Name -notlike '*.asi*' })
+    if ($old.Count -gt 0) { Write-Info "$($old.Count) file(s) still carry an old name (the plugin renames them when it loads)" }
 }
 
 # ---------------------------------------------------------------------------
 Write-Section '2. The language model'
-$llmIni = Join-Path $ModsDir 'ViceVersa.llm.ini'
+$llmIni = Join-Path $ModsDir 'VoiceCity.llm.ini'
 $llm = Read-IniFile $llmIni
 $level1 = $false
 if (-not (Test-Path -LiteralPath $llmIni)) {
-    Write-Warn 'no ViceVersa.llm.ini yet (the plugin writes it the first time the game starts with it)'
-    Add-Next 'Choose a model: scripts\setup.ps1, or scripts\vice-versa.ps1 -Provider deepseek -NoLaunch (docs/language-models.md).'
+    Write-Warn 'no VoiceCity.llm.ini yet (the plugin writes it the first time the game starts with it)'
+    Add-Next 'Choose a model: scripts\setup.ps1, or scripts\voice-city.ps1 -Provider deepseek -NoLaunch (docs/language-models.md).'
 } else {
     $provider = if ($llm['provider']) { $llm['provider'].ToLower() } else { 'llama' }
     if ($provider -eq 'local') { $provider = 'llama' }
@@ -120,7 +122,7 @@ if (-not (Test-Path -LiteralPath $llmIni)) {
     }
     $local = @('llama', 'ollama', 'lmstudio')
     if (-not $defaults.ContainsKey($provider)) {
-        Write-Bad "unknown provider '$provider' in ViceVersa.llm.ini"
+        Write-Bad "unknown provider '$provider' in VoiceCity.llm.ini"
     } else {
         $base = if ($llm['base_url']) { $llm['base_url'].TrimEnd('/') } else { $defaults[$provider][0] }
         $model = if ($llm['model']) { $llm['model'] } else { $defaults[$provider][1] }
@@ -131,8 +133,8 @@ if (-not (Test-Path -LiteralPath $llmIni)) {
         $needModel = @('ollama', 'lmstudio', 'openrouter', 'custom') -contains $provider
         $ready = $true
         if (-not $base) { Write-Bad 'provider custom needs base_url='; $ready = $false }
-        if ($needModel -and -not $model) { Write-Bad "provider $provider needs model= in ViceVersa.llm.ini"; $ready = $false }
-        if ($needKey -and -not $key) { Write-Bad "provider $provider needs api_key= (put the key in .env, then run scripts\vice-versa.ps1 -Provider $provider -NoLaunch)"; $ready = $false }
+        if ($needModel -and -not $model) { Write-Bad "provider $provider needs model= in VoiceCity.llm.ini"; $ready = $false }
+        if ($needKey -and -not $key) { Write-Bad "provider $provider needs api_key= (put the key in .env, then run scripts\voice-city.ps1 -Provider $provider -NoLaunch)"; $ready = $false }
         if ($provider -eq 'llama' -and -not $key -and $base -match '127\.0\.0\.1|localhost') { Write-Info 'no api_key yet: scripts\start-llm-server.ps1 makes one on its first run' }
         if ($ready -and $local -contains $provider -or ($ready -and $base -match '127\.0\.0\.1|localhost')) {
             if (Test-Tcp $base) { Write-Ok "the server answers on $base" }
@@ -180,13 +182,13 @@ if (-not (Test-Path -LiteralPath $llmIni)) {
 
 # ---------------------------------------------------------------------------
 Write-Section '3. Voice (optional): speech in and out'
-$voiceIni = Join-Path $ModsDir 'ViceVersa.voice.ini'
+$voiceIni = Join-Path $ModsDir 'VoiceCity.voice.ini'
 $voice = Read-IniFile $voiceIni
 $level2 = $false
-$refsDir = Join-Path $ModsDir 'ViceVersa.refs'
+$refsDir = Join-Path $ModsDir 'VoiceCity.refs'
 if (-not (Test-Path -LiteralPath $voiceIni)) {
-    Write-Info 'no ViceVersa.voice.ini: voice is off. NPCs answer in free words shown as subtitles; nothing is spoken and you cannot talk into a microphone (docs/voice.md to add voice)'
-    Add-Next 'Optional: add a voice (docs/voice.md): copy config\ViceVersa.voice.ini.sample to ViceVersa.voice.ini and set up a speech server.'
+    Write-Info 'no VoiceCity.voice.ini: voice is off. NPCs answer in free words shown as subtitles; nothing is spoken and you cannot talk into a microphone (docs/voice.md to add voice)'
+    Add-Next 'Optional: add a voice (docs/voice.md): copy config\VoiceCity.voice.ini.sample to VoiceCity.voice.ini and set up a speech server.'
 } elseif ($voice['enabled'] -eq '0') {
     Write-Info 'voice is switched off (enabled=0)'
 } else {
@@ -212,10 +214,10 @@ if (-not (Test-Path -LiteralPath $voiceIni)) {
         $hasMale = Test-Path -LiteralPath (Join-Path $refsDir 'default_male.wav')
         $hasFemale = Test-Path -LiteralPath (Join-Path $refsDir 'default_female.wav')
         if ($refs.Count -eq 0) {
-            Write-Warn 'audiocpp text-to-speech clones a voice from a recording, and ViceVersa.refs holds none: NPCs would have no voice to speak with'
+            Write-Warn 'audiocpp text-to-speech clones a voice from a recording, and VoiceCity.refs holds none: NPCs would have no voice to speak with'
             Add-Next 'Give the NPCs a voice: scripts\install-default-voices.ps1 -Male a.wav -MaleText "..." -Female b.wav -FemaleText "..." (docs/voice.md), or use tts_provider=openai with named voices.'
         } else {
-            Write-Ok "$($refs.Count) reference voice(s) in ViceVersa.refs"
+            Write-Ok "$($refs.Count) reference voice(s) in VoiceCity.refs"
             if (-not $hasMale -or -not $hasFemale) { Write-Warn 'default_male.wav / default_female.wav are missing: a voice without a reference of its own has nothing to fall back on'; Add-Next 'Add default_male / default_female references: scripts\install-default-voices.ps1.' }
         }
     } elseif ($ttsOn) {
@@ -228,13 +230,13 @@ if (-not (Test-Path -LiteralPath $voiceIni)) {
 # ---------------------------------------------------------------------------
 Write-Section '4. Data made from your own game (optional, never shared)'
 $data = @(
-    @('ViceVersa.voices.txt',    'which voice a pedestrian has: without it NPCs have no real voice identity (no cloning of their own voice, no persona per voice)'),
-    @('ViceVersa.lines.txt',     'subtitles of the game''s recorded lines'),
-    @('ViceVersa.personas.txt',  'a persona per voice (without it each pedestrian gets an invented persona)'),
-    @('ViceVersa.names.txt',     'names of speech contexts in the log'),
-    @('ViceVersa.pednames.txt',  'ped model names: age and trade of a pedestrian from its model'),
-    @('ViceVersa.streets.txt',   'street names in the scene description'),
-    @('ViceVersa.places.txt',    'what an interior is (a bar, a bank...)')
+    @('VoiceCity.voices.txt',    'which voice a pedestrian has: without it NPCs have no real voice identity (no cloning of their own voice, no persona per voice)'),
+    @('VoiceCity.lines.txt',     'subtitles of the game''s recorded lines'),
+    @('VoiceCity.personas.txt',  'a persona per voice (without it each pedestrian gets an invented persona)'),
+    @('VoiceCity.names.txt',     'names of speech contexts in the log'),
+    @('VoiceCity.pednames.txt',  'ped model names: age and trade of a pedestrian from its model'),
+    @('VoiceCity.streets.txt',   'street names in the scene description'),
+    @('VoiceCity.places.txt',    'what an interior is (a bar, a bank...)')
 )
 $have = 0
 foreach ($d in $data) {
@@ -243,7 +245,7 @@ foreach ($d in $data) {
 }
 $refCount = 0
 if (Test-Path -LiteralPath $refsDir) { $refCount = @(Get-ChildItem -LiteralPath $refsDir -Filter *.wav -ErrorAction SilentlyContinue).Count }
-$hasVoices = Test-Path -LiteralPath (Join-Path $ModsDir 'ViceVersa.voices.txt')
+$hasVoices = Test-Path -LiteralPath (Join-Path $ModsDir 'VoiceCity.voices.txt')
 $level3 = $hasVoices -and $refCount -gt 20
 
 # ---------------------------------------------------------------------------

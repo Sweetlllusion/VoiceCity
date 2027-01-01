@@ -136,7 +136,7 @@ uint64_t mix(uint64_t& s) {  // splitmix64
     z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
     return z ^ (z >> 31);
 }
-// The same draw from a list that may come from ViceVersa.prompts.txt (prompts.h): with the built-in list the result is what it always was.
+// The same draw from a list that may come from VoiceCity.prompts.txt (prompts.h): with the built-in list the result is what it always was.
 const char* pickOf(uint64_t& s, const std::vector<std::string>& list) {
     return list[mix(s) % list.size()].c_str();
 }
@@ -189,7 +189,7 @@ std::vector<std::string> moodNames() {
 }  // namespace
 
 std::string persona(uint64_t seed, bool male, const char* role, const char* ageBand) {
-    // Names, trades (with the ages each may be) and traits come from prompts.h: the built-in lists, or ViceVersa.prompts.txt. With the
+    // Names, trades (with the ages each may be) and traits come from prompts.h: the built-in lists, or VoiceCity.prompts.txt. With the
     // built-in lists the draw is what it was before they could be edited (llmtest keeps a hash of 600 of them).
     static const char* const kAges[] = {"twenties", "thirties", "forties", "fifties", "sixties", "seventies"};
     const std::vector<prompts::Trade> kWho = prompts::trades();

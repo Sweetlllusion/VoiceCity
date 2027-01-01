@@ -3,12 +3,12 @@
 
 The game's own interior name hash is not a joaat of any name: tested against the 12,994 display names, shell names,
 room names and sample models of the 1,706 interiors, in 32 and 64 bits, nothing matched. So the join is geometric
-instead: the mod writes "<name hash> <x> <y> <z>" into ViceVersa.places.seen.txt (one line per interior per session,
+instead: the mod writes "<name hash> <x> <y> <z>" into VoiceCity.places.seen.txt (one line per interior per session,
 plugin/scene.cpp), and the interior catalog from `sixng interior-export --list` says which MLO stands there. The
-catalog is read from an interiors_list.json; the answer is written into ViceVersa.places.txt.
+catalog is read from an interiors_list.json; the answer is written into VoiceCity.places.txt.
 
-    python name-places.py --seen <mods>/ViceVersa.places.seen.txt --catalog interiors_list.json \
-                          --places <mods>/ViceVersa.places.txt [--dry-run] [--selftest]
+    python name-places.py --seen <mods>/VoiceCity.places.seen.txt --catalog interiors_list.json \
+                          --places <mods>/VoiceCity.places.txt [--dry-run] [--selftest]
 
 A place line is "<hash> <words>", the words being what the model is told: "you are in <words>". A display name like
 tw4_26_lok_1_gfa_lok1_shl is turned into a generic phrase ("a liquor store") by the keyword table below; anything

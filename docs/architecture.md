@@ -1,6 +1,6 @@
 # Architecture
 
-Vice Versa is a ViceHook plugin: a DLL loaded into the game process, called every frame from a script fiber and on key events.
+Voice City is a ViceHook plugin: a DLL loaded into the game process, called every frame from a script fiber and on key events.
 Everything slow (HTTP, audio, file scans) runs on worker threads; the fiber only reads results and calls the game.
 
 ```
@@ -21,7 +21,7 @@ Everything slow (HTTP, audio, file scans) runs on worker threads; the fiber only
 
 | Layer | Modules | Role |
 |---|---|---|
-| Entry | `viceversa.cpp`, `instance.*`, `config.*`, `textfile.h`, `migrate.*`, `log.*`, `remote.*`, `trace.*` | plugin lifecycle, one live copy per game (a loader may map the plugin twice), ini reading/writing (`textfile.h` reads every text file the mod and the player write: ini keys, tables, lines of any length, Notepad's byte order mark skipped), SpeechWatch→Vice Versa file migration, the log, a command file for unattended tests, ViceHook traces |
+| Entry | `voicecity.cpp`, `instance.*`, `config.*`, `textfile.h`, `migrate.*`, `log.*`, `remote.*`, `trace.*` | plugin lifecycle, one live copy per game (a loader may map the plugin twice), ini reading/writing (`textfile.h` reads every text file the mod and the player write: ini keys, tables, lines of any length, Notepad's byte order mark skipped), file migration from the old names, the log, a command file for unattended tests, ViceHook traces |
 | The game | `game.h`, `natives.h`, `text.h`, `targets.*`, `npc.*`, `speech.*`, `choices.*`, `ltmenu.*`, `characters.*`, `charline.h`, `names.h`, `voices.*`, `pedvoice.*`, `ambient.*`, `ambientfile.*`, `gamelines.*` | the natives the mod uses (by id) and the game's string hash, lock-on target, the watched NPCs, how a recorded line is asked for, the LT menu slots, story characters (and their file's line format), which voice a ped has (and, read from the game's memory, which voice and take it is saying), the words of the game's own ambient lines (`ambientfile.*`: their 400,000-line file as a sorted index over one buffer), the game's own conversations as its subtitles show them (and the voice each gives its speakers) |
 | The moment | `scene.*`, `live.*`, `describe.h`, `context.*` | who the ped is and where/when it is, what it and the player are doing, weather, nearby people; wording for it (pure functions, tested offline) |
 | Dialogue | `director.*`, `mind.*`, `prompts.*`, `turn.*`, `model.*` | the prompt (persona, scene, notes, rules), the answer parser/repairer (one `|`-separated line), what a turn does |
@@ -48,8 +48,8 @@ are the thin layer around them. A rule that can be decided without the game goes
 5. **The answer.** `director` parses/repairs the eight fields (a JSON object, or a line of bars: `answer_format`): *line*,
    *mood*, *act*, *face* (a recorded line played silently under the words, for the face and arms), and the two replies you may
    choose next. A reply that is late or unreadable falls back to a recorded line (or a fallback line). With
-   `conversation_log=1`, `convlog` writes the whole request and response to `ViceVersa.passes.jsonl` and the system prompt to
-   `ViceVersa.prompt.txt`.
+   `conversation_log=1`, `convlog` writes the whole request and response to `VoiceCity.passes.jsonl` and the system prompt to
+   `VoiceCity.prompt.txt`.
 6. **The world reacts.** `vox` has the TTS speak the words in the NPC's voice (`audio`), `subtitle` shows them, `actor` moves
    the mouth, faces you, hushes the crowd and performs the act, `ltmenu` fills the two menu slots, `convlog` writes the turn.
 7. **The scene ends** when you walk away: notes go to `mind` / `roster`, `chronicle` may record a rumour, `reflect` may summarise
@@ -60,18 +60,18 @@ are the thin layer around them. A rule that can be decided without the game goes
 `npc` watches a ped; `voices::identify` names its voice once (then remembers it while the ped exists), in this order:
 
 1. **A story voice**: one of the game's own conversations (a mission's, a street encounter's) that has a clip of its
-   recordings in `ViceVersa.refs\story`. Its id is the game's hash of its voice name (`text::joaat("cal")`). It is
+   recordings in `VoiceCity.refs\story`. Its id is the game's hash of its voice name (`text::joaat("cal")`). It is
    the voice the game's memory holds for the ped (`pedvoice`), else, when the memory holds none, the voice name a
    mission gave the ped (`gamelines`, from `ADD_PED_TO_CONVERSATION`), else its model (`characters::voiceOfModel`).
-2. **An ambient voice of the index** (`ViceVersa.voices.txt`): the voices whose repertoire is nearest the ped's answers
+2. **An ambient voice of the index** (`VoiceCity.voices.txt`): the voices whose repertoire is nearest the ped's answers
    to ~290 probe contexts. The voice the game's memory holds overrules them when it is one of the index (it settles
    twins). Then only the candidates of the ped's sex, then those that fit its relationship group, then one of them by
    the ped's handle, given to the ped (`SET_AMBIENT_VOICE_NAME`) when it is a guess.
 
 `mind` then makes the persona: a story character (`characters::find`: Jason, Lucia and the briefs of
-`ViceVersa.characters.txt`, by voice, else by model) is who the game says; anyone else is the same person as last time
-(`roster`), else the persona written for its voice (`ViceVersa.personas.txt`), else an invented passer-by (`director`).
-The `voices:` and `characters:` lines of `ViceVersa.log` say which way each was found. More:
+`VoiceCity.characters.txt`, by voice, else by model) is who the game says; anyone else is the same person as last time
+(`roster`), else the persona written for its voice (`VoiceCity.personas.txt`), else an invented passer-by (`director`).
+The `voices:` and `characters:` lines of `VoiceCity.log` say which way each was found. More:
 [voice.md](voice.md#mission-and-story-voices); the files, [data-files.md](data-files.md); how the briefs are written,
 [tools/build-data/README.md](../tools/build-data/README.md#briefs-for-the-storys-characters).
 
@@ -90,10 +90,10 @@ that the same 600 invented personas are generated, bit for bit, so a change to t
   is warned about in the log (`llm::inClear`). JSON nesting is
   bounded (`json.cpp`); audio goes through miniaudio's decoder after a size check (`audio.cpp`). API keys are never
   logged: the log says "API key set", and the pass log holds bodies, not headers.
-- The frame's cost is watched: when a tick took over 4 ms in the last minute, `ViceVersa.log` says so (`frame: ...`,
-  `viceversa.cpp`). A frame at 30 fps is 33 ms.
+- The frame's cost is watched: when a tick took over 4 ms in the last minute, `VoiceCity.log` says so (`frame: ...`,
+  `voicecity.cpp`). A frame at 30 fps is 33 ms.
 - A late answer is dropped for the turn it belonged to (`model`).
-- A reload (Insert) runs the plugin's unload handler (ViceHook's `unloadHandlerRegister`, `viceversa.cpp`): the copy gives
+- A reload (Insert) runs the plugin's unload handler (ViceHook's `unloadHandlerRegister`, `voicecity.cpp`): the copy gives
   up its claim to the game, so the next copy runs (`instance.h`), and tells its threads (audio, the model link, the ambient
   read) to stop. Each is a `std::thread`, which holds the DLL until its function returns (the C runtime's
   `_beginthreadex`), so no code is unmapped under one. None may end itself with `ExitThread`: that reference would stay.

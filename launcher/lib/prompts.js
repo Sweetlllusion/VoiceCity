@@ -1,5 +1,5 @@
 'use strict';
-// ViceVersa.prompts.txt (prompts.cpp): "[section]" headings, one line each, '#' comments. prompts.defaults.txt (at the repo root, written by
+// VoiceCity.prompts.txt (prompts.cpp): "[section]" headings, one line each, '#' comments. prompts.defaults.txt (at the repo root, written by
 // llmtest --write-prompt-defaults) is the built-in text in the same format. The Prompts tab shows the defaults and writes only what differs.
 
 function parse(text) {
@@ -27,7 +27,7 @@ function parse(text) {
 
 // The text of a prompts file that holds the sections of `edited` ({name: [lines]}) that differ from `defaults` and have a line.
 function serialize(defaults, edited) {
-  const out = ['# ViceVersa.prompts.txt: written by the launcher\'s Prompts tab. A section here replaces the built-in one; delete it to go back.'];
+  const out = ['# VoiceCity.prompts.txt: written by the launcher\'s Prompts tab. A section here replaces the built-in one; delete it to go back.'];
   for (const name of defaults.order) {
     const mine = (edited[name] || []).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
     const base = defaults.sections[name] || [];

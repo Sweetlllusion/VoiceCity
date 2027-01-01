@@ -1,8 +1,8 @@
-# Starts a local language model for Vice Versa: llama.cpp's llama-server on 127.0.0.1 (this PC only, no web page).
+# Starts a local language model for Voice City: llama.cpp's llama-server on 127.0.0.1 (this PC only, no web page).
 #
-# Everything specific to your PC is in vice-versa.config.json ("llm": exe, model, port, args; see
-# vice-versa.config.example.json and docs/language-models.md). It takes requests only with an API key: the first
-# run makes a random key and writes it as api_key= in ViceVersa.llm.ini, where the mod reads it; the server gets it
+# Everything specific to your PC is in voice-city.config.json ("llm": exe, model, port, args; see
+# voice-city.config.example.json and docs/language-models.md). It takes requests only with an API key: the first
+# run makes a random key and writes it as api_key= in VoiceCity.llm.ini, where the mod reads it; the server gets it
 # from its environment (LLAMA_API_KEY), not from the command line. --cors-origins localhost also turns away
 # requests that web pages send. It runs below normal priority, so the game keeps the CPU first.
 #
@@ -11,22 +11,22 @@
 param([int] $Port = 0, [switch] $NewKey)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
-$config = Get-ViceVersaConfig
+$config = Get-VoiceCityConfig
 
 $exe = [string] (Get-ConfigValue $config 'llm' 'exe' '')
 $model = [string] (Get-ConfigValue $config 'llm' 'model' '')
 if ($Port -le 0) { $Port = [int] (Get-ConfigValue $config 'llm' 'port' 8089) }
 if (-not $exe -or -not $model) {
-    Write-Host 'Set "llm.exe" (llama-server.exe) and "llm.model" (a .gguf file) in vice-versa.config.json: see docs/language-models.md.'
+    Write-Host 'Set "llm.exe" (llama-server.exe) and "llm.model" (a .gguf file) in voice-city.config.json: see docs/language-models.md.'
     Read-Host 'Enter to close' | Out-Null
     exit 1
 }
 if (-not (Test-Path -LiteralPath $exe)) { Write-Host "No $exe"; Read-Host 'Enter to close' | Out-Null; exit 1 }
 if (-not (Test-Path -LiteralPath $model)) { Write-Host "No model file at $model"; Read-Host 'Enter to close' | Out-Null; exit 1 }
 
-$ini = Join-Path (Get-ModsDir $config) 'ViceVersa.llm.ini'
+$ini = Join-Path (Get-ModsDir $config) 'VoiceCity.llm.ini'
 
-# The API key: the one in ViceVersa.llm.ini, or a new one written there.
+# The API key: the one in VoiceCity.llm.ini, or a new one written there.
 $lines = @()
 if (Test-Path -LiteralPath $ini) { $lines = @(Get-Content -LiteralPath $ini) }
 $key = $null
@@ -37,7 +37,7 @@ if ($NewKey -or -not $key) {
     $key = New-RandomKey
     if ($lines.Count -eq 0) {
         # The mod writes this file at its first start; before that, the same defaults.
-        $lines = @('# Vice Versa''s language model. provider= picks who answers:',
+        $lines = @('# Voice City''s language model. provider= picks who answers:',
                    '#   llama      this PC''s llama-server, the default, at http://127.0.0.1:8089/v1',
                    '#   ollama, lmstudio, openai, deepseek, openrouter, claude, groq, mistral, custom',
                    '# A hosted provider needs api_key=. model= and base_url= override the provider''s own.',
@@ -58,7 +58,7 @@ if ($NewKey -or -not $key) {
 }
 
 # The server's own options: "llm.args" in the config replaces these. --reasoning off needs a recent llama.cpp
-# (drop it, and set reasoning=off in ViceVersa.llm.ini, for an older one).
+# (drop it, and set reasoning=off in VoiceCity.llm.ini, for an older one).
 $extra = @('-ngl', '99', '-fa', 'on', '-c', '8192', '-np', '1', '--reasoning', 'off', '--no-webui', '--cors-origins', 'localhost')
 $fromConfig = Get-ConfigValue $config 'llm' 'args'
 if ($null -ne $fromConfig) { $extra = @($fromConfig | ForEach-Object { [string] $_ }) }

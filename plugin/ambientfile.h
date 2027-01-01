@@ -1,4 +1,4 @@
-// ViceVersa.ambient.txt in memory: the words of each voice's ambient lines, looked up by voice, context name and take.
+// VoiceCity.ambient.txt in memory: the words of each voice's ambient lines, looked up by voice, context name and take.
 // No game, no thread: ambient.cpp reads the file on a thread of its own into its one Table; llmtest checks the parser
 // (testAmbientFile).
 //

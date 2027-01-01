@@ -1,6 +1,6 @@
 # Building the plugin
 
-The plugin is one C++17 project in [`plugin/`](../plugin) built with CMake and MSVC. It produces `ViceVersa.asi` (a DLL with a
+The plugin is one C++17 project in [`plugin/`](../plugin) built with CMake and MSVC. It produces `VoiceCity.asi` (a DLL with a
 different extension) and, always, `llmtest.exe`, an offline test that needs neither the game nor ViceHook.
 
 ## What you need
@@ -31,7 +31,7 @@ Outputs, in `plugin\build\Release\`:
 
 | File | What |
 |---|---|
-| `ViceVersa.asi` | the plugin: copy it to the mods folder ([installing.md](installing.md)) |
+| `VoiceCity.asi` | the plugin: copy it to the mods folder ([installing.md](installing.md)) |
 | `llmtest.exe` | the offline test: a mock model server, the persona golden hash, the migration test, hundreds of checks |
 
 ## Building without ViceHook (tests only)

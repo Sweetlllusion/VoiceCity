@@ -7,9 +7,9 @@ game had confirmed, so 209 of the 384 personas with gendered words (54%) describ
 own takes, checked 26/26 against the game's own table), names are drawn per sex, and every answer is checked for pronouns
 of the wrong sex before it is written. Meant for a LOCAL model (llama-server on 127.0.0.1): game lines never leave the PC.
 
-    python tools/dump-pipeline/voice-personas2.py --lines <mods>/ViceVersa.lines.txt --profiles <mods>/ViceVersa.voiceprofiles.jsonl \
+    python tools/dump-pipeline/voice-personas2.py --lines <mods>/VoiceCity.lines.txt --profiles <mods>/VoiceCity.voiceprofiles.jsonl \
         --base-url http://127.0.0.1:8089/v1 --key-file <file holding the server key> --model <name> \
-        --out <mods>/ViceVersa.personas.txt [--limit N] [--workers 2] [--redo-all]
+        --out <mods>/VoiceCity.personas.txt [--limit N] [--workers 2] [--redo-all]
 
 Resumable: voices written by this tool are listed in <out>.v2 and skipped (unless --redo-all); the rest are redone.
 """
@@ -146,7 +146,7 @@ def main():
     for t in ts: t.join()
     if not a.dry_run:
         with open(a.out, "w", encoding="utf-8", newline="\n") as f:
-            f.write("# Vice Versa personas: one per voice, written from the subtitles of its own takes AND the voice's measured sex/age/role.\n")
+            f.write("# Voice City personas: one per voice, written from the subtitles of its own takes AND the voice's measured sex/age/role.\n")
             f.write("# <voice 8 hex>\\t<persona>. voices::personaOf reads it; a ped whose voice is known uses it. (tools/voice-personas2.py)\n")
             for v in sorted(out):
                 f.write("%s\t%s\n" % (v, out[v]))

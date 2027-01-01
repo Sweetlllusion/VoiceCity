@@ -1,5 +1,5 @@
 # What runs without the game and without ViceHook's SDK: the offline plugin test, the generated files, the launcher's data
-# layer, the scripts' syntax and the "nothing from a game" guard. The plugin itself (ViceVersa.asi) needs ViceHook's SDK and
+# layer, the scripts' syntax and the "nothing from a game" guard. The plugin itself (VoiceCity.asi) needs ViceHook's SDK and
 # is built by hand: docs/building.md.
 name: checks
 on:
@@ -52,7 +52,7 @@ jobs:
         run: |
           set -u
           fail=0
-          if git ls-files | grep -v '^launcher/test/fixtures/' | grep -Ei '\.(wav|mp3|ogg|flac|bank|rpf)$|(^|/)ViceVersa\.(voices|lines|names|pednames|refs|roster|memory|conversations)|(^|/)\.env$|(^|/)vice-versa\.config\.json$'; then
+          if git ls-files | grep -v '^launcher/test/fixtures/' | grep -Ei '\.(wav|mp3|ogg|flac|bank|rpf)$|(^|/)VoiceCity\.(voices|lines|names|pednames|refs|roster|memory|conversations)|(^|/)\.env$|(^|/)voice-city\.config\.json$'; then
             echo "A file that looks made from a game or from your setup is tracked."; fail=1
           fi
           if git grep -nEI '(sk|sk-ant|gsk)-[A-Za-z0-9_-]{24,}|AKIA[0-9A-Z]{16}|api_key=[0-9a-f]{32,}' -- . ':!docs' ':!.github'; then

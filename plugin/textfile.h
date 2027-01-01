@@ -1,5 +1,5 @@
 // The mod's own text files: a whole file at once (read, or written all or nothing), its lines, the key = value lines of
-// its ini files (ViceVersa.llm.ini, ViceVersa.voice.ini), and the "<hex key> <words>" lines of its tables (names of
+// its ini files (VoiceCity.llm.ini, VoiceCity.voice.ini), and the "<hex key> <words>" lines of its tables (names of
 // models, scenarios and streets; the player's own looks and places). Every reader here takes a line of any length and
 // skips a UTF-8 byte order mark (Notepad's "UTF-8 with BOM"). No game, no network; llmtest checks them (testIniReader).
 #pragma once

@@ -1,5 +1,5 @@
 'use strict';
-// ViceVersa.conversations.jsonl (convlog.cpp): one JSON object a line. This groups the events into scenes (a conversation with one NPC)
+// VoiceCity.conversations.jsonl (convlog.cpp): one JSON object a line. This groups the events into scenes (a conversation with one NPC)
 // for the Live tab. Read only.
 
 function parseEvents(text) {
@@ -98,7 +98,7 @@ function stats(scenes) {
   return { scenes: scenes.length, turns, model, spoken, meanMs: model ? Math.round(ms / model) : 0 };
 }
 
-// ViceVersa.passes.jsonl (convlog.cpp): the model's pass `id` of `session`, whole, with the late answer merged in when the turn
+// VoiceCity.passes.jsonl (convlog.cpp): the model's pass `id` of `session`, whole, with the late answer merged in when the turn
 // gave up waiting for it. null when the file has no such pass.
 function findPass(text, session, id) {
   let pass = null, late = null;

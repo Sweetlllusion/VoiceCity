@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     audio.cpp-style cloning text-to-speech needs a few seconds of a voice to clone. The game's own voices cannot ship with this
-    project, so the plugin falls back to two reference voices named default_male and default_female in ViceVersa.refs. This script
+    project, so the plugin falls back to two reference voices named default_male and default_female in VoiceCity.refs. This script
     checks two recordings and installs them under those names (plus the words said in each, which cloning needs).
 
     Use recordings you have the right to clone: your own voice, a friend who agreed, or a clip whose license allows it. Do not
@@ -22,7 +22,7 @@
 .PARAMETER FemaleText
     The words said in that clip (or a .txt path).
 .PARAMETER ModsDir
-    The mods folder (default: vice-versa.config.json, then the first of larp, victory, darner).
+    The mods folder (default: voice-city.config.json, then the first of larp, victory, darner).
 
 .EXAMPLE
     .\install-default-voices.ps1 -Male .\me.wav -MaleText "The quick brown fox jumps over the lazy dog near the old harbour." -Female .\friend.wav -FemaleText .\friend.txt
@@ -35,7 +35,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
-if (-not $ModsDir) { $ModsDir = Get-ModsDir (Get-ViceVersaConfig) }
+if (-not $ModsDir) { $ModsDir = Get-ModsDir (Get-VoiceCityConfig) }
 if (-not $Male -and -not $Female) { Get-Help $MyInvocation.MyCommand.Path -Full | Out-String | Write-Host; exit 1 }
 
 # A WAV's format and length from its header (RIFF chunks), without reading it all into a decoder.
@@ -71,7 +71,7 @@ function Install-One([string] $Name, [string] $Wav, [string] $Text) {
     if ($info.Seconds -gt 20) { Write-Host "  note: $Name lasts $($info.Seconds) s; 6 to 15 s clones just as well and is faster" -ForegroundColor Yellow }
     $words = ($Text -split '\s+').Count
     if ($words / $info.Seconds -gt 5 -or $words / $info.Seconds -lt 0.8) { Write-Host "  note: $words words in $($info.Seconds) s looks off: is the text exactly what is said?" -ForegroundColor Yellow }
-    $dir = Join-Path $ModsDir 'ViceVersa.refs'
+    $dir = Join-Path $ModsDir 'VoiceCity.refs'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     Copy-Item -LiteralPath $Wav -Destination (Join-Path $dir "$Name.wav") -Force
     [IO.File]::WriteAllText((Join-Path $dir "$Name.txt"), $Text, (New-Object Text.UTF8Encoding($false)))

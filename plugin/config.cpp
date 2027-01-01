@@ -24,7 +24,7 @@ bool g_llmOn = true;
 namespace {
 
 const char kLlmIni[] =
-    "# Vice Versa's language model. provider= picks who answers:\n"
+    "# Voice City's language model. provider= picks who answers:\n"
     "#   llama      this PC's llama-server, the default, at http://127.0.0.1:8089/v1\n"
     "#   ollama, lmstudio, openai, deepseek, openrouter, claude, groq, mistral, custom\n"
     "# A hosted provider needs api_key=. model= and base_url= override the provider's own (openrouter and\n"
@@ -42,7 +42,7 @@ const char kLlmIni[] =
     "# special_models: models (hex, with commas) whose NPC keeps the game's own LT menu, as every scripted NPC (a\n"
     "# mission's, a shop's, a story character) does: the replies of ours never replace it, you talk to it with the talk\n"
     "# button all the same. The log says each NPC's model and whether the game scripts it.\n"
-    "# generic_voices: 1 lets an NPC speak free words even when the mod has no voice data of your game (no ViceVersa.voices.txt): in the\n"
+    "# generic_voices: 1 lets an NPC speak free words even when the mod has no voice data of your game (no VoiceCity.voices.txt): in the\n"
     "# server's default_male / default_female voice, or as subtitles when there is no voice server. It never applies once that data exists.\n"
     "# answer_format: how the model writes its answer. auto: one JSON object where the API can be held to JSON (deepseek, openai,\n"
     "# groq, mistral), else eight fields separated by bars; json or bars to choose. A local llama-server always uses bars (its\n"
@@ -55,14 +55,14 @@ const char kLlmIni[] =
     "# and softened by where it stands), live_context (the model is told what it is doing and what changes). 1 on, 0 off.\n"
     "acts=1\nlipsync=0\nhush=1\npositional=1\nlive_context=1\n"
     "# ambient_subtitles: the words of what passers-by say by themselves (a greeting, a remark), which the game shows none\n"
-    "# for, as grey subtitles, when the mod is sure of them (ViceVersa.ambient.txt). 0 hides them; the model is told them all\n"
+    "# for, as grey subtitles, when the mod is sure of them (VoiceCity.ambient.txt). 0 hides them; the model is told them all\n"
     "# the same.\n"
     "ambient_subtitles=1\n"
     "# memory_minutes: an NPC forgets you this long after you stopped talking to it, and the scenes, mood and acts of before go\n"
-    "# with it (a story character's notes too). conversation_log=1 writes ViceVersa.conversations.jsonl, one JSON object a\n"
+    "# with it (a story character's notes too). conversation_log=1 writes VoiceCity.conversations.jsonl, one JSON object a\n"
     "# line for each scene, turn and act (tools\\conversations.py reads it).\n"
     "memory_minutes=10\nconversation_log=1\n"
-    "# PREPARED, NOT PLAYED, OFF. long_term_memory=1 keeps a record of every NPC you talk to (ViceVersa.roster.jsonl) and tells\n"
+    "# PREPARED, NOT PLAYED, OFF. long_term_memory=1 keeps a record of every NPC you talk to (VoiceCity.roster.jsonl) and tells\n"
     "# the model what it remembers, with the age of each memory, whatever the age (it replaces the ten minutes above for an NPC\n"
     "# that has a record). respawn_npcs=1 (needs long_term_memory=1) lets the mod bring back, out of your sight, someone you spoke\n"
     "# to for at least respawn_min_talk_seconds and respawn_min_turns, not before respawn_min_absence_minutes, at most respawn_max_per_npc\n"
@@ -78,7 +78,7 @@ const char kLlmIni[] =
     "# ones into one summary while nothing else goes on for reflection_idle_seconds. gossip=1: a rumour of what you did travels from where it\n"
     "# happened, up to gossip_radius metres, less exact the farther it goes. extra_context=1: the model is also told the day and month, how\n"
     "# hurt you or the NPC look, a fistfight, an explosion. fallback_lines=1: a short filler in the NPC's voice when the model failed and no\n"
-    "# recorded line is left. prompts_file=1 reads ViceVersa.prompts.txt (the launcher's Prompts tab), 0 ignores it.\n"
+    "# recorded line is left. prompts_file=1 reads VoiceCity.prompts.txt (the launcher's Prompts tab), 0 ignores it.\n"
     "speak_first=0\nspeak_first_chance_percent=15\nspeak_first_cooldown_minutes=10\nspeak_first_gap_minutes=3\nspeak_first_max_distance=14\n"
     "arrival=0\narrival_max_seconds=150\nreflection=0\nreflection_min_notes=7\nreflection_idle_seconds=45\n"
     "gossip=0\ngossip_radius=400\nextra_context=0\nfallback_lines=0\nprompts_file=1\n"
@@ -158,7 +158,7 @@ void readKeyValues(const std::string& text, LlmConfig& cfg) {
 }  // namespace
 
 void loadLlmConfig() {
-    const std::wstring path = g_dir + L"\\ViceVersa.llm.ini";
+    const std::wstring path = g_dir + L"\\VoiceCity.llm.ini";
     if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {  // the first start: the file with its comments, to edit
         if (FILE* f = _wfsopen(path.c_str(), L"w", _SH_DENYWR)) fputs(kLlmIni, f), fclose(f);
     }
@@ -183,7 +183,7 @@ void loadLlmConfig() {
     if (initiative::g_settings.arrival && !roster::g_settings.respawn) initiative::g_settings.arrival = false, logf("arrival needs respawn_npcs=1: off");
     if (chronicle::g_gossip.radius < 50) chronicle::g_gossip.radius = 50;
     if (initiative::g_settings.chancePercent < 0) initiative::g_settings.chancePercent = 0;
-    prompts::load(g_llmCfg.customPrompts ? g_dir + L"\\ViceVersa.prompts.txt" : std::wstring());
+    prompts::load(g_llmCfg.customPrompts ? g_dir + L"\\VoiceCity.prompts.txt" : std::wstring());
     logf("generic voices (free words with no voice data of the game): %s", g_llmCfg.genericVoices ? "allowed" : "off");
     logf("v12 features: speak_first %s, arrival %s, reflection %s, gossip %s, extra_context %s, fallback_lines %s, prompts file %s (%s)",
          initiative::g_settings.speakFirst ? "ON" : "off", initiative::g_settings.arrival ? "ON" : "off", reflect::g_settings.on ? "ON" : "off",
@@ -193,8 +193,8 @@ void loadLlmConfig() {
          prompts::overridden(prompts::kFallback) ? "with changes" : "no changes"
     );
     chronicle::setWindow(static_cast<long long>(g_llmCfg.memoryMinutes > 0 ? g_llmCfg.memoryMinutes : 10) * 60);
-    convlog::open(g_llmCfg.convLog ? g_dir + L"\\ViceVersa.conversations.jsonl" : std::wstring(),
-                  "Vice Versa v12: memory " + std::to_string(g_llmCfg.memoryMinutes) + " min");
+    convlog::open(g_llmCfg.convLog ? g_dir + L"\\VoiceCity.conversations.jsonl" : std::wstring(),
+                  "Voice City v12: memory " + std::to_string(g_llmCfg.memoryMinutes) + " min");
     if (!g_llmCfg.problem.empty())
         logf("language model: not used, %s", g_llmCfg.problem.c_str());
     else

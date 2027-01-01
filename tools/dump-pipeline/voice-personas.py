@@ -1,19 +1,19 @@
 ﻿#!/usr/bin/env python3
 """Write a persona per voice, from the subtitles of that voice's own takes.
 
-A voice in ViceVersa.voices.txt was recorded for a fixed set of contexts, and ViceVersa.lines.txt holds their
+A voice in VoiceCity.voices.txt was recorded for a fixed set of contexts, and VoiceCity.lines.txt holds their
 subtitles. Read together they say who that person is: a voice with "What can I get you?", "Last call", "You gonna
 drink that?" is a bartender, not a cop. So one request per voice, on the provider the mod already uses, writes a
 one-line persona:
 
     Ray, a bartender in his fifties: dry, watchful, generous with regulars.
 
-The result is ViceVersa.personas.txt ("<voice 8 hex>\\t<persona>"), which the mod reads in voices::personaOf and uses
+The result is VoiceCity.personas.txt ("<voice 8 hex>\\t<persona>"), which the mod reads in voices::personaOf and uses
 instead of the invented persona whenever a ped's voice is known. Written once per voice, so every ped given that voice
 shares it, across sessions.
 
-    python tools/dump-pipeline/voice-personas.py --lines <mods>/ViceVersa.lines.txt --ini <mods>/ViceVersa.llm.ini \
-        --out <mods>/ViceVersa.personas.txt [--limit 24] [--sample 12] [--dry-run]
+    python tools/dump-pipeline/voice-personas.py --lines <mods>/VoiceCity.lines.txt --ini <mods>/VoiceCity.llm.ini \
+        --out <mods>/VoiceCity.personas.txt [--limit 24] [--sample 12] [--dry-run]
 
 Resumable: voices already in the output file are skipped, so it can be run for a few hundred at a time.
 """
@@ -43,7 +43,7 @@ SYSTEM = (
 
 
 def parse_lines(path):
-    """voice -> [(context, text)] from ViceVersa.lines.txt ("v <voice8>" then "<context>\\t<var>\\t<ms>\\t<text>")."""
+    """voice -> [(context, text)] from VoiceCity.lines.txt ("v <voice8>" then "<context>\\t<var>\\t<ms>\\t<text>")."""
     voices, cur = {}, None
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
@@ -208,7 +208,7 @@ def main():
         new_file = not os.path.exists(a.out)
         with open(a.out, "a", encoding="utf-8", newline="\n") as f:
             if new_file:
-                f.write("# Vice Versa personas: one per voice, written from the subtitles of its own takes.\n")
+                f.write("# Voice City personas: one per voice, written from the subtitles of its own takes.\n")
                 f.write("# <voice 8 hex>\\t<persona>. voices::personaOf reads it; a ped whose voice is known uses it.\n")
             for v, p in sorted(written):
                 f.write("%s\t%s\n" % (v, p))

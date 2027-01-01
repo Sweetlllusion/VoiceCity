@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Turn the NPCs the mod has met into templates for ViceVersa.looks.txt.
+"""Turn the NPCs the mod has met into templates for VoiceCity.looks.txt.
 
-The mod records every ped model it watches, once per session, into ViceVersa.peds.seen.txt:
+The mod records every ped model it watches, once per session, into VoiceCity.peds.seen.txt:
 "<model 16 hex> <male|female> <personality 8 hex> <group 8 hex> <interior 16 hex>". What a face looks like is not in
 any hash — the game's model keys are not a joaat of a name (tested: 6 keys against the 14,987 named entries of
 data.rpf + packs.rpf, 32 and 64 bits, no hit; the archetypes the archive does name are called archetyperoot_2729), so
 the description has to be written by a person, once per model. This script makes that quick:
 
-    python tools/dump-pipeline/name-peds.py --seen <mods>/ViceVersa.peds.seen.txt --looks <mods>/ViceVersa.looks.txt
+    python tools/dump-pipeline/name-peds.py --seen <mods>/VoiceCity.peds.seen.txt --looks <mods>/VoiceCity.looks.txt
 
 It prints the catalogue (model, sex, personality, group, where it was met — with the place named from places.txt when
 possible) and appends a commented template line for every model that has no description yet. Uncomment it and write

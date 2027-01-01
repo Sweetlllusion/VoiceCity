@@ -1,6 +1,6 @@
 'use strict';
-// The files that hold what NPCs remember: ViceVersa.roster.jsonl (roster.cpp: records and spots, one JSON object a line) and
-// ViceVersa.memory.txt (chronicle.cpp: street rumours and story-character notes). These read them and apply the edits of the Memory tab
+// The files that hold what NPCs remember: VoiceCity.roster.jsonl (roster.cpp: records and spots, one JSON object a line) and
+// VoiceCity.memory.txt (chronicle.cpp: street rumours and story-character notes). These read them and apply the edits of the Memory tab
 // (the caller writes only while the game is not running: the plugin owns them then).
 
 function parseRoster(text) {
@@ -63,7 +63,7 @@ function describeRecord(r, nowSeconds) {
   };
 }
 
-// ViceVersa.memory.txt: "<kind>\t<unix time>\t<where>\t<text>[\t<x> <y>]".
+// VoiceCity.memory.txt: "<kind>\t<unix time>\t<where>\t<text>[\t<x> <y>]".
 function parseChronicle(text) {
   const lines = [];
   for (const raw of String(text).split(/\r?\n/)) {

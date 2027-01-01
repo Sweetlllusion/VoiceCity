@@ -29,7 +29,7 @@ struct Snapshot {
     bool inVehicle = false, scenario = false, phone = false, running = false, sprinting = false, walking = false, still = false;
     bool inCombat = false, fleeing = false, ragdoll = false, swimming = false, drunk = false, ducking = false, armed = false;
     uint32_t scenarioHash = 0, weapon = 0;
-    std::string scenarioName;  // "sit_ground_smoke_pipe" ("": not in one, or not named in ViceVersa.scenarios.txt)
+    std::string scenarioName;  // "sit_ground_smoke_pipe" ("": not in one, or not named in VoiceCity.scenarios.txt)
     float dist = 0;            // metres to the player
     bool facingYou = false;    // it faces the player (within 100 degrees)
     // The player

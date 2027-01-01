@@ -1,36 +1,36 @@
 'use strict';
-// Every path, port and script name the launcher uses. Your own setup lives in vice-versa.config.json (see
-// vice-versa.config.example.json and docs/launcher.md); nothing in this file is specific to one PC.
+// Every path, port and script name the launcher uses. Your own setup lives in voice-city.config.json (see
+// voice-city.config.example.json and docs/launcher.md); nothing in this file is specific to one PC.
 
 const fs = require('fs');
 const path = require('path');
 
-// VICEVERSA_ROOT: the repository folder, when the launcher runs from a copy elsewhere (some systems will not start Electron from
+// VOICECITY_ROOT: the repository folder, when the launcher runs from a copy elsewhere (some systems will not start Electron from
 // inside a user's source folder): '..' is then not the repository.
-const root = process.env.VICEVERSA_ROOT ? path.resolve(process.env.VICEVERSA_ROOT) : path.resolve(__dirname, '..');  // the repository folder
+const root = process.env.VOICECITY_ROOT ? path.resolve(process.env.VOICECITY_ROOT) : path.resolve(__dirname, '..');  // the repository folder
 const localAppData = process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || '', 'AppData', 'Local');
 
-// The optional user config. VICEVERSA_CONFIG points at another file (a test, a second setup).
-const userConfigFile = process.env.VICEVERSA_CONFIG || path.join(root, 'vice-versa.config.json');
+// The optional user config. VOICECITY_CONFIG points at another file (a test, a second setup).
+const userConfigFile = process.env.VOICECITY_CONFIG || path.join(root, 'voice-city.config.json');
 let user = {};
 let configProblem = '';
 try {
   user = JSON.parse(fs.readFileSync(userConfigFile, 'utf8').replace(/^﻿/, ''));
 } catch (err) {
-  if (err.code !== 'ENOENT') configProblem = `vice-versa.config.json could not be read (${err.message})`;
+  if (err.code !== 'ENOENT') configProblem = `voice-city.config.json could not be read (${err.message})`;
 }
 const section = (name) => (user[name] && typeof user[name] === 'object' && !Array.isArray(user[name]) ? user[name] : {});
 
-// The mods folder: VICEVERSA_MODS (a test fixture), then the config, then the first loader folder that exists.
+// The mods folder: VOICECITY_MODS (a test fixture), then the config, then the first loader folder that exists.
 function findMods() {
-  if (process.env.VICEVERSA_MODS) return process.env.VICEVERSA_MODS;
+  if (process.env.VOICECITY_MODS) return process.env.VOICECITY_MODS;
   if (typeof user.modsDir === 'string' && user.modsDir.trim()) return user.modsDir.trim();
   const candidates = ['larp', 'victory', 'darner'].map((n) => path.join(localAppData, n, 'mods'));
   return candidates.find((d) => fs.existsSync(d)) || candidates[0];
 }
 const mods = findMods();
 
-// The model cards on the Play tab. 'remote' is yours (config "remote"), the others are presets of scripts/vice-versa.ps1.
+// The model cards on the Play tab. 'remote' is yours (config "remote"), the others are presets of scripts/voice-city.ps1.
 const CARD_TEXT = {
   local: { title: 'Local llama-server', sub: 'this PC, private, no key' },
   deepseek: { title: 'DeepSeek', sub: 'api.deepseek.com, key in .env' },
@@ -66,23 +66,23 @@ module.exports = {
   mods,
   configProblem,
   userConfigFile,
-  logFile: path.join(mods, 'ViceVersa.log'),
-  llmIni: path.join(mods, 'ViceVersa.llm.ini'),
-  voiceIni: path.join(mods, 'ViceVersa.voice.ini'),
-  conversations: path.join(mods, 'ViceVersa.conversations.jsonl'),  // convlog.cpp
-  passes: [path.join(mods, 'ViceVersa.passes.jsonl'), path.join(mods, 'ViceVersa.passes.old.jsonl')],  // convlog.cpp: each request to the model, whole
-  systemPrompt: path.join(mods, 'ViceVersa.prompt.txt'),           // convlog.cpp: the system prompt as last sent
-  roster: path.join(mods, 'ViceVersa.roster.jsonl'),                // roster.cpp (long_term_memory)
-  chronicle: path.join(mods, 'ViceVersa.memory.txt'),               // chronicle.cpp
-  promptsFile: path.join(mods, 'ViceVersa.prompts.txt'),            // prompts.cpp
-  personas: path.join(mods, 'ViceVersa.personas.txt'),              // voices.cpp personaOf: one persona per voice
-  voiceProfiles: path.join(mods, 'ViceVersa.voiceprofiles.jsonl'),  // tools/voice-profiles.py: what was measured of each voice
+  logFile: path.join(mods, 'VoiceCity.log'),
+  llmIni: path.join(mods, 'VoiceCity.llm.ini'),
+  voiceIni: path.join(mods, 'VoiceCity.voice.ini'),
+  conversations: path.join(mods, 'VoiceCity.conversations.jsonl'),  // convlog.cpp
+  passes: [path.join(mods, 'VoiceCity.passes.jsonl'), path.join(mods, 'VoiceCity.passes.old.jsonl')],  // convlog.cpp: each request to the model, whole
+  systemPrompt: path.join(mods, 'VoiceCity.prompt.txt'),           // convlog.cpp: the system prompt as last sent
+  roster: path.join(mods, 'VoiceCity.roster.jsonl'),                // roster.cpp (long_term_memory)
+  chronicle: path.join(mods, 'VoiceCity.memory.txt'),               // chronicle.cpp
+  promptsFile: path.join(mods, 'VoiceCity.prompts.txt'),            // prompts.cpp
+  personas: path.join(mods, 'VoiceCity.personas.txt'),              // voices.cpp personaOf: one persona per voice
+  voiceProfiles: path.join(mods, 'VoiceCity.voiceprofiles.jsonl'),  // tools/voice-profiles.py: what was measured of each voice
   schemaFile: path.join(root, 'config', 'settings.schema.json'),    // every ini key, with its text
   promptDefaults: path.join(root, 'config', 'prompts.defaults.txt'),// the built-in prompt text (llmtest --write-prompt-defaults)
 
   // The PowerShell scripts the launcher runs (they stay the source of truth).
   scripts: {
-    switch: path.join(root, 'scripts', 'vice-versa.ps1'),            // writes the llm and voice inis (-NoLaunch)
+    switch: path.join(root, 'scripts', 'voice-city.ps1'),            // writes the llm and voice inis (-NoLaunch)
     llm: path.join(root, 'scripts', 'start-llm-server.ps1'),         // the local llama-server
     voice: path.join(root, 'scripts', 'start-voice-server.ps1'),     // the local voice server (STT + TTS)
     lux: path.join(root, 'scripts', 'start-luxtts-server.ps1'),      // the LuxTTS speech server (voice out, engine "lux")

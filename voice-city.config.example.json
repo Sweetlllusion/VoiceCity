@@ -1,5 +1,5 @@
 {
-  "_readme": "Copy this file to vice-versa.config.json (it is ignored by git) and fill in what you use. Every part is optional. See docs/launcher.md.",
+  "_readme": "Copy this file to voice-city.config.json (it is ignored by git) and fill in what you use. Every part is optional. See docs/launcher.md.",
 
   "modsDir": "",
 

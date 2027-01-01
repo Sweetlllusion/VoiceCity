@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Unattended place sweep: a ViceVersa.cmd.txt that teleports the player into sampled interiors (and a few streets) one
+"""Unattended place sweep: a VoiceCity.cmd.txt that teleports the player into sampled interiors (and a few streets) one
 after the other and logs what the game says there (`where`), plus a manifest of what build-places.py PREDICTS for each, so
 check-sweep.py can say how many keys / names / streets came out right.
 
-    python tools/dump-pipeline/make-sweep.py --places <mods>/ViceVersa.places.txt --mlo <meta/levels dir> --catalog interiors_list.json \
-        --out-cmd <mods>/ViceVersa.cmd.txt --manifest sweep.json [--per-type 5] [--random 30] [--wait 7000]
+    python tools/dump-pipeline/make-sweep.py --places <mods>/VoiceCity.places.txt --mlo <meta/levels dir> --catalog interiors_list.json \
+        --out-cmd <mods>/VoiceCity.cmd.txt --manifest sweep.json [--per-type 5] [--random 30] [--wait 7000]
 Run with the game at the world, nothing else going on; ends with `tp home`.
 """
 import argparse, collections, glob, json, os, random, struct

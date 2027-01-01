@@ -63,7 +63,7 @@ function create(cfg, gameRunning) {
     const write = {};
     for (const [key, value] of Object.entries(changes)) {
       const s = schemaLib.find(schema, key);
-      if (!s) throw new Error(`${key} is not a Vice Versa setting`);
+      if (!s) throw new Error(`${key} is not a Voice City setting`);
       write[key] = schemaLib.toText(s, value);
     }
     if (!Object.keys(write).length) return { written: {} };
@@ -92,7 +92,7 @@ function create(cfg, gameRunning) {
     return value;
   }
 
-  // One pass of the model (ViceVersa.passes.jsonl, or the .old one it was set aside as), for the Live tab's raw view.
+  // One pass of the model (VoiceCity.passes.jsonl, or the .old one it was set aside as), for the Live tab's raw view.
   function pass(session, id) {
     if (typeof session !== 'string' || !/^[0-9-]{6,20}$/.test(session) || !Number.isInteger(Number(id)) || Number(id) <= 0) {
       throw new Error('no such pass');
@@ -101,7 +101,7 @@ function create(cfg, gameRunning) {
       const found = conv.findPass(readText(file), session, Number(id));
       if (found) return { ok: true, file, pass: conv.describePass(found) };
     }
-    return { ok: false, error: 'This turn\'s pass is not in ViceVersa.passes.jsonl (a plugin older than the pass log, or the file was cleared).' };
+    return { ok: false, error: 'This turn\'s pass is not in VoiceCity.passes.jsonl (a plugin older than the pass log, or the file was cleared).' };
   }
 
   // ---- memory --------------------------------------------------------------------------------------------------------------------

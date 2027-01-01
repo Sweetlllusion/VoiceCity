@@ -1,5 +1,5 @@
 'use strict';
-// ViceVersa.llm.ini as the plugin reads it: key=value lines, '#' comments, a later line of the same key wins. These functions work on the
+// VoiceCity.llm.ini as the plugin reads it: key=value lines, '#' comments, a later line of the same key wins. These functions work on the
 // text, so what the user wrote by hand (comments, order, line endings) stays.
 
 const LIVE = /^\s*([A-Za-z0-9_]+)\s*=\s*(.*?)\s*$/;
