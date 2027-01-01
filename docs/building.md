@@ -7,7 +7,7 @@ different extension) and, always, `llmtest.exe`, an offline test that needs neit
 
 - Visual Studio 2022, or the *Build Tools for Visual Studio 2022*, with **Desktop development with C++**.
 - CMake 3.21 or newer (Visual Studio ships one; any `cmake` on `PATH` works).
-- **ViceHook's SDK.** Download a [ViceHook release](https://github.com/ACDevkit/vicehook/releases) and unpack it. The `SDK`
+- **ViceHook's SDK.** Download a [ViceHook release](https://github.com/0x000NULL/vicehook/releases) and unpack it. The `SDK`
   folder holds the headers (`inc/`) and `ViceHook.lib`. Alternatively point at a built ViceHook checkout.
 
 The runtime library is linked statically (`/MT`), so no Visual C++ redistributable is needed beside the game. The only

@@ -59,10 +59,14 @@ static void ask(npc::Watch& w, const std::string& choice, bool free, ULONGLONG n
         logf("language model: not asked (NPC #%d has %zu lines, you %zu)", w.number, w.mind.lines.size(), mind::g_you.lines.size());
         return;
     }
+    // Before the scene's message is written and the pending text read: what the NPC was heard saying may move from there
+    // into this block, among the others' lines.
+    turn::g_turn.overheard = g_llmCfg.overhear ? mind::overheardAround(w, now) : std::string();
     if (w.mind.messages.empty()) w.mind.messages.push_back({"user", dlg::sceneMessage(w.mind, mind::g_you)});
     const std::string news = actor::news(w);
     turn::g_turn.news = news;
-    w.mind.messages.push_back({"user", w.mind.pending + news + choice + (free ? std::string() : dlg::noFreeWordsNote())});
+    w.mind.messages.push_back(
+        {"user", w.mind.pending + turn::g_turn.overheard + news + choice + (free ? std::string() : dlg::noFreeWordsNote())});
     w.mind.pending.clear();
     w.mind.free = free;  // the grammar of this request lets the NPC speak freely
     bool stream = free && g_llmCfg.streamSay && vox::canSpeak();  // the words of a spoken answer are spoken as they come

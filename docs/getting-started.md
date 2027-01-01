@@ -16,7 +16,7 @@ Voice City has one piece that runs **inside the game** and several optional piec
 ## Requirements
 
 - **Windows 10/11, 64-bit.**
-- **The game** and **a ViceHook-compatible loader**. The plugin API is [ViceHook](https://github.com/ACDevkit/vicehook)'s.
+- **The game** and **a ViceHook-compatible loader**. The plugin API is [ViceHook](https://github.com/0x000NULL/vicehook)'s.
   Neither the game nor a loader is in this repository, and you must own the game.
 - **To build the plugin:** Visual Studio 2022 (or Build Tools) with the C++ workload, CMake 3.21+, and ViceHook's SDK (the
   `SDK` folder of a ViceHook release: headers and `ViceHook.lib`). See [building.md](building.md).

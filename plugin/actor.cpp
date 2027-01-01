@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "audio.h"
+#include "bystanders.h"
 #include "chronicle.h"
 #include "config.h"
 #include "convlog.h"
@@ -357,6 +358,63 @@ float flatDistance(const Entity& a, const Entity& b) {
 
 }  // namespace
 
+namespace {
+
+std::vector<Entity> g_quiet;  // the bystanders kept quiet now
+ULONGLONG g_quietScanAt;
+
+void silence(const Entity& e, bool on) {
+    vh::invoke<void>(N::STOP_PED_SPEAKING, e, on);
+    vh::invoke<void>(N::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS, e, on);
+    if (on) vh::invoke<void>(N::STOP_CURRENT_PLAYING_AMBIENT_SPEECH, e, 0);
+}
+
+bool keepQuiet(const Entity& e, const Vector3& you, bool held) {
+    bystanders::Ped p;
+    const Vector3 at = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, e, false);
+    const float dx = at.x - you.x, dy = at.y - you.y, dz = at.z - you.z;
+    p.metres = std::sqrt(dx * dx + dy * dy + dz * dz);
+    p.partner = e == npc::g_me || stageOf(e) != nullptr;
+    p.mission = vh::invoke<bool>(N::IS_ENTITY_A_MISSION_ENTITY, e);
+    p.dead = vh::invoke<bool>(N::IS_PED_DEAD_OR_DYING, e, true);
+    p.busy = vh::invoke<bool>(N::IS_PED_IN_COMBAT, e, npc::g_me) || vh::invoke<bool>(N::IS_PED_FLEEING, e);
+    p.held = held;
+    return bystanders::keepQuiet(p, g_settings.quietRadius);
+}
+
+// While a scene lasts the people near you are held quiet; when none does they are given back.
+void quietBystanders(const Entity& me, ULONGLONG now) {
+    bool scene = false;
+    for (const Stage& s : g_stages) scene = scene || s.scene;
+    if (!scene || g_settings.quietRadius <= 0 || !me.valid()) {
+        for (const Entity& e : g_quiet)
+            if (exists(e)) silence(e, false);
+        g_quiet.clear();
+        return;
+    }
+    if (now >= g_quietScanAt) {  // who comes and goes: a few times a second
+        g_quietScanAt = now + 200;
+        const Vector3 you = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, me, false);
+        for (size_t i = g_quiet.size(); i-- > 0;) {
+            const Entity e = g_quiet[i];
+            if (exists(e) && keepQuiet(e, you, true)) continue;
+            if (exists(e)) silence(e, false);
+            g_quiet.erase(g_quiet.begin() + static_cast<long>(i));
+        }
+        size_t taken = 0;
+        for (const Entity& e : live::nearbyPeds(me))
+            if (exists(e) && !quieted(e) && keepQuiet(e, you, false)) silence(e, true), g_quiet.push_back(e), taken++;
+        if (taken) logf("actor: %zu people near you kept quiet while you talk (%zu in all)", taken, g_quiet.size());
+    }
+    for (const Entity& e : g_quiet)  // a line the game starts all the same is cut at once
+        if (exists(e) && vh::invoke<bool>(N::IS_ANY_SPEECH_PLAYING, e))
+            vh::invoke<void>(N::STOP_CURRENT_PLAYING_AMBIENT_SPEECH, e, 0);
+}
+
+}  // namespace
+
+bool quieted(const Entity& e) { return std::find(g_quiet.begin(), g_quiet.end(), e) != g_quiet.end(); }
+
 void observe(npc::Watch& w, ULONGLONG now) {
     if (!g_settings.liveContext) return;
     Stage* s = stageOf(w.e);
@@ -467,6 +525,7 @@ void loud(const Entity& e, ULONGLONG ms, ULONGLONG now, bool first) {
 
 void tick(ULONGLONG now) {
     const Entity me = npc::g_me;
+    quietBystanders(me, now);
     for (size_t i = 0; i < g_stages.size();) {
         Stage& s = g_stages[i];
         if (!exists(s.e)) {

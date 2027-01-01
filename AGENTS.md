@@ -24,7 +24,7 @@ From a line of `VoiceCity.log` to the code: its prefix names the module.
 | `language model` | `config.cpp`, `model.cpp`, `turn.cpp`, `mind.cpp` | `dialogue:` | `turn.cpp` |
 | `voice:` | `vox.cpp` (microphone, speech server) | `subtitles:` | `subtitle.cpp` |
 | `actor:` | `actor.cpp` (the NPC's body, hush, mouth) | `memory:`, `roster:` | `mind.cpp`, `respawn.cpp` |
-| `ambient:` | `ambient.cpp` | `game conversation:`, `game line:` | `gamelines.cpp` |
+| `ambient:`, `ped speech:` | `ambient.cpp` | `game conversation:`, `game line:` | `gamelines.cpp` |
 | `menu:`, `LT menu:` | `ltmenu.cpp` | `remote:` | `remote.cpp` (the test command file) |
 | `initiative:` | `approach.cpp` | `respawn:` | `respawn.cpp` |
 | `reflection:` | `reflect.cpp` | `streets:`, `places:`, `looks:` | `scene.cpp` |

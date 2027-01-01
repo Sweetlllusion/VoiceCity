@@ -32,9 +32,11 @@ What the NPC does with its body while you talk (actor.cpp).
 |---|---|---|---|---|---|---|
 | `acts` | 1 |  |  | v9 | yes | **Acts.** The NPC stops, faces you and does what the model decides: walks off, flees, fights, follows, puts its hands up, smokes, drinks, dances... |
 | `lipsync` | 0 |  |  | v9 | yes | **Mouth moves.** Its mouth moves while the voice server's words play: one of its own recorded lines plays with its voice turned down. Off by default: in play the game still plays that line aloud, under the words. |
+| `quiet_radius` | 0 | 0..30 m |  | v13 | no | **Quiet the people around.** While you talk to someone, the people this close to you neither speak nor react on their own, so the game's show does not run over your conversation. Story characters are left alone. 0 is off. |
 | `hush` | 1 |  |  | v9 | yes | **Hush its chatter.** What it is saying when you start talking is cut off, and its voice is turned down for the scene (which the game may not honour). |
 | `positional` | 1 |  |  | v9 | yes | **Positional voice.** Its voice is panned and softened by where it stands. |
 | `live_context` | 1 |  |  | v9 | yes | **Live context.** The model is told what the NPC is doing and what changes around you. |
+| `overhear` | 0 |  |  | v13 | no | **Overhear the people around.** The model is also told what was said around the NPC in the last minute, by it and by others, each line marked with how far its speaker is. Needs VoiceCity.ambient.txt for passers-by's words. |
 
 ## On screen
 

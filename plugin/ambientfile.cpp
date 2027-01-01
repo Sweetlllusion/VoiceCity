@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "text.h"
+
 namespace ambientfile {
 namespace {
 
@@ -83,6 +85,46 @@ bool Table::parse(std::string text, const std::atomic<bool>* stop) {
 }
 
 bool Table::hasVoice(uint32_t voice) const { return std::binary_search(voices_.begin(), voices_.end(), voice); }
+
+std::vector<Take> Table::takes(uint32_t voice, const std::string& name) const {
+    std::vector<Take> out;
+    for (int n = 1; n <= 99; n++) {  // take numbers have two digits in the game's labels, and some are left out
+        const Words w = find(voice, name, n);
+        if (!w.text.empty()) out.push_back({n, w.ms, w.text});
+    }
+    return out;
+}
+
+std::string matchByLength(const std::vector<Take>& takes, int lengthMs) {
+    if (takes.empty()) return "no single takes";
+    const Take* best = nullptr;
+    int bestOff = 0, nextOff = -1;
+    for (const Take& t : takes) {
+        const int off = std::abs(t.ms - lengthMs);
+        if (!best || off < bestOff) {
+            nextOff = best ? bestOff : -1;
+            best = &t, bestOff = off;
+        } else if (nextOff < 0 || off < nextOff) {
+            nextOff = off;
+        }
+    }
+    std::string s = std::to_string(takes.size()) + " takes, closest is take " + std::to_string(best->take) + " (" +
+                    std::to_string(best->ms) + " ms, off by " + std::to_string(bestOff) + " ms";
+    if (nextOff >= 0) s += ", the next by " + std::to_string(nextOff) + " ms";
+    return s + "): \"" + best->text + "\"";
+}
+
+Recorded recordedTake(uint32_t recording, const std::string& context, bool male) {
+    const std::string sexed = context + (male ? "_male" : "_female");
+    for (const std::string* name : {&context, &sexed}) {
+        for (int n = 1; n <= 99; n++) {
+            char tail[8];
+            snprintf(tail, sizeof(tail), "_%02d", n);
+            if (text::joaat((*name + tail).c_str()) == recording) return {*name, n};
+        }
+    }
+    return {};
+}
 
 Words Table::find(uint32_t voice, const std::string& name, int take) const {
     const uint64_t k = keyOf(voice, name.data(), name.size(), take);

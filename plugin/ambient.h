@@ -3,17 +3,19 @@
 //
 // VoiceCity.ambient.txt (tools/build-data/make_lines.py --ambient: the game's own subtitle text for about 60% of the takes,
 // which it keeps but never shows, and a transcription for the rest) gives the words of each context whose takes all say the
-// same thing, and each take's own words where they differ. The game picks the take of an ambient line itself and does not
-// say which, so only a context whose takes agree is shown, and the ped's voice must be certain (voices::certain): a
-// guessed voice says other words. A line the mod
-// asked for itself has its own subtitle (speech.h), a line of a conversation of the game's has the game's, and a scene
-// NPC's mouth lines are silent: none of those is shown.
+// same thing, and each take's own words where they differ. The game picks the take of an ambient line itself. Its natives
+// do not say which, so by default only a context whose takes agree is shown, and the ped's voice must be certain
+// (voices::certain): a guessed voice says other words. With exact_lines=1 and ViceHook's pedSpeech (0.39 or later), the
+// recording's name tells the take (ambientfile::recordedTake) and the recording's voice, so contexts whose takes differ
+// are shown too. A line the mod asked for itself has its own subtitle (speech.h), a line of a conversation of the game's
+// has the game's, and a scene NPC's mouth lines are silent: none of those is shown.
 #pragma once
 
 #include <windows.h>
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "ambientfile.h"
 #include "game.h"
@@ -26,7 +28,16 @@ struct Settings {
     // it was before, is read only when llm.ini does not set it (`subtitlesSet`).
     bool subtitles = true;
     bool subtitlesSet = false;
-    float range = 20.f;     // VoiceCity.voice.ini ambient_range: metres from you; a line said farther off is not shown
+    float range = 20.f;     // VoiceCity.voice.ini ambient_range: metres from you; a line said farther off is not heard
+    // ambient_subtitle_range: only lines said this near you get a subtitle; the model still hears up to `range`. 0: as far
+    // as `range`.
+    float subtitleRange = 0.f;
+    // VoiceCity.voice.ini speech_probe: log what ViceHook's pedSpeech says of each line started near you (ViceHook 0.39
+    // or later), beside what the mod itself knows, and the take its recording is. It changes nothing.
+    bool probe = false;
+    // VoiceCity.voice.ini exact_lines: ask ViceHook's pedSpeech which recording each line plays, for that take's own
+    // words. Without pedSpeech it changes nothing.
+    bool exactLines = false;
 };
 inline Settings g_settings;
 
@@ -43,5 +54,18 @@ using Words = ambientfile::Words;
 Words words(uint32_t voice, uint32_t ctx, bool male, int take = 0);
 // Looks for ambient lines starting around `me` and shows their words. Every frame, from the script fiber.
 void tick(const Entity& me, ULONGLONG now);
+// The speech probe (speech_probe): the "ped speech:" lines of the log. Every frame, from the script fiber.
+void probe(const Entity& me, ULONGLONG now);
+
+
+// A line of the game's a ped near you was heard saying, for the model to know what is being said around an NPC.
+struct Said {
+    Entity ped;
+    std::string words;  // certain words only
+    bool male = false;
+    ULONGLONG at = 0;  // when it started
+};
+// The lines of the last `withinMs`, oldest first. Kept whether the subtitles are shown or not.
+std::vector<Said> recent(ULONGLONG now, ULONGLONG withinMs);
 
 }  // namespace ambient

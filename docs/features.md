@@ -37,6 +37,11 @@ describes each). **Checked** says how far a feature has been proven:
 | Subtitles, push to talk, free-text speech with names repaired in what the recogniser heard | `VoiceCity.voice.ini` | on | game |
 | Subtitles through the game's own renderer (ViceHook 0.14 or later), else drawn by the mod | `game_subtitles` | on | build only; not yet in game |
 | **Ambient subtitles**: the words of what passers-by say by themselves, when certain, in grey; quoted to the model too, shown or not | `ambient_subtitles` (launcher Settings), `ambient_range`, `VoiceCity.ambient.txt` | on | game (grey: build only) |
+| **Exact ambient lines**: the take from the recording's name, so lines whose takes differ get their words too (ViceHook 0.39) | `exact_lines`, `VoiceCity.voice.ini` | off | never in game |
+| **Quiet bystanders**: while you talk, the people near you neither speak nor react on their own | `quiet_radius` | off | never in game |
+| **Overhear**: the model is told what was said around the NPC you talk to (others' ambient and conversation lines, by distance) | `overhear` | off | never in game |
+| **Long ambient subtitles in pieces**: a sentence or two at a time, over the line's length | `split_subtitles`, `VoiceCity.voice.ini` | off | never in game |
+| **Speech probe**: the recording, voice and length ViceHook gives for each line a ped starts, logged beside what the mod knows (ViceHook 0.39) | `speech_probe`, `VoiceCity.voice.ini` | off | never in game |
 | **Mood clips**: an answer cloned from the voice's own takes of its mood (flirty, excited, sad, angry...), or of the nearest one it has | `mood_voices`, `VoiceCity.refs\moods` | on | clips made offline; not yet in game |
 | **Story voices**: a mission or encounter NPC whose voice the index lacks speaks in a clip of its own recordings | `VoiceCity.refs\story` | on (with the clips) | clips made offline; not yet in game |
 | **Game lines**: the game's own subtitles read as they show (ViceHook 0.27), given to the speaker, told to the model | none | on | build only; not yet in game |

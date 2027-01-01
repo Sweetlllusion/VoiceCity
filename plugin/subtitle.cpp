@@ -8,6 +8,7 @@
 #include "game.h"
 #include "log.h"
 #include "main.h"
+#include "sentences.h"
 
 namespace subtitle {
 
@@ -19,6 +20,7 @@ struct Item {
     ULONGLONG durMs, queuedAt;
     bool ambient = false;  // a line of the game's own (ambient.h): the mod's lines go first
     uint32_t handle = 0;   // the game's renderer shows it (hudSubtitle's handle): the overlay draws nothing
+    std::deque<std::pair<std::string, ULONGLONG>> then;  // split_subtitles: the pieces after `text`, each with its time
 };
 struct Waiting {
     std::function<bool()> started;
@@ -222,6 +224,14 @@ void ambient(const std::string& who, const std::string& text, ULONGLONG now, ULO
     g_queue.erase(std::remove_if(g_queue.begin(), g_queue.end(), [](const Item& q) { return q.ambient; }), g_queue.end());
     Item it{who, text, 0xC8C8C8FF, std::clamp<ULONGLONG>(durMs, 1500, 9000), now};
     it.ambient = true;
+    if (g_split) {
+        const std::vector<std::string> pieces = sentences::split(text);
+        if (pieces.size() > 1) {
+            const auto ms = sentences::times(pieces, durMs);
+            it.text = pieces[0], it.durMs = ms[0];
+            for (size_t i = 1; i < pieces.size(); i++) it.then.push_back({pieces[i], ms[i]});
+        }
+    }
     g_queue.push_back(it);
 }
 
@@ -264,6 +274,13 @@ void draw(ULONGLONG now) {
         } else {
             ++it;
         }
+    }
+    // A line shown in pieces goes on to its next one, unless a newer line waits to replace it.
+    if (g_has && !g_cur.then.empty() && g_queue.empty() && now - g_since >= g_cur.durMs) {
+        Item next = g_cur;
+        next.text = next.then.front().first, next.durMs = next.then.front().second;
+        next.then.pop_front();
+        start(next, now);
     }
     // Advance: the current one ends after its time; a waiting one that has waited too long is dropped.
     if (g_has && now - g_since >= g_cur.durMs + kFadeMs) g_has = false, g_cur.handle = 0;  // the game took its own down

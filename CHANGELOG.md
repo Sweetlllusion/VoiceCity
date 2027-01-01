@@ -5,6 +5,24 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+- **Quieter spoken replies**: the default `volume` is now 0.5 (it was 1.0, much louder than the game's own lines). A
+  value set in `VoiceCity.voice.ini` is kept.
+- **Ambient subtitles only nearby** (`ambient_subtitle_range`): a shorter distance for what is shown than for what is heard.
+- **Talk that stays on what was said.** The system prompt now asks for street talk the way improv partners do it (answer
+  first, add one small thing, keep it short, give little away), and a passer-by's invented persona goes after the game's
+  facts as a backstory to draw on, not a subject to bring up.
+- **Quiet the people around while you talk**, off by default, never in game (`quiet_radius`): within that many metres
+  of you they neither speak nor react on their own until the conversation ends. Story characters are left alone.
+- **Long ambient subtitles in pieces**, off by default (`split_subtitles=1`): a sentence or two at a time.
+- **The NPC hears the people around it, off by default** (`overhear=1`): the model is told what was said around the NPC
+  you talk to in the last minute, not only what it said itself, in time order and every line whole. Each is marked
+  with how far its speaker is, and the model is told to take the near ones as close talk and the others as background.
+  It uses the passers-by's words the mod is sure of and the game's conversation subtitles. Never run in game.
+- **Exact subtitles for ambient lines, off by default, never in game** (`exact_lines=1` in `VoiceCity.voice.ini`,
+  ViceHook 0.39 or later): the name of the recording the game plays tells the take, so a line whose takes differ is
+  shown, and told to the model, with its own words.
+- **A speech probe, off by default** (`speech_probe=1`, ViceHook 0.39 or later): each line a ped near you starts is
+  logged with the recording, voice and length the game gives it, to learn whether they tell which take plays.
 - **Renamed from Vice Versa to Voice City** (another mod had the name). The plugin is `VoiceCity.asi`, its files are
   `VoiceCity.*` and your settings file `voice-city.config.json`. Files of the old name are renamed when the plugin first loads
   ([docs](docs/installing.md#coming-from-an-old-name)).

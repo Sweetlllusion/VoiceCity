@@ -3,6 +3,7 @@
 #include "mind.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <ctime>
@@ -18,6 +19,7 @@
 #include "describe.h"
 #include "live.h"
 #include "log.h"
+#include "overheard.h"
 #include "respawn.h"
 #include "roster.h"
 #include "speech.h"
@@ -117,7 +119,7 @@ std::vector<std::string> heardForLog(const npc::Watch& w) {
 // said them, and may pick them up. Its words when they are certain (ambient.h: its voice is known for sure and every take
 // of that line says the same), else what kind of line it was, from the context's name. A line can also say its job
 // ("bartender_welcome": she tends this bar).
-void addWhatItSaid(const npc::Watch& w, dlg::Mind& m, bool character) {
+void addWhatItSaid(npc::Watch& w, dlg::Mind& m, bool character) {
     std::vector<std::string> said;
     bool quoted = false;
     const bool sure = voices::certain(voices::known(w.e));
@@ -132,12 +134,9 @@ void addWhatItSaid(const npc::Watch& w, dlg::Mind& m, bool character) {
         else words = "something like " + words;
         if (said.empty() || said.back() != words) said.push_back(words);
     }
-    if (said.empty()) return;
-    std::string list;
-    for (size_t i = 0; i < said.size(); i++) list += (i ? ", then " : "") + said[i];
-    m.scene += " Just before " + g_you.name + " spoke to " + him(w.male) + ", " + he(w.male) + " had been heard saying " + list +
-               (said.size() > 1 ? " (the last one just now)" : "") + ". " + He(w.male) + " knows " + he(w.male) + " said " +
-               (said.size() > 1 ? "them" : "it") + (quoted ? " in those words" : "") + ".";
+    w.saidList = said;
+    w.saidNote = overheard::saidSentence(w.male, g_you.name, said, quoted, true);
+    m.scene += w.saidNote;
 }
 
 struct GameTalk {
@@ -300,7 +299,68 @@ void logSceneStart(const npc::Watch& w, const dlg::Mind& m, const characters::Ch
                                                 : "done in the game (unless the guards refuse one)"));
 }
 
+// The lines said in the last kOverheardMs around an NPC that the talk does not hold yet: the passers-by's own ambient
+// lines (ambient.h) and the subtitles of the game's conversations (gamelines.h), each with how far its speaker is now.
+// A speaker who is gone cannot be placed and is left out. Its own are taken at the scene's first turn only: what it says
+// later is its answers.
+constexpr ULONGLONG kOverheardMs = 60000;
+
+std::vector<overheard::Line> linesAround(const npc::Watch& w, ULONGLONG after, bool first, ULONGLONG now) {
+    std::vector<overheard::Line> out;
+    const Vector3 at = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, w.e, false);
+    auto add = [&](const Entity& ped, const std::string& words, bool male, bool game, ULONGLONG when) {
+        const bool own = ped == w.e;
+        if (when <= after || (own && !first) || ped == npc::g_me || !ped.valid() || (!own && !exists(ped))) return;
+        overheard::Line l;
+        l.words = words, l.male = male, l.own = own, l.game = game, l.at = when;
+        l.speaker = ped.a ^ (ped.b * 0x9E3779B97F4A7C15ull);
+        if (!own) {
+            const Vector3 p = vh::invoke<Vector3>(N::GET_ENTITY_COORDS, ped, false);
+            const float dx = p.x - at.x, dy = p.y - at.y, dz = p.z - at.z;
+            l.metres = std::sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        out.push_back(std::move(l));
+    };
+    for (const ambient::Said& s : ambient::recent(now, kOverheardMs)) add(s.ped, s.words, s.male, false, s.at);
+    // At the first turn the scene already quotes the game's exchange the NPC was in (addGameTalk).
+    const std::vector<gamelines::Line> told = first ? gamelines::linesWith(w.e, now) : std::vector<gamelines::Line>();
+    for (const gamelines::Line& g : gamelines::linesSince(now, kOverheardMs)) {
+        const bool inScene = std::any_of(told.begin(), told.end(), [&](const gamelines::Line& t) { return t.at == g.at && t.text == g.text; });
+        if (inScene || g.you || !g.speaker.valid() || !exists(g.speaker)) continue;
+        add(g.speaker, g.text, vh::invoke<bool>(N::IS_PED_MALE, g.speaker), true, g.at);
+    }
+    return out;
+}
+
+// The scene's sentence about its own lines, without those the overheard block quotes in their place among the others'.
+void dropSaid(npc::Watch& w, const std::vector<std::string>& ownWords) {
+    if (w.saidNote.empty() || ownWords.empty()) return;
+    std::vector<std::string> left = w.saidList;
+    for (const std::string& words : ownWords) left.erase(std::remove(left.begin(), left.end(), "\"" + words + "\""), left.end());
+    if (left.size() == w.saidList.size()) return;
+    const bool quoted = std::any_of(left.begin(), left.end(), [](const std::string& s) { return s[0] == '"'; });
+    const bool newest = !left.empty() && left.back() == w.saidList.back();
+    const std::string note = overheard::saidSentence(w.male, g_you.name, left, quoted, newest);
+    // The scene's message is not written yet, or the talk goes on from the last scene's and this one waits in `pending`.
+    std::string& where = w.mind.messages.empty() ? w.mind.scene : w.mind.pending;
+    if (const size_t p = where.find(w.saidNote); p != std::string::npos) where.replace(p, w.saidNote.size(), note);
+    w.saidNote = note, w.saidList = std::move(left);
+}
+
 }  // namespace
+
+std::string overheardAround(npc::Watch& w, ULONGLONG now) {
+    if (!exists(w.e)) return std::string();
+    npc::Memory& mem = npc::memoryOf(w.e);
+    const bool first = w.turns - w.sceneTurns0 <= 1;
+    std::vector<overheard::Line> lines = linesAround(w, mem.overheardTo, first, now);
+    for (const overheard::Line& l : lines) mem.overheardTo = std::max<ULONGLONG>(mem.overheardTo, l.at);
+    const overheard::Block b = overheard::compose(std::move(lines), w.male, g_you.name, first);
+    if (b.text.empty()) return std::string();
+    dropSaid(w, b.ownWords);
+    logf("language model: NPC #%d overheard: %s", w.number, b.text.c_str());
+    return b.text;
+}
 
 void ensureMind(npc::Watch& w, ULONGLONG now) {
     if (w.mindReady) return;
@@ -315,6 +375,7 @@ void ensureMind(npc::Watch& w, ULONGLONG now) {
     const characters::Character* character = characters::find(w.voice, w.model);
     dlg::Mind& m = w.mind;
     m = dlg::Mind();
+    w.saidNote.clear(), w.saidList.clear();
     castAs(w, mem, m, character);
     m.persona = mem.persona, m.male = w.male, m.mood = mem.mood;
 
@@ -332,6 +393,7 @@ void ensureMind(npc::Watch& w, ULONGLONG now) {
     // exists. This session's scenes with this ped come from its own memory: the chronicle gives only what is older (both
     // told it twice, then six times over three scenes).
     w.resumed = resumeTalk(w, mem, m, now);
+    if (!w.resumed) mem.overheardTo = 0;  // a talk that starts afresh holds nothing of what was said around
     if (character) {
         const long long before = mem.scenes.empty() ? 0 : mem.scenes.front().wall;
         for (const std::string& n : chronicle::characterNotes(character->name, 6, 0, before))

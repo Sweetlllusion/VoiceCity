@@ -281,6 +281,7 @@ void tick() {
     remote::poll(now);
     gamelines::tick(me, now);  // the game's own subtitles taken since the last frame, given to their speakers
     ambient::tick(me, now);    // the words of what passers-by say by themselves
+    ambient::probe(me, now);   // speech_probe=1: what ViceHook says of those lines, logged
     subtitle::draw(now);
 }
 
@@ -340,8 +341,12 @@ void setupActor() {
                          N::IS_PLAYER_FREE_AIMING_AT_ENTITY, N::GET_PLAYER_WANTED_LEVEL, N::GET_PED_NEARBY_PEDS,
                          N::GET_PED_NEARBY_VEHICLES, N::GET_NEXT_WEATHER_TYPE_HASH_NAME, N::GET_PREV_WEATHER_TYPE_HASH_NAME},
                         "live context");
-    logf("actor: acts %s, mouth %s, hush %s, positional voice %s, live context %s", a.acts ? "on" : "off", a.lipSync ? "on" : "off",
-         a.hush ? "on" : "off", a.positional ? "on" : "off", a.liveContext ? "on" : "off");
+    const bool quiet = all({N::STOP_PED_SPEAKING, N::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS, N::IS_ENTITY_A_MISSION_ENTITY,
+                            N::GET_PED_NEARBY_PEDS, N::IS_PED_IN_COMBAT, N::IS_PED_FLEEING}, "quiet bystanders");
+    a.quietRadius = quiet && voice ? static_cast<float>(g_llmCfg.quietRadius) : 0.f;
+    logf("actor: acts %s, mouth %s, hush %s, positional voice %s, live context %s, quiet radius %d m", a.acts ? "on" : "off",
+         a.lipSync ? "on" : "off", a.hush ? "on" : "off", a.positional ? "on" : "off", a.liveContext ? "on" : "off",
+         static_cast<int>(a.quietRadius));
 }
 
 // Another copy of the plugin holds the game (instance.h): this one says so once and its script ends.

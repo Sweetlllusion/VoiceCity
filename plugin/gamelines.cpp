@@ -520,6 +520,13 @@ std::vector<Line> linesWith(const Entity& e, ULONGLONG now, ULONGLONG withinMs) 
     return out;
 }
 
+std::vector<Line> linesSince(ULONGLONG now, ULONGLONG withinMs) {
+    std::vector<Line> out;
+    for (const Line& l : g_lines)
+        if (now - l.at <= withinMs) out.push_back(l);
+    return out;
+}
+
 size_t taken() { return g_taken; }
 
 uint32_t voiceGiven(const Entity& e) {

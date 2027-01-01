@@ -42,7 +42,7 @@ tts_model=omni
 #tts_body={"model":{model},"input":{text},"voice":{voice},"response_format":"wav"}
 
 # --- the rest ---------------------------------------------------------------------------------------------------
-volume=1.0
+volume=0.5
 mic=1
 tts=1
 # Push to talk is not a setting: hold LT and RT (U on a keyboard) with an NPC locked on. Nothing else makes you talk.
@@ -67,7 +67,17 @@ mood_voices=1
 subtitles=1
 # Through the game's own subtitle renderer (ViceHook 0.14 or later); 0 draws them with the mod's overlay.
 game_subtitles=1
+# 1 shows a long line a passer-by says by itself a sentence or two at a time, in step with its length.
+split_subtitles=0
 # The words of the game's own ambient lines (what passers-by say by themselves), from VoiceCity.ambient.txt, when they are
 # certain, in grey; said within ambient_range metres of you. Whether they are shown is ambient_subtitles in
 # VoiceCity.llm.ini (the launcher's Settings tab); an ambient_subtitles line here is read only when that file has none.
 ambient_range=20
+# Subtitles only for lines said this near you, in metres; the model still hears up to ambient_range. 0: as far as that.
+ambient_subtitle_range=0
+# 1 asks ViceHook (0.39 or later) which recording each ambient line plays, so that a line whose takes differ is subtitled
+# (and told to the model) with its own words too. With an older ViceHook it does nothing. Off: never seen in game.
+exact_lines=0
+# For research: 1 logs what ViceHook (0.39 or later) says of each line a ped near you starts ("ped speech:" in
+# VoiceCity.log): the recording, the voice and the length, beside what the mod knows of the ped. It changes nothing else.
+speech_probe=0

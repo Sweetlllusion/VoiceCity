@@ -58,6 +58,8 @@ struct Watch {
     ULONGLONG sceneStartedAt = 0;
     bool special = false;       // scripted: it has options of its own on the LT menu, which the mod does not replace
     std::string specialWhy;
+    std::string saidNote;       // what the scene says of its own lines heard before you spoke, as worded there (mind.cpp)
+    std::vector<std::string> saidList;  // and those lines, each as worded in it
 };
 
 // Peds this mod made itself (remote `spawn`): scripted by definition, and no sign of options of their own.
@@ -80,6 +82,7 @@ struct Memory {
     // followed), the talk goes on from them (mind.cpp) instead of from a summary.
     std::vector<dlg::Message> talk;
     ULONGLONG talkEndedAt = 0;
+    ULONGLONG overheardTo = 0;  // overhear: the newest line said around it that the talk already holds (0: none)
 };
 constexpr size_t kMaxMemories = 200;
 

@@ -14,6 +14,8 @@ namespace subtitle {
 // VoiceCity.voice.ini game_subtitles: 1 (the default) shows lines through the game's renderer when ViceHook has it, 0
 // always draws them with the overlay.
 inline bool g_useGame = true;
+// VoiceCity.voice.ini split_subtitles: a long line of the game's own shows a sentence or two at a time (sentences.h).
+inline bool g_split = false;
 // True while this module hands a line to the game's renderer (gamelines.cpp must not take it for a line of the game's).
 bool sendingOwn();
 

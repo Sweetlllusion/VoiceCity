@@ -5,6 +5,8 @@
 // decides it does (walks off, runs, fights, follows, puts its hands up) is done with the game's tasks. It also remembers what
 // it was doing before you spoke and what has changed since, for the model (live.h).
 //
+// With quiet_radius the people around you neither speak nor react on their own while a scene lasts (bystanders.h).
+//
 // A scene is a "stage": it starts when you press the talk button on an NPC (observe, begin) and ends when the conversation
 // does (end), or after a quiet while. Scripted NPCs (a mission's, a story character) are never given tasks: only their voice
 // is handled. Everything here is called from the script fiber. The switches are in VoiceCity.llm.ini (acts, lipsync,
@@ -26,6 +28,7 @@ struct Settings {
     bool hush = true;          // its own chatter is silent while the scene lasts
     bool positional = true;    // the voice is panned and attenuated by where the NPC stands
     bool liveContext = true;   // the model is told what it is doing and what changes
+    float quietRadius = 0;     // quiet_radius: metres around you where bystanders are silent while a scene lasts; 0: off
 };
 inline Settings g_settings;
 
@@ -57,6 +60,8 @@ void setFace(const Entity& e, const std::string& face, const std::string& mood, 
 
 // A scene is on with this NPC (its own chatter is not what it "said before you spoke": the silent lines of its mouth would pollute that).
 bool inScene(const Entity& e);
+// A bystander kept quiet now (quiet_radius): what it starts to say is cut off at once, so it is not a line it said.
+bool quieted(const Entity& e);
 // Every frame: facing, hush, lip sync, placement.
 void tick(ULONGLONG now);
 

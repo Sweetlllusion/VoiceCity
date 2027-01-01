@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "ambientfile.h"
+#include "ambientline.h"
 #include "charline.h"
 #include "chronicle.h"
 #include "convlog.h"
@@ -34,6 +35,9 @@
 #include "migrate.h"
 #include "llm.h"
 #include "names.h"
+#include "overheard.h"
+#include "sentences.h"
+#include "bystanders.h"
 #include "pedvoice.h"
 #include "context.h"
 #include "initiative.h"
@@ -1778,9 +1782,127 @@ static void testAmbientFile() {
     CHECK(t.find(0x84a40358u, "bump").text.empty() && t.find(0x84a40358u, "empty").text.empty() &&
           t.find(0x84a40358u, "broken").text.empty());
     CHECK(t.find(1, "GREET").text == "Yo." && t.find(1, "GREET").ms == 700 && t.find(2, "GREET").text.empty());
+    // The speech probe's guess at the take, from how long the game says the line is.
+    const std::vector<ambientfile::Take> takes = t.takes(0x84a40358u, "bump");
+    CHECK(takes.size() == 2 && takes[0].take == 2 && takes[1].take == 3 && takes[1].text == "Oi, careful.");
+    CHECK(t.takes(0x84a40358u, "greet").empty() && t.takes(2, "bump").empty());
+    CHECK(ambientfile::matchByLength(takes, 945) == "2 takes, closest is take 3 (950 ms, off by 5 ms, the next by 45 ms): \"Oi, careful.\"");
+    CHECK(ambientfile::matchByLength(takes, 880) == "2 takes, closest is take 2 (900 ms, off by 20 ms, the next by 70 ms): \"Watch it!\"");
+    CHECK(ambientfile::matchByLength({takes[0]}, 900) == "1 takes, closest is take 2 (900 ms, off by 0 ms): \"Watch it!\"");
+    CHECK(ambientfile::matchByLength({}, 900) == "no single takes");
     // A stop asked for while it reads: the table stays as it was.
     std::atomic<bool> stop{true};
     CHECK(!t.parse("v 2\nX\t0\t1\tno\n", &stop) && !t.hasVoice(2) && t.find(1, "greet").text == "Yo.");
+}
+
+// ambientfile.h: the take a recording's name stands for; ambientline.h: when a line is handed on, and with what.
+static void testAmbientLine() {
+    const ambientfile::Recorded plain = ambientfile::recordedTake(text::joaat("generic_greet_02"), "GENERIC_GREET", true);
+    CHECK(plain.take == 2 && plain.name == "GENERIC_GREET");
+    const ambientfile::Recorded sexed = ambientfile::recordedTake(text::joaat("bump_female_11"), "bump", false);
+    CHECK(sexed.take == 11 && sexed.name == "bump_female");
+    CHECK(ambientfile::recordedTake(text::joaat("bump_female_11"), "bump", true).take == 0);
+    CHECK(ambientfile::recordedTake(0x12345678u, "bump", true).take == 0);
+
+    using ambientline::Line;
+    const ambientline::Report none, a{7, 100, 5, 1}, b{7, 101, 5, 2}, other{9, 102, 5, 3};
+    std::vector<Line> out;
+    auto look = [&out](ambientline::Ped& p, uint32_t ctx, const ambientline::Report& r, uint64_t now, bool wait = true) {
+        out.clear();
+        ambientline::look(p, ctx, r, wait, now, out);
+        return out.size();
+    };
+    ambientline::Ped off;  // pedSpeech not read: at once, once
+    CHECK(look(off, 7, none, 1000, false) == 1 && out[0].ctx == 7 && !out[0].report.line && look(off, 7, none, 1120, false) == 0);
+    ambientline::Ped late;  // the report comes after the context, even once the ped is silent again
+    CHECK(look(late, 7, none, 1000) == 0 && look(late, 0, none, 1120) == 0);
+    CHECK(look(late, 0, a, 1240) == 1 && out[0].report.recording == 100 && out[0].at == 1000);
+    // The old report, still there when the context starts again, is not the new line's: its own is waited for.
+    CHECK(look(late, 7, a, 2000) == 0 && look(late, 7, b, 2120) == 1 && out[0].report.recording == 101 && out[0].at == 2000);
+    ambientline::Ped early;  // the report comes first
+    CHECK(look(early, 0, a, 1000) == 0 && look(early, 7, a, 1120) == 1 && out[0].report.play == 1);
+    CHECK(look(early, 7, a, 1240) == 0 && look(early, 7, b, 1360) == 1 && out[0].report.play == 2);  // the same context again
+    ambientline::Ped never;  // no report: handed on without one, and a very late one does not repeat it
+    CHECK(look(never, 7, none, 1000) == 0 && look(never, 7, none, 1000 + ambientline::kWaitMs) == 1 && !out[0].report.line);
+    CHECK(look(never, 7, a, 2000) == 0);
+    ambientline::Ped cut;  // another line before the report: both are handed on, in order
+    CHECK(look(cut, 7, none, 1000) == 0 && look(cut, 9, none, 1120) == 1 && out[0].ctx == 7);
+    CHECK(look(cut, 9, other, 1240) == 1 && out[0].ctx == 9 && out[0].report.recording == 102);
+}
+
+// overheard.h: what was said around an NPC, as the model is told it.
+static void testOverheard() {
+    auto line = [](const char* words, uint64_t speaker, bool male, float metres, uint64_t at, bool own = false) {
+        overheard::Line l;
+        l.words = words, l.speaker = speaker, l.male = male, l.metres = metres, l.at = at, l.own = own;
+        return l;
+    };
+    // In time order, whatever the order given; labelled by distance; the same line twice once.
+    const overheard::Block b = overheard::compose({line("Third.", 2, false, 7.f, 30), line("First.", 1, true, 2.f, 10),
+                                                   line("Mine.", 9, true, 0, 20, true), line("Fourth.", 3, true, 15.f, 40),
+                                                   line("Far away.", 4, true, 25.f, 50), line("First.", 1, true, 2.f, 11)},
+                                                  true, "Jason", true);
+    CHECK(b.text.find("[Overheard around him just before this, oldest first:\n- man 1 right beside him: \"First.\"\n"
+                      "- he himself: \"Mine.\"\n- a woman a few metres off: \"Third.\"\n"
+                      "- man 2 farther off: \"Fourth.\"\n- man 3 farther off: \"Far away.\"\nHe heard this") == 0);
+    CHECK(b.text.find("First.", b.text.find("First.") + 1) == std::string::npos);
+    CHECK(b.text.find("nor to Jason") != std::string::npos && b.text.substr(b.text.size() - 2) == "] ");
+    CHECK(b.ownWords.size() == 1 && b.ownWords[0] == "Mine.");
+    // Nobody else heard: no block, the scene tells its own lines already.
+    CHECK(overheard::compose({line("Mine.", 9, true, 0, 1, true)}, true, "Jason", true).text.empty());
+    CHECK(overheard::compose({}, false, "Lucia", false).text.empty());
+    // Words cannot leave their quotation, and are cut between characters.
+    CHECK(overheard::clean("a \"b\"\r\n[c] | d  ", 100) == "a 'b' (c) d");
+    CHECK(overheard::clean("ab\xC3\xA9" "cd", 3) == "ab..." && overheard::clean("   ", 10).empty());
+    // Only close talk may be brought up; talk farther off is known, and spoken of only when asked.
+    const std::string close = overheard::compose({line("a", 1, true, 3.f, 1)}, false, "Jason", true).text;
+    const std::string off = overheard::compose({line("a", 1, true, 15.f, 1)}, false, "Jason", true).text;
+    CHECK(close.find("may bring it up") != std::string::npos && close.find("only if Jason asks") == std::string::npos);
+    CHECK(off.find("may bring it up") == std::string::npos && off.find("only if Jason asks") != std::string::npos);
+    CHECK(b.text.find("may bring it up") != std::string::npos && b.text.find("only if Jason asks") != std::string::npos);
+    // Every line is told, whole, however many and however far.
+    std::vector<overheard::Line> many = {line("beside", 1, false, 1.f, 1)};
+    for (int i = 0; i < 20; i++) many.push_back(line(("near " + std::to_string(i)).c_str(), 2, false, 8.f, 10 + i));
+    for (int i = 0; i < 5; i++) many.push_back(line(("far " + std::to_string(i) + std::string(300, 'x')).c_str(), 3, false, 18.f, 100 + i));
+    const std::string m = overheard::compose(many, false, "Lucia", false).text;
+    CHECK(m.find("beside her: \"beside\"") != std::string::npos && m.find("since the last turn") != std::string::npos);
+    CHECK(m.find("near 0") != std::string::npos && m.find("near 19") != std::string::npos);
+    CHECK(m.find("far 0" + std::string(300, 'x') + "\"") != std::string::npos && m.find("far 4") != std::string::npos);
+    // The scene's own sentence.
+    CHECK(overheard::saidSentence(false, "Jason", {}, false, true).empty());
+    CHECK(overheard::saidSentence(false, "Jason", {"\"Hi.\"", "something like a greeting"}, true, true) ==
+          " Just before Jason spoke to her, she had been heard saying \"Hi.\", then something like a greeting (the last one just "
+          "now). She knows she said them in those words.");
+}
+
+static void testSentences() {
+    const std::vector<std::string> one = sentences::split("Watch it!");
+    CHECK(one.size() == 1 && one[0] == "Watch it!");
+    // Sentences are kept whole and packed while they fit; a dot inside a word or a number ends none.
+    const std::vector<std::string> s = sentences::split("I paid 3.5 dollars. You paid two? Never again!", 24);
+    CHECK(s.size() == 3 && s[0] == "I paid 3.5 dollars." && s[1] == "You paid two?" && s[2] == "Never again!");
+    CHECK(sentences::split("No. No! Why?", 24).size() == 1);
+    // A sentence too long: after a comma, else between words; a word longer than a piece stays whole.
+    const std::vector<std::string> c = sentences::split("Back when I was young, we walked to school every single day.", 30);
+    CHECK(c.size() == 3 && c[0] == "Back when I was young," && c[1] == "we walked to school every" && c[2] == "single day.");
+    CHECK(sentences::split(std::string(40, 'a'), 10).size() == 1 && sentences::split("   ").empty());
+    const std::vector<uint64_t> t = sentences::times({"aaaaaaaaaa", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "a"}, 8200);
+    CHECK(t.size() == 3 && t[0] == 2000 && t[1] == 6000 && t[2] == sentences::kMinPieceMs);
+}
+
+static void testBystanders() {
+    bystanders::Ped p;
+    p.metres = 10.f;
+    CHECK(bystanders::keepQuiet(p, 12.f) && !bystanders::keepQuiet(p, 0) && !bystanders::keepQuiet(p, 8.f));
+    // Held, it is let go only a little farther out.
+    p.held = true;
+    CHECK(bystanders::keepQuiet(p, 8.f) && !bystanders::keepQuiet(p, 5.f));
+    // Never the one you talk to, a story character, the dead, or someone in danger.
+    for (bool bystanders::Ped::*flag : {&bystanders::Ped::partner, &bystanders::Ped::mission, &bystanders::Ped::dead, &bystanders::Ped::busy}) {
+        bystanders::Ped q = p;
+        q.*flag = true;
+        CHECK(!bystanders::keepQuiet(q, 12.f));
+    }
 }
 
 // v12 (each feature is OFF in the ini; here each is switched on). prompts.h: the built-in text, and what VoiceCity.prompts.txt replaces.
@@ -2249,6 +2371,10 @@ int main(int argc, char** argv) {
     testCharacterLines();
     testIniReader();
     testAmbientFile();
+    testAmbientLine();
+    testOverheard();
+    testSentences();
+    testBystanders();
     testPrompts();
     testExtraContext();
     testInitiative();

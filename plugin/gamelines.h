@@ -53,6 +53,8 @@ void tick(const Entity& me, ULONGLONG now);
 // The game's lines of the exchanges `e` took part in during the last `withinMs`, oldest first: its own and the others'
 // said around them (within a minute of one of its own).
 std::vector<Line> linesWith(const Entity& e, ULONGLONG now, ULONGLONG withinMs = 10 * 60 * 1000);
+// Every line of the last `withinMs` whoever was in the exchange, oldest first.
+std::vector<Line> linesSince(ULONGLONG now, ULONGLONG withinMs);
 // Lines the hook has taken since start (0 while it is not in place).
 size_t taken();
 // The voice a mission gave this ped in one of the game's conversations (ADD_PED_TO_CONVERSATION's voice: the id of that

@@ -34,6 +34,7 @@ struct Turn {
     size_t sayAt = 0;           // how far into those words the pieces have gone
     int pieces = 0;             // spoken so far
     std::string streamedPrefix; // the words of the pieces
+    std::string overheard;      // what the model was told was said around the NPC (overhear=1), told again after a miss
     std::string news;           // what the model was told had changed ("[Now: ...]"), for the conversation log
     bool opening = false;       // the NPC speaks first (initiative.h): nothing was said by you, and a miss of the model says nothing
 };

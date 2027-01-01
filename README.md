@@ -2,7 +2,7 @@
 
 **Talk to the street. The street talks back.**
 
-Voice City is a plugin for GTA VI on PC (a [ViceHook](https://github.com/ACDevkit/vicehook) `.asi` plugin) that lets you have
+Voice City is a plugin for GTA VI on PC (a [ViceHook](https://github.com/0x000NULL/vicehook) `.asi` plugin) that lets you have
 real conversations with the people in the city. Walk up to a pedestrian, lock on, hold the talk button and say something. A
 language model answers *as that person*, in subtitles or out loud, with their mouth moving, their body reacting, and a memory
 of what you said. With extra data made from your own game, each person is also cloned from their own recorded voice.
@@ -72,7 +72,7 @@ recorded lines. See [docs/voice.md](docs/voice.md) and [docs/language-models.md]
 
 ## Quick start
 
-You need: Windows 10/11, the game, and a loader that runs [ViceHook](https://github.com/ACDevkit/vicehook) plugins. The
+You need: Windows 10/11, the game, and a loader that runs [ViceHook](https://github.com/0x000NULL/vicehook) plugins. The
 repository does not contain, and does not distribute, the game, a loader, or any game file.
 
 > **Voice City is built on ViceHook and cannot run without it.** ViceHook is the plugin API and loader this mod is written

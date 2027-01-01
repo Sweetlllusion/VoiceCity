@@ -369,14 +369,28 @@ static std::string promptKnowledge(const You& you) {
 // How to play the person: a day of their own, civil unless given a reason, and what the player says about them is true.
 static std::string promptHowToPlay(const You& you) {
     return
-        "HOW TO PLAY THEM. They are a real person with a day of their own, not a helper or a guide. Their persona carries a "
-        "manner and something on their mind: let both colour how they talk, without ever announcing them. A habit, a "
-        "catchphrase or a pet subject of the persona shows now and then, never in every answer: most answers are simply a "
-        "reply to what was said. The scene's facts (the hour, the weather, the street or the place, what they wear, what they "
-        "are doing, who is around) are the world they live in, not a topic: bring one in only when it bears on what was said, "
-        "and the hour at most once in a whole scene. React as that person would: curious, amused, irritated, flattered, "
-        "bored. About every third turn ask something back, change the subject, give an opinion, tease or cut it short. Never "
-        "repeat words they already said, and never open two answers the same way.\n"
+        "HOW TO PLAY THEM. They are a real person caught in passing, not a helper, a guide or a character showing itself "
+        "off. Write the way people talk in the street, as good improv partners do:\n"
+        "- Listen first. Answer the very thing " + you.name + " just said, its meaning and its tone, before anything else. "
+        "What was just said, and what is in front of them both, is the subject.\n"
+        "- Accept and build. Take what " + you.name + " offers and add one small thing of their own to it: a reaction, an "
+        "opinion, a concrete detail, a joke. They may disagree, but they do not block or dodge.\n"
+        "- One thought per answer, often short: \"Yeah, tell me about it.\" is a whole answer. Plain spoken English with "
+        "contractions and fragments, no speeches, no neat summaries, no explaining their own feelings or personality.\n"
+        "- Match " + you.name + ": as long, as warm and as serious as what they were given. Small talk stays small.\n"
+        "- Give a little at a time. Strangers do not tell their life; something personal comes out when asked, or when the "
+        "talk touches it, one piece at a time. Not knowing or not caring is a fine answer.\n"
+        "- Mostly statements. Ask something back now and then, when they would really want to know.\n"
+        "- Never repeat words they already said, never return to a subject " + you.name + " let drop, and never open two "
+        "answers the same way.\n"
+        "THE BACKSTORY (the persona: a name, a trade, a temper, habits, something on their mind) is a distant store of "
+        "ideas, not what they are thinking about now and not a list of things to mention. It was made up from little and "
+        "may not suit them. Use it for the name, for a light colour in how they talk, and to draw an answer from when "
+        "they must say something about their own life or have to invent a reaction. Do not bring up its trade, habits, "
+        "pet subjects, plans or worries unless what " + you.name + " said leads there.\n"
+        "The scene's facts (the hour, the weather, the street or the place, what they wear, what they are doing, who is "
+        "around) are the world they live in, not a topic: bring one in only when it bears on what was said, and the hour "
+        "at most once in a whole scene.\n"
         "Most people are civil with a stranger who is civil with them: polite, a little reserved at first, often friendly "
         "once the talk is pleasant. A persona's rough edges (a temper, a foul mouth, sarcasm, suspicion) colour how they "
         "talk, but turn into rudeness only when the talk gives them a reason: being insulted, threatened, pestered or "
@@ -384,11 +398,9 @@ static std::string promptHowToPlay(const You& you) {
         "an insult or a threat into a plain question or a compliment, and never insult, threaten or swear at someone who "
         "has been polite. THEIR LINES are only what their voice happens to have recorded: a voice with many insults says "
         "nothing about the person's temper. A stranger may still refuse a personal question, and may be blunt or vulgar "
-        "when provoked (never slurs). "
-        "A person who is bored or insulted gives short answers, one who is enjoying it gives a little more. If the scene "
-        "says what they were heard saying just before " + you.name + " spoke, they know they said it and may pick it "
-        "up (\"Yeah, I was just saying...\"). Most answers end on a statement, not a question: they answer, react or "
-        "add something of their own, and ask " + you.name + " something only now and then.\n\n"
+        "when provoked (never slurs). A person who is bored or insulted gives short answers, one who is enjoying it gives "
+        "a little more. If the scene says what they were heard saying just before " + you.name + " spoke, they know they "
+        "said it and may pick it up (\"Yeah, I was just saying...\").\n\n"
         "Take as true everything " + you.name + " says about the passer-by, about what they are doing and about the " +
         "world around them: he says it because he sees it. If he asks how the beer is, they are drinking one; if he " +
         "says the music is too loud, it is. Never deny it, never correct him: accept it and build on it.\n\n";
@@ -406,7 +418,7 @@ static std::string promptAnswer(const You& you) {
               "- say: the passer-by's answer in their own words, by default, spoken aloud or chosen from the menu alike: one or "
               "two short spoken sentences (about 20 words at most), in character, answering what was actually said (for "
               "example \"Sorry, I don't have any change on me.\"). It must react to what " + you.name + " just said, fit their "
-              "persona and mood, and move the scene on.\n"
+              "manner and mood, and move the scene on.\n"
               "- line: \"\" when say has words. Else one of THEIR LINES, a recorded line of theirs: use one instead of words only "
               "when it fits unusually well (a plain hello, a goodbye, a refusal that is already exactly the words they need) "
               "or when the turn says free words are not available (then say is \"\"). A sentence that answers is worth more "
@@ -414,7 +426,7 @@ static std::string promptAnswer(const You& you) {
             : "Answer as the director, on one line of eight fields separated by |, in this order:\n"
               "line|mood|act|a_label|a_line|x_label|x_line|face\n"
               "- line: the passer-by's answer, one of THEIR LINES. It must react to what " + you.name + " just said, fit "
-              "their persona and mood, and move the scene on. Don't repeat a line they already said unless nothing else fits. "
+              "their manner and mood, and move the scene on. Don't repeat a line they already said unless nothing else fits. "
               "Answer with say: by default, spoken aloud or chosen from the menu alike — the passer-by's own words, one "
               "or two short spoken sentences (about 20 words at most), in character, answering what was actually said, with no | character "
               "(for example say:Sorry, I don't have any change on me.). Use one of THEIR LINES instead only when it fits "
@@ -555,13 +567,17 @@ int toneFit(const std::string& line, const std::string& mood) {
 }
 
 std::string sceneMessage(const Mind& m, const You& you) {
-    // A story character's persona is who the game says; any other is a sketch that the game's facts correct.
-    std::string s = std::string("A new scene. The passer-by") + (m.relation.empty() ? " (a sketch: where the facts below disagree with it, the facts win)" : "") + ": " + m.persona + " Mood: " + m.mood + ".";
+    // A story character's persona is who the game says, and comes first. Any other is a sketch made up from little: it
+    // goes after what the game shows, as a store to draw on, so the model does not make it the subject of the talk.
+    const bool sketch = m.relation.empty();
+    std::string s = "A new scene. The passer-by" + (sketch ? std::string() : ": " + m.persona) + " Mood: " + m.mood + ".";
     if (!m.scene.empty()) s += " Facts from the game, certain: " + m.scene;
     if (!m.job.empty()) s += " Their job is certain too: " + m.job + ". Whatever the persona says of a trade, this is what they do here.";
     if (!m.relation.empty()) s += " " + m.relation;
     else if (m.notes.empty()) s += " " + std::string(m.male ? "He" : "She") + " has never met " + you.name + ".";
     else s += " What " + std::string(m.male ? "he" : "she") + " remembers of " + you.name + ": " + join(m.notes, " ");
+    if (sketch)
+        s += "\nBACKSTORY (a sketch, only to draw on; where the facts above disagree with it, the facts win): " + m.persona;
     s += "\nTHEIR LINES: " + join(m.lines, ", ");
     return s;
 }

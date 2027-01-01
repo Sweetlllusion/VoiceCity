@@ -19,6 +19,9 @@ void makeYou(const Ped& me);
 void ensureMind(npc::Watch& w, ULONGLONG now);
 // A scene ends when the LT menu leaves the NPC: it goes to the NPC's memory, and the next one starts afresh.
 void endScene(const Entity& npc);
+// overhear=1: what was said around the NPC (overheard.h) that the talk does not hold yet, to put before a turn's message;
+// "" when nobody else was heard.
+std::string overheardAround(npc::Watch& w, ULONGLONG now);
 // The model's name for a line you said (the line itself when none fits).
 std::string youNameOf(const std::string& said);
 

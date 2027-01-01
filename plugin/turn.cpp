@@ -319,6 +319,7 @@ static void goOn(npc::Watch& w, const Reply& r, const speech::Said& said, ULONGL
         if (!w.special) lt::addLt(w.e);  // the replies you can go on with replace the game's menu (not a scripted NPC's: that menu is the game's)
     } else if (g_turn.llmId) {
         if (!w.mind.messages.empty() && w.mind.messages.back().role == "user") w.mind.messages.pop_back();
+        w.mind.pending += g_turn.overheard;  // the message that held it is gone: told with the next one
         w.mind.pending += (g_turn.spoken.empty() ? dlg::choiceMessage(mind::g_you, g_turn.offer.label, g_turn.youName)
                                                  : dlg::spokenMessage(mind::g_you, g_turn.spoken) + ".") +
                           " The passer-by answered " + (said.ok ? said.line : std::string("nothing")) + ".\n";

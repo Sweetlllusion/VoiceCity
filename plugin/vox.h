@@ -18,7 +18,7 @@ struct Settings {
     bool enabled = false;          // VoiceCity.voice.ini: enabled=1 (and a server to talk to)
     speechapi::Stt stt;            // the speech-to-text server and its dialect (speechapi.h)
     speechapi::Tts tts;            // the text-to-speech server and its dialect: another one, if the ini says so
-    float volume = 1.0f;           // of the NPC's spoken lines
+    float volume = 0.5f;           // of the NPC's spoken lines
     int minMs = 350;               // a recording shorter than this is a slip of the key
     bool micOn = true;             // push to talk works (hold LT+RT, or U, with an NPC locked on: voicecity.cpp)
     bool ttsOn = true;             // free lines are spoken (else only shown)
