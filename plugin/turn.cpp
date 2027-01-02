@@ -19,6 +19,7 @@
 #include "voices.h"
 #include "vox.h"
 #include "text.h"
+#include "translate.h"
 
 using namespace game;
 using namespace text;
@@ -116,7 +117,27 @@ void spoke(npc::Watch& w, const std::string& words, ULONGLONG now) {
     w.sceneChoices += (w.sceneChoices.empty() ? "" : ", ") + std::string("spoke");
     w.turns++;
     w.modelChoices = false;
-    model::askSpoken(w, words, now);
+    g_turn.translating = g_llmCfg.translateSpeech && !translate::plainlyEnglish(words) && model::askTranslation(words, now);
+    if (!g_turn.translating) model::askSpoken(w, words, now);
+}
+
+// translate_speech: once the English is there (or will not be), the model is asked about the turn. False until then.
+static bool translationDone(ULONGLONG now) {
+    std::string english, why;
+    double ms = 0;
+    if (!model::takeTranslation(english, why, ms)) {
+        if (now - g_turn.at < static_cast<ULONGLONG>(translate::kWaitMs)) return false;
+        why = "no answer in time";
+    }
+    g_turn.translating = false;
+    if (english.empty()) {
+        logf("translation: none (%s): your words go as you said them", why.c_str());
+    } else if (english != g_turn.spoken) {
+        logf("translation: \"%s\" -> \"%s\" (%.0f ms)", g_turn.spoken.c_str(), english.c_str(), ms);
+        g_turn.original = g_turn.spoken, g_turn.spoken = english;
+    }
+    if (npc::Watch* w = npc::find(g_turn.npc); w && exists(w->e)) model::askSpoken(*w, g_turn.spoken, now);
+    return true;
 }
 
 bool open(npc::Watch& w, bool arrival, ULONGLONG now) {
@@ -346,6 +367,7 @@ static void logTurn(const npc::Watch& w, const Reply& r, const speech::Said& sai
                            .num("turn", w.turns)
                            .str("mode", spokenTurn ? "spoken" : g_turn.opening ? "opening" : "menu")
                            .str("you_said", youSaid)
+                           .str("you_said_original", g_turn.original)
                            .str("you_choice", spokenTurn || g_turn.opening ? std::string() : std::string(o.label))
                            .str("you_line", g_turn.you.ok ? g_turn.you.line : std::string())
                            .str("npc_said", npcSaid)
@@ -377,7 +399,7 @@ void stepTurn(ULONGLONG now) {
     model::drainModel();
     pumpSay(now);
     stepAct(now);
-    if (!g_turn.active || !answerDue(now)) return;
+    if (!g_turn.active || (g_turn.translating && !translationDone(now)) || !answerDue(now)) return;
     g_turn.active = false;
     npc::Watch* w = npc::find(g_turn.npc);
     if (!w || !exists(w->e)) {

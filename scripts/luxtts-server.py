@@ -39,17 +39,33 @@ def parse_args():
     ap.add_argument('--port', type=int, default=8092)
     ap.add_argument('--device', default='cuda', help='cuda, cpu or mps')
     ap.add_argument('--steps', type=int, default=4, help='sampling steps (LuxTTS recommends 3 or 4)')
+    ap.add_argument('--threads', type=int, default=8, help='processor threads (--device cpu only)')
     ap.add_argument('--default-ref', default='', help='reference wav for requests that send none (the mod\'s warm-up)')
     return ap.parse_args()
+
+
+def cpu_speed(prompt_tokens, text_tokens):
+    """LuxTTS's processor (ONNX) path divides the whole length by its speed, the reference's part too, where the graphics
+    card path divides only the new words': short lines came out cut or failed. This is the speed to pass to it so that
+    both make the same length. (LuxTTS multiplies what it is passed by 1.3.)"""
+    return (prompt_tokens + text_tokens) / (prompt_tokens + text_tokens / 1.3) / 1.3
+
+
+def load_lux(device, threads):
+    import zipvoice.modeling_utils as loading
+    from zipvoice.luxvoice import LuxTTS
+    if device == 'cpu':  # the reference is transcribed by the model the graphics card path uses, not a smaller second one
+        pipeline = loading.pipeline
+        loading.pipeline = lambda *a, **k: pipeline(*a, **dict(k, model='openai/whisper-base'))
+    return LuxTTS('YatharthS/LuxTTS', device=device, threads=threads)
 
 
 class Engine:
     """One LuxTTS model, one request at a time (the card runs one generation at a time anyway)."""
 
-    def __init__(self, src, device, steps, default_ref):
+    def __init__(self, src, device, steps, default_ref, threads):
         sys.path.insert(0, src)
-        from zipvoice.luxvoice import LuxTTS  # imported late: the path is only known now
-        self.lux = LuxTTS('YatharthS/LuxTTS', device=device)
+        self.lux = load_lux(device, threads)  # imports late: the path is only known now
         self.device = device
         self.steps = steps
         self.default_ref = default_ref
@@ -78,7 +94,10 @@ class Engine:
         """Returns the wav file bytes for text in the voice of ref_bytes."""
         with self.lock:
             enc = self.encode(ref_bytes)
-            wav = self.lux.generate_speech(text, enc, num_steps=self.steps, t_shift=0.9, speed=1.0, return_smooth=False)
+            speed = 1.0
+            if self.device == 'cpu':
+                speed = cpu_speed(len(enc['prompt_tokens'][0]), len(self.lux.tokenizer.texts_to_token_ids([text])[0]))
+            wav = self.lux.generate_speech(text, enc, num_steps=self.steps, t_shift=0.9, speed=speed, return_smooth=False)
         samples = wav.detach().cpu().numpy().reshape(-1)
         pcm = (samples.clip(-1.0, 1.0) * 32767).astype('<i2').tobytes()
         buf = io.BytesIO()
@@ -171,7 +190,7 @@ def main():
         print('no default reference at %s' % args.default_ref, flush=True)
         return 1
     print('loading LuxTTS on %s ...' % args.device, flush=True)
-    engine = Engine(args.src, args.device, args.steps, args.default_ref)
+    engine = Engine(args.src, args.device, args.steps, args.default_ref, args.threads)
     httpd = ThreadingHTTPServer((args.host, args.port), make_handler(engine))
     print('luxtts server ready: http://%s:%d' % (args.host, args.port), flush=True)
     try:

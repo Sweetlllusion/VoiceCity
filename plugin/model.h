@@ -26,6 +26,11 @@ bool askOpening(npc::Watch& w, const std::string& message, ULONGLONG now);
 // VoiceCity.voices.txt: nobody can be told from anybody else) and generic_voices=1. The old rule (the NPC's own voice or a
 // recorded line) applies as soon as that data exists.
 bool genericVoices();
+// translate_speech: asks for `words` in English (translate.h), on a queue of its own so that neither request drops the
+// other. False when the model cannot be asked (off, or down).
+bool askTranslation(const std::string& words, ULONGLONG now);
+// True once that request is over, with its English in `english` ("": none came, `why` says why) and how long it took.
+bool takeTranslation(std::string& english, std::string& why, double& ms);
 // Takes the model's finished requests.
 void drainModel();
 

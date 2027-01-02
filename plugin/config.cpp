@@ -58,6 +58,10 @@ const char kLlmIni[] =
     "# quiet_radius: while you talk to someone, the people within this many metres of you neither speak nor react on their\n"
     "# own (story characters are left alone). 0 off. NEVER RUN IN GAME.\n"
     "quiet_radius=0\n"
+    "# translate_speech: 1 lets you speak another language. What you say is first put into English by a short request of its\n"
+    "# own to the model, and the NPC's answer is asked with the English. It adds that request's time to each answer (a line\n"
+    "# that is clearly English is not sent).\n"
+    "translate_speech=0\n"
     "# interior_names: 1 tells the model which kind of place you are in indoors (VoiceCity.places.txt), read from the game's\n"
     "# list of interiors. 0 leaves it at \"indoors\".\n"
     "interior_names=1\n"
@@ -117,6 +121,7 @@ void readKeyValues(const std::string& text, LlmConfig& cfg) {
         else if (k == "lipsync") cfg.lipSync = atoi(v.c_str()) != 0;
         else if (k == "hush") cfg.hush = atoi(v.c_str()) != 0;
         else if (k == "quiet_radius") cfg.quietRadius = std::clamp(atoi(v.c_str()), 0, 30);
+        else if (k == "translate_speech") cfg.translateSpeech = atoi(v.c_str()) != 0;
         else if (k == "interior_names") cfg.interiorNames = atoi(v.c_str()) != 0;
         else if (k == "positional") cfg.positional = atoi(v.c_str()) != 0;
         else if (k == "live_context") cfg.liveContext = atoi(v.c_str()) != 0;

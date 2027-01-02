@@ -24,6 +24,7 @@ struct LlmConfig {
     // lipSync is off: its mouth plays one of its own lines with SET_PED_VOICE_VOLUME at 0, which the game still plays aloud.
     bool acts = true, lipSync = false, hush = true, positional = true, liveContext = true;
     int quietRadius = 0;  // quiet_radius, metres
+    bool translateSpeech = false;        // your spoken words are put into English first (ini: translate_speech; translate.h)
     bool interiorNames = true;           // the interior you are in is named (ini: interior_names; interiorpool.h)
     int memoryMinutes = 10;              // how long an NPC remembers you once you stop talking to it (ini: memory_minutes)
     bool overhear = false;               // the model is told what was said around the NPC (ini: overhear; overheard.h)

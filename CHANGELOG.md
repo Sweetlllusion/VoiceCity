@@ -5,6 +5,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+- **Speak another language**, off by default, never in game (`translate_speech=1`): what you say is put into English by
+  a short request of its own to the model, and the NPC is asked with the English. A line that is clearly English is not sent.
+- **LuxTTS on the processor** (`--device cpu` of `luxtts-server.py`): lines came out cut short and very short ones failed.
+  They are now as long as on the graphics card. `--threads` sets how many processor threads it uses (8).
 - **Indoor place names no longer call the function that crashed.** The game's
   `GET_INTERIOR_LOCATION_AND_NAMEHASH` faulted on every call in play, inside a lock, which can hang the game. It is not
   called any more. The interior's key is read from the game's list of interiors instead, with ViceHook's `memRead`,

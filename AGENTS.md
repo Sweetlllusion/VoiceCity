@@ -29,6 +29,7 @@ From a line of `VoiceCity.log` to the code: its prefix names the module.
 | `initiative:` | `approach.cpp` | `respawn:` | `respawn.cpp` |
 | `reflection:` | `reflect.cpp` | `streets:`, `places:`, `looks:` | `scene.cpp` |
 | `weather:` | `live.cpp` | `frame:` | `voicecity.cpp` (the plugin's cost per frame) |
+| `translation:` | `turn.cpp` (your words put into English) | | |
 
 ## Build and check
 

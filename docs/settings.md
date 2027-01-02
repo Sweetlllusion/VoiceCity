@@ -34,6 +34,7 @@ What the NPC does with its body while you talk (actor.cpp).
 | `lipsync` | 0 |  |  | v9 | yes | **Mouth moves.** Its mouth moves while the voice server's words play: one of its own recorded lines plays with its voice turned down. Off by default: in play the game still plays that line aloud, under the words. |
 | `quiet_radius` | 0 | 0..30 m |  | v13 | no | **Quiet the people around.** While you talk to someone, the people this close to you neither speak nor react on their own, so the game's show does not run over your conversation. Story characters are left alone. 0 is off. |
 | `interior_names` | 1 |  |  | v13 | yes | **Name the place indoors.** Indoors, the model is told which kind of place you are in, when VoiceCity.places.txt names that interior. |
+| `translate_speech` | 0 |  |  | v13 | no | **Speak another language.** What you say aloud is put into English by a short request to the model before the NPC is asked, so you can speak any language your speech-to-text understands. It adds a moment to each answer. |
 | `hush` | 1 |  |  | v9 | yes | **Hush its chatter.** What it is saying when you start talking is cut off, and its voice is turned down for the scene (which the game may not honour). |
 | `positional` | 1 |  |  | v9 | yes | **Positional voice.** Its voice is panned and softened by where it stands. |
 | `live_context` | 1 |  |  | v9 | yes | **Live context.** The model is told what the NPC is doing and what changes around you. |

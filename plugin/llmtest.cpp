@@ -46,6 +46,7 @@
 #include "prompts.h"
 #include "text.h"
 #include "textfile.h"
+#include "translate.h"
 #include "provider.h"
 #include "reflect.h"
 #include "roster.h"
@@ -1931,6 +1932,23 @@ static void testInteriorPool() {
     CHECK(interiorpool::placeFor(places, 0x1111111100000000ull).empty());
 }
 
+// translate.h: what of the model's reply is taken as the English of your words.
+static void testTranslate() {
+    const std::string heard = "Tu veux me suivre ?";
+    CHECK(translate::clean("  \"You wanna come with me?\"\n", heard) == "You wanna come with me?");
+    CHECK(translate::clean("Line: You wanna come?", heard) == "You wanna come?");
+    CHECK(translate::clean("Say \"hi\" to him", heard) == "Say \"hi\" to him");
+    CHECK(translate::clean(" \n ", heard).empty());
+    CHECK(translate::clean(std::string(200, 'x'), heard).empty());  // it did something else than translate
+    CHECK(translate::userPrompt(heard) == "Line: Tu veux me suivre ?");
+    for (const char* english : {"Thank you.", "Do you have any showers here?", "Hey, what's up?", "Can you follow me?",
+                                "I think Marlowe said the bar is near the beach."})
+        CHECK(translate::plainlyEnglish(english));
+    for (const char* other : {"Tu veux me suivre ?", "Salut mec !", "No, it was a toilette, elle est en feu.",
+                              "Okay, on y va.", "Was machst du hier?", "Qu\xc3\xa9 tal?", "No.", "What the que tu fais dehors ?", ""})
+        CHECK(!translate::plainlyEnglish(other));
+}
+
 static void testBystanders() {
     bystanders::Ped p;
     p.metres = 10.f;
@@ -2416,6 +2434,7 @@ int main(int argc, char** argv) {
     testOverheard();
     testSentences();
     testBystanders();
+    testTranslate();
     testInteriorPool();
     testPrompts();
     testExtraContext();

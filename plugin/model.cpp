@@ -14,6 +14,7 @@
 #include "turn.h"
 #include "voices.h"
 #include "vox.h"
+#include "translate.h"
 
 using namespace game;
 
@@ -88,6 +89,52 @@ bool askOpening(npc::Watch& w, const std::string& message, ULONGLONG now) {
     if ((w.mind.lines.size() < 3 && !free) || mind::g_you.lines.size() < 3) return false;
     ask(w, message, free, now);
     return turn::g_turn.llmId != 0;
+}
+
+namespace {
+struct Translation {
+    llm::Channel ch;
+    bool configured = false;
+    uint64_t id = 0;
+    std::string words;
+};
+Translation& translation() {
+    static Translation t;
+    return t;
+}
+}  // namespace
+
+bool askTranslation(const std::string& words, ULONGLONG now) {
+    if (!g_llmOn || now < g_llmDownUntil) return false;
+    Translation& t = translation();
+    if (!t.configured) {
+        t.ch.configure({g_llmCfg.provider.baseUrl, ai::headers(g_llmCfg.provider, g_llmCfg.apiKey)}, translate::kWaitMs);
+        llm::registerChannel(&t.ch);
+        t.configured = true;
+    }
+    t.words = words;
+    t.id = t.ch.post(g_llmCfg.provider.path,
+                     ai::plainBody(g_llmCfg.provider, translate::systemPrompt(), translate::userPrompt(words), translate::kMaxTokens, 0.0),
+                     "", true);
+    return t.id != 0;
+}
+
+bool takeTranslation(std::string& english, std::string& why, double& ms) {
+    Translation& t = translation();
+    llm::Result r;
+    while (t.ch.take(r)) {
+        if (r.id != t.id) continue;  // an older line's, no longer waited for
+        std::string text, timing;
+        english.clear(), why.clear(), ms = r.ms;
+        if (!r.ok) why = r.error;
+        else if (r.status != 200) why = "HTTP " + std::to_string(r.status);
+        else if (ai::readReply(g_llmCfg.provider, r.body, text, timing, why)) {
+            english = translate::clean(text, t.words);
+            if (english.empty()) why = "the reply is not a translation";
+        }
+        return true;
+    }
+    return false;
 }
 
 void drainModel() {

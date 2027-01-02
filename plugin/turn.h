@@ -23,7 +23,9 @@ struct Turn {
     choices::Offer offer;
     speech::Said you;
     std::string youName;  // your line as the model knows it
-    std::string spoken;   // what you said aloud, when this turn is a spoken one (the microphone)
+    std::string spoken;   // what you said aloud, when this turn is a spoken one (the microphone), as the model is told it
+    std::string original;     // your words as heard, when `spoken` is their translation (translate_speech)
+    bool translating = false;  // the translation is awaited: the model has not been asked about the turn yet
     ULONGLONG at = 0, youDoneAt = 0;
     bool youHeard = false;  // your speech was seen playing
     uint64_t llmId = 0;     // the model's request for this turn (0: not asked)

@@ -40,6 +40,7 @@ describes each). **Checked** says how far a feature has been proven:
 | **Exact ambient lines**: the take from the recording's name, so lines whose takes differ get their words too (ViceHook 0.39) | `exact_lines`, `VoiceCity.voice.ini` | off | never in game |
 | **Quiet bystanders**: while you talk, the people near you neither speak nor react on their own | `quiet_radius` | off | never in game |
 | **Place names indoors**: the model is told which kind of place you are in | `interior_names` | on | game (five interiors named, each by its exact key in `VoiceCity.places.txt`) |
+| **Speak another language**: your words are put into English before the NPC is asked | `translate_speech` | off | never in game |
 | **Overhear**: the model is told what was said around the NPC you talk to (others' ambient and conversation lines, by distance) | `overhear` | off | never in game |
 | **Long ambient subtitles in pieces**: a sentence or two at a time, over the line's length | `split_subtitles`, `VoiceCity.voice.ini` | off | never in game |
 | **Speech probe**: the recording, voice and length ViceHook gives for each line a ped starts, logged beside what the mod knows (ViceHook 0.39) | `speech_probe`, `VoiceCity.voice.ini` | off | never in game |
