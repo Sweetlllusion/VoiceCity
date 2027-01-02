@@ -5,6 +5,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+- **Indoor place names no longer call the function that crashed.** The game's
+  `GET_INTERIOR_LOCATION_AND_NAMEHASH` faulted on every call in play, inside a lock, which can hang the game. It is not
+  called any more. The interior's key is read from the game's list of interiors instead, with ViceHook's `memRead`,
+  which cannot crash (`interior_names`, on by default).
 - **Quieter spoken replies**: the default `volume` is now 0.5 (it was 1.0, much louder than the game's own lines). A
   value set in `VoiceCity.voice.ini` is kept.
 - **Ambient subtitles only nearby** (`ambient_subtitle_range`): a shorter distance for what is shown than for what is heard.

@@ -48,7 +48,6 @@ constexpr uint64_t IS_PED_ARMED = 0xF5C1568E3496F097ull;                   // (p
 constexpr uint64_t GET_CURRENT_PED_WEAPON = 0x465FE2ABC5781BB4ull;         // (ped, out*, int, bool) -> bool
 constexpr uint64_t IS_PED_IN_ANY_VEHICLE = 0xE2DA35F466854298ull;          // (ped, bool, bool, bool) -> bool
 constexpr uint64_t GET_INTERIOR_FROM_ENTITY = 0xA89B909E4BE89767ull;       // (entity) -> int (0: outside)
-constexpr uint64_t GET_INTERIOR_LOCATION_AND_NAMEHASH = 0xC3D4FD797BAE1782ull;  // (interior, int64* loc, int64* name)
 // Where it is, for the `where` probe in remote.cpp (corroborated in the NativeDB; layouts are what the probe is for).
 constexpr uint64_t GET_STREET_NAME_AT_COORD = 0x4B3E1B3FD14BEF8Dull;  // (Vector3, Hash* street, Hash* crossing)
 constexpr uint64_t GET_ROOM_KEY_FROM_ENTITY = 0x14AD5039F891B91Full;  // (entity) -> hash

@@ -29,7 +29,7 @@ Everything slow (HTTP, audio, file scans) runs on worker threads; the fiber only
 | Voice | `vox.*`, `audio.*`, `subtitle.*`, `actor.*` | push to talk, STT/TTS requests (queues, retries, hedging, gapless playback), miniaudio playback and capture, subtitles, lip sync, positional audio, body acts |
 | Memory | `roster.*`, `chronicle.*`, `respawn.*`, `initiative.*`, `approach.*`, `reflect.*`, `convlog.*` | long-term records, gossip, respawn, speak-first and arrival, reflection, the conversation log |
 
-The files `names.h`, `text.h`, `charline.h`, `textfile.h`, `ambientfile.*`, `ambientline.h`, `sentences.h`, `bystanders.h`, `describe.h`, `director.*`, `provider.*`, `speechapi.*`, `prompts.*`,
+The files `names.h`, `text.h`, `charline.h`, `textfile.h`, `ambientfile.*`, `ambientline.h`, `sentences.h`, `bystanders.h`, `interiorpool.h`, `describe.h`, `director.*`, `provider.*`, `speechapi.*`, `prompts.*`,
 `initiative.*`, `chronicle.*`, `context.*`, `overheard.h` and `migrate.*` **never call the game or the network**: they are pure, and
 `llmtest.exe` compiles them with a mock model server to test the whole conversation logic offline. The game-facing files
 are the thin layer around them. A rule that can be decided without the game goes in one of them, or in a header like

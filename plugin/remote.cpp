@@ -337,20 +337,12 @@ void cmdWhere(const std::string& rest, ULONGLONG) {
     vh::invoke<void>(N::GET_STREET_NAME_AT_COORD, p, reinterpret_cast<uint64_t>(&street[0]), reinterpret_cast<uint64_t>(&street[2]));
     int interior = vh::invoke<int>(N::GET_INTERIOR_FROM_ENTITY, e);
     int at = vh::invoke<int>(N::GET_INTERIOR_AT_COORDS, p);
-    uint64_t loc[4] = {}, name[4] = {}, loc2[4] = {}, name2[4] = {};
-    if (interior)
-        vh::invoke<void>(N::GET_INTERIOR_LOCATION_AND_NAMEHASH, interior, reinterpret_cast<uint64_t>(&loc[0]), reinterpret_cast<uint64_t>(&name[0]));
-    if (at)  // the handle from the coordinates works where the entity's own reads 0 (seen on the player in the bar)
-        vh::invoke<void>(N::GET_INTERIOR_LOCATION_AND_NAMEHASH, at, reinterpret_cast<uint64_t>(&loc2[0]), reinterpret_cast<uint64_t>(&name2[0]));
-    logf("remote: where interior-at-coords loc %016llx %016llx name %016llx %016llx", static_cast<ull>(loc2[0]), static_cast<ull>(loc2[1]),
-         static_cast<ull>(name2[0]), static_cast<ull>(name2[1]));
     uint32_t room = vh::invoke<uint32_t>(N::GET_ROOM_KEY_FROM_ENTITY, e);
     uint32_t area = vh::invoke<uint32_t>(N::FIND_SCRIPT_AREA_AT_COORDS, p);
     logf("remote: where %s at %.2f, %.2f, %.2f | street %016llx %016llx / crossing %016llx %016llx | interior %d (at coords %d) "
-         "loc %016llx %016llx name %016llx %016llx | room %08x | script area %08x",
+         "| room %08x | script area %08x",
          nameOf(e).c_str(), static_cast<double>(p.x), static_cast<double>(p.y), static_cast<double>(p.z), static_cast<ull>(street[0]),
-         static_cast<ull>(street[1]), static_cast<ull>(street[2]), static_cast<ull>(street[3]), interior, at, static_cast<ull>(loc[0]),
-         static_cast<ull>(loc[1]), static_cast<ull>(name[0]), static_cast<ull>(name[1]), room, area);
+         static_cast<ull>(street[1]), static_cast<ull>(street[2]), static_cast<ull>(street[3]), interior, at, room, area);
 }
 
 void cmdItarget(const std::string&, ULONGLONG) {

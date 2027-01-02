@@ -42,6 +42,7 @@
 #include "context.h"
 #include "initiative.h"
 #include "instance.h"
+#include "interiorpool.h"
 #include "prompts.h"
 #include "text.h"
 #include "textfile.h"
@@ -1890,6 +1891,46 @@ static void testSentences() {
     CHECK(t.size() == 3 && t[0] == 2000 && t[1] == 6000 && t[2] == sentences::kMinPieceMs);
 }
 
+// The interior list, read from memory made up here: only an id the list still holds gives a key.
+static void testInteriorPool() {
+    std::vector<uint8_t> mem(0x1000, 0);
+    const uintptr_t base = 0x10000;
+    auto read = [&](uintptr_t at, void* out, size_t size) {
+        if (at < base || at - base + size > mem.size()) return false;
+        std::memcpy(out, mem.data() + (at - base), size);
+        return true;
+    };
+    auto put = [&](uintptr_t at, auto value) { std::memcpy(mem.data() + (at - base), &value, sizeof(value)); };
+    // code at 0x000 (rel32 at +6), the pointer at 0x040, the list at 0x080, its words at 0x100, two entries of 0x120
+    const uintptr_t code = base, pointer = base + 0x40, list = base + 0x80, words = base + 0x100, entries = base + 0x200;
+    put(code + 6, static_cast<int32_t>(0x40 - 10));
+    CHECK(interiorpool::listPointer(code, read) == pointer && !interiorpool::listPointer(base + 0x2000, read));
+    put(pointer, list);
+    put(list, entries);
+    put(list + 8, static_cast<uint32_t>(0x120));
+    put(list + 12, static_cast<uint32_t>(2));
+    put(list + 0x28, words);
+    put(list + 0x30, static_cast<uint32_t>(1));
+    put(words + 4, static_cast<uint32_t>(0x05000001));  // entry 1: in use, generation 5
+    put(entries + 0x120 + 0x28, static_cast<uint64_t>(0xabcd123440490000ull));
+    put(entries + 0x120 + 0x110, static_cast<uint64_t>(77));
+    interiorpool::Interior in;
+    CHECK(interiorpool::find(pointer, (1 << 8) | 5, read, in) && in.key == 0xabcd123440490000ull && in.name == 77);
+    CHECK(!interiorpool::find(pointer, (1 << 8) | 4, read, in));  // the list holds another one there now
+    CHECK(!interiorpool::find(pointer, 5, read, in));             // entry 0 is free
+    CHECK(!interiorpool::find(pointer, (2 << 8) | 5, read, in));  // past the end
+    CHECK(!interiorpool::find(pointer, 0, read, in) && !interiorpool::find(0, (1 << 8) | 5, read, in));
+    put(list, static_cast<uintptr_t>(0x900000));                  // entries that are not there
+    CHECK(!interiorpool::find(pointer, (1 << 8) | 5, read, in));
+
+    std::unordered_map<uint64_t, std::string> places = {{0x1111111140490000ull, "a bar"}, {0x2222222241200000ull, "a shop"},
+                                                        {0x3333333341200000ull, "a motel"}};
+    CHECK(interiorpool::placeFor(places, 0x2222222241200000ull) == "a shop");
+    CHECK(interiorpool::placeFor(places, 0x9999999940490000ull) == "a bar");  // the height alone, one answer
+    CHECK(interiorpool::placeFor(places, 0x9999999941200000ull).empty());     // two answers
+    CHECK(interiorpool::placeFor(places, 0x1111111100000000ull).empty());
+}
+
 static void testBystanders() {
     bystanders::Ped p;
     p.metres = 10.f;
@@ -2375,6 +2416,7 @@ int main(int argc, char** argv) {
     testOverheard();
     testSentences();
     testBystanders();
+    testInteriorPool();
     testPrompts();
     testExtraContext();
     testInitiative();

@@ -8,6 +8,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "interiorpool.h"
 #include "log.h"
 #include "natives.h"
 #include "text.h"
@@ -88,19 +89,17 @@ const std::string& lookOf(uint64_t model) {
     return it == looks.end() ? none : it->second;
 }
 
-// VoiceCity.places.txt: what the player wrote of an interior — "<name hash, 16 hex digits> <where it is>, one per
-// line, e.g. "0f3c11a4d5e6b789 a bar". The game cannot name a venue in words (the native gives hashes only), so the
-// place is taught once per interior instead, the way looks are. The log prints the hash of every interior met, which
-// is what a line is made from. Read once, lazily; a missing file just means no places.
-const std::string& placeOf(uint64_t nameHash) {
+// VoiceCity.places.txt: what the player wrote of an interior — "<interior key, 16 hex digits> <where it is>, one per
+// line, e.g. "0f3c11a4d5e6b789 a bar". The game cannot name a venue in words, so the place is taught once per interior
+// instead, the way looks are. With interior_names=1 the log prints the key of every interior met, which is what a line
+// is made from. Read once, lazily; a missing file just means no places.
+std::string placeOf(uint64_t key) {
     static const std::unordered_map<uint64_t, std::string> places = [] {
         auto t = textfile::readKeyed<uint64_t>(g_dir + L"\\VoiceCity.places.txt");
         if (!t.empty()) logf("places: %zu interiors named in VoiceCity.places.txt", t.size());
         return t;
     }();
-    static const std::string none;
-    auto it = places.find(nameHash);
-    return it == places.end() ? none : it->second;
+    return interiorpool::placeFor(places, key);
 }
 
 // VoiceCity.streets.txt: "<street hash 8 hex> <name>" (tools/build-streets.py, from the game's road graph).
@@ -116,7 +115,51 @@ const std::string& streetOf(uint32_t hash) {
     return it == streets.end() ? none : it->second;
 }
 
+// The game's list of interiors, found once: where its pointer is, and ViceHook's read that cannot crash (0.12.0 or
+// later; looked up by name, so the plugin still loads in an older one).
+using MemReadFn = BOOL (*)(const void*, void*, size_t);
+using PatternFindFn = void* (*)(const char*, int*);
+struct InteriorList {
+    MemReadFn memRead = nullptr;
+    uintptr_t pointer = 0;  // 0: not found on this game build
+    bool read(uintptr_t at, void* out, size_t size) const { return memRead(reinterpret_cast<const void*>(at), out, size) != FALSE; }
+};
+
+const InteriorList& interiorList() {
+    static const InteriorList list = [] {
+        InteriorList l;
+        const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+        l.memRead = vh ? reinterpret_cast<MemReadFn>(GetProcAddress(vh, "memRead")) : nullptr;
+        const auto patternFind = vh ? reinterpret_cast<PatternFindFn>(GetProcAddress(vh, "patternFind")) : nullptr;
+        int count = 0;
+        void* match = l.memRead && patternFind ? patternFind(interiorpool::kPattern, &count) : nullptr;
+        if (match && count == 1)
+            l.pointer = interiorpool::listPointer(reinterpret_cast<uintptr_t>(match),
+                                                  [&l](uintptr_t a, void* o, size_t n) { return l.read(a, o, n); });
+        if (!l.pointer) logf("places: the game's interior list was not found (%d matches): indoors stays unnamed", count);
+        return l;
+    }();
+    return list;
+}
+
+// Which interior it is, into the facts. Each one met is logged once.
+void nameInterior(int id, Facts& f) {
+    const InteriorList& list = interiorList();
+    interiorpool::Interior in;
+    if (!list.pointer ||
+        !interiorpool::find(list.pointer, id, [&list](uintptr_t a, void* o, size_t n) { return list.read(a, o, n); }, in))
+        return;
+    f.interiorKey = in.key;
+    f.place = placeOf(in.key);
+    static std::set<uint64_t> met;
+    if (met.insert(in.key).second)
+        logf("places: interior %d, key %016llx, name %016llx: %s", id, static_cast<unsigned long long>(in.key),
+             static_cast<unsigned long long>(in.name), f.place.empty() ? "not named" : f.place.c_str());
+}
+
 }  // namespace
+
+bool g_interiorNames = false;
 
 Facts of(const Entity& ped) {
     Facts f;
@@ -128,15 +171,8 @@ Facts of(const Entity& ped) {
     int interior = vh::invoke<int>(N::GET_INTERIOR_FROM_ENTITY, ped);
     if (!interior) interior = vh::invoke<int>(N::GET_INTERIOR_AT_COORDS, where);  // the player reads 0 by entity inside the bar, not by coordinates
     f.indoors = interior != 0;
-    if (f.indoors) {  // the interior can be named: its key (archetype << 32 | z bits, measured 169 of 182 in the game) is the key of VoiceCity.places.txt
-        uint64_t loc[4] = {}, name[4] = {};  // 16-byte slots: whichever width the native writes lands in its own slot
-        vh::invoke<void>(N::GET_INTERIOR_LOCATION_AND_NAMEHASH, interior, reinterpret_cast<uint64_t>(&loc[0]),
-                         reinterpret_cast<uint64_t>(&name[0]));
-        f.interiorLoc = loc[0];
-        f.interiorName = loc[1];
-        if (f.interiorName) {
-            f.place = placeOf(f.interiorName);
-        }
+    if (f.indoors) {
+        if (g_interiorNames) nameInterior(interior, f);
     } else {
         uint64_t street[4] = {};
         vh::invoke<void>(N::GET_STREET_NAME_AT_COORD, where, reinterpret_cast<uint64_t>(&street[0]), reinterpret_cast<uint64_t>(&street[2]));

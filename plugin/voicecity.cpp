@@ -29,6 +29,7 @@
 #include "characters.h"
 #include "chronicle.h"
 #include "respawn.h"
+#include "scene.h"
 #include "roster.h"
 #include "choices.h"
 #include "config.h"
@@ -341,6 +342,7 @@ void setupActor() {
                          N::IS_PLAYER_FREE_AIMING_AT_ENTITY, N::GET_PLAYER_WANTED_LEVEL, N::GET_PED_NEARBY_PEDS,
                          N::GET_PED_NEARBY_VEHICLES, N::GET_NEXT_WEATHER_TYPE_HASH_NAME, N::GET_PREV_WEATHER_TYPE_HASH_NAME},
                         "live context");
+    scene::g_interiorNames = g_llmCfg.interiorNames;
     const bool quiet = all({N::STOP_PED_SPEAKING, N::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS, N::IS_ENTITY_A_MISSION_ENTITY,
                             N::GET_PED_NEARBY_PEDS, N::IS_PED_IN_COMBAT, N::IS_PED_FLEEING}, "quiet bystanders");
     a.quietRadius = quiet && voice ? static_cast<float>(g_llmCfg.quietRadius) : 0.f;

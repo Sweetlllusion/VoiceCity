@@ -58,6 +58,9 @@ const char kLlmIni[] =
     "# quiet_radius: while you talk to someone, the people within this many metres of you neither speak nor react on their\n"
     "# own (story characters are left alone). 0 off. NEVER RUN IN GAME.\n"
     "quiet_radius=0\n"
+    "# interior_names: 1 tells the model which kind of place you are in indoors (VoiceCity.places.txt), read from the game's\n"
+    "# list of interiors. 0 leaves it at \"indoors\".\n"
+    "interior_names=1\n"
     "# ambient_subtitles: the words of what passers-by say by themselves (a greeting, a remark), which the game shows none\n"
     "# for, as grey subtitles, when the mod is sure of them (VoiceCity.ambient.txt). 0 hides them; the model is told them all\n"
     "# the same.\n"
@@ -114,6 +117,7 @@ void readKeyValues(const std::string& text, LlmConfig& cfg) {
         else if (k == "lipsync") cfg.lipSync = atoi(v.c_str()) != 0;
         else if (k == "hush") cfg.hush = atoi(v.c_str()) != 0;
         else if (k == "quiet_radius") cfg.quietRadius = std::clamp(atoi(v.c_str()), 0, 30);
+        else if (k == "interior_names") cfg.interiorNames = atoi(v.c_str()) != 0;
         else if (k == "positional") cfg.positional = atoi(v.c_str()) != 0;
         else if (k == "live_context") cfg.liveContext = atoi(v.c_str()) != 0;
         else if (k == "ambient_subtitles") ambient::g_settings.subtitles = atoi(v.c_str()) != 0, ambient::g_settings.subtitlesSet = true;

@@ -4,7 +4,7 @@ Voice City is released under the [MIT License](../LICENSE). It stands on:
 
 | Component | Use | License |
 |---|---|---|
-| [ViceHook](https://github.com/0x000NULL/vicehook) | the plugin API and loader the mod is built against (SDK headers and import library; not redistributed here) | MIT |
+| [ViceHook](https://github.com/0x000NULL/vicehook) | the plugin API and loader the mod is built against (SDK headers and import library; not redistributed here); the layout of the game's interior list in `plugin/interiorpool.h` is the one its ViceMenu reads | MIT |
 | [miniaudio](https://miniaud.io) by David Reid ([`plugin/third_party/miniaudio.h`](../plugin/third_party/miniaudio.h)) | WAV playback and microphone capture | public domain or MIT-0 |
 | [ViceNET](https://github.com/trevaun23/ViceNET), the ViceNet contributors | the way several game natives are called (turn to face, flee, combat, follow, scenarios, ped release) was checked against its plugin, and the one-line descriptions of the story cast in `plugin/characters.cpp` follow its lore notes | MIT, Copyright (c) 2026 the ViceNet contributors |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | the recommended local language-model server (not included) | MIT |
